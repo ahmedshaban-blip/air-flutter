@@ -11,6 +11,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             scale: 100,
             offsetX: 0,
             offsetY: 0,
+            // Per-platform transform overrides. `all` mirrors the global
+            // scale/offsetX/offsetY sliders; every platform starts linked so a
+            // fresh project behaves exactly like the old single-transform UI.
+            platformTransforms: {
+                all: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
+                android: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
+                ios: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
+                macos: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
+                windows: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
+                web: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true }
+            },
             backgroundColor: '#FFFFFF',
             backgroundMode: 'color',
             gradientStops: [
@@ -164,9 +175,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         for (const id of controls) {
             document.getElementById(id)?.addEventListener('input', event => {
                 const key = id === 'iconScaleInput' ? 'scale' : id === 'iconOffsetXInput' ? 'offsetX' : 'offsetY';
-                this.iconStudioState[key] = Number(event.target.value);
-                this.iconStudioState.dirty = true;
-                this.renderIconStudio();
+                this.setIconTransform({ [key]: Number(event.target.value) });
                 this.signalIconPreviewChange();
             });
         }
@@ -189,14 +198,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.fitIconToSafeZone();
             this.signalIconPreviewChange();
         });
+        document.getElementById('syncIconTransformBtn')?.addEventListener('click', () => {
+            this.syncIconTransformWithAll(this.getActiveIconTransformPlatform());
+            this.signalIconPreviewChange();
+        });
         document.getElementById('resetIconTransformBtn')?.addEventListener('click', () => {
             this.resetIconInspectionInteraction();
-            this.iconStudioState.scale = 100;
-            this.iconStudioState.offsetX = 0;
-            this.iconStudioState.offsetY = 0;
-            this.syncIconTransformControls();
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
+            this.setIconTransform({ scale: 100, offsetX: 0, offsetY: 0 });
             this.signalIconPreviewChange();
         });
         document.getElementById('showIconSafeZoneCheckbox')?.addEventListener('change', event => {
@@ -926,15 +934,40 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     syncIconTransformControls() {
+        const platform = this.getActiveIconTransformPlatform();
+        const resolved = this.resolveIconTransform(platform);
         const values = {
-            iconScaleInput: this.iconStudioState.scale,
-            iconOffsetXInput: this.iconStudioState.offsetX,
-            iconOffsetYInput: this.iconStudioState.offsetY
+            iconScaleInput: resolved.scale,
+            iconOffsetXInput: resolved.offsetX,
+            iconOffsetYInput: resolved.offsetY
         };
         Object.entries(values).forEach(([id, value]) => {
             const input = document.getElementById(id);
             if (input) input.value = String(value);
         });
+        this.syncIconTransformOverrideControls(platform);
+    }
+
+    /**
+     * Reflects the active platform's link state on the secondary controls: the
+     * override badge and the "Sync with All" action only make sense on a
+     * specific platform tab, never on the shared `all` tab.
+     */
+    syncIconTransformOverrideControls(platform = this.getActiveIconTransformPlatform()) {
+        const key = this.normalizeIconTransformPlatform(platform);
+        const isPlatform = key !== 'all';
+        const overridden = this.isIconTransformOverridden(key);
+        const badge = document.getElementById('iconTransformScopeBadge');
+        if (badge) {
+            badge.hidden = !isPlatform;
+            badge.textContent = overridden ? 'Custom' : 'Linked to All';
+            badge.classList.toggle('is-custom', overridden);
+        }
+        const syncBtn = document.getElementById('syncIconTransformBtn');
+        if (syncBtn) {
+            syncBtn.hidden = !isPlatform;
+            syncBtn.disabled = !overridden;
+        }
     }
 
     signalIconPreviewChange() {
@@ -1016,6 +1049,124 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         return Math.min(40, Math.max(-40, Math.round(Number(value) || 0)));
     }
 
+    /** The canonical platform keys a transform can be stored under. */
+    static get ICON_TRANSFORM_PLATFORMS() {
+        return ['all', 'android', 'ios', 'macos', 'windows', 'web'];
+    }
+
+    /** Normalizes any label/tab id onto one of the transform platform keys. */
+    normalizeIconTransformPlatform(platform) {
+        const value = String(platform || 'all').toLowerCase();
+        if (value === 'all' || value === 'default') return 'all';
+        if (value === 'android' || value === 'adaptive') return 'android';
+        return ['ios', 'macos', 'windows', 'web'].includes(value) ? value : 'all';
+    }
+
+    /**
+     * Maps a launcher preview card's `data-launcher-platform` onto the transform
+     * key it should read. `legacy` follows Android (it is the flattened Android
+     * bitmap), and anything unknown falls back to the shared `all` transform.
+     */
+    platformForLauncherMask(element) {
+        if (!element) return 'all';
+        const label = element.dataset.launcherPlatform
+            || (element.closest?.('.is-launcher-card')?.dataset.launcherPlatform);
+        if (label === 'legacy') return 'android';
+        return this.normalizeIconTransformPlatform(label);
+    }
+
+    /** The platform the transform sliders currently edit, following the active tab. */
+    getActiveIconTransformPlatform() {
+        const state = this.iconStudioState;
+        if (!state) return 'all';
+        return this.normalizeIconTransformPlatform(state.iconPreviewPlatform || 'all');
+    }
+
+    /**
+     * The effective transform for a platform.
+     *
+     * A linked platform tracks `all` live; an unlinked one keeps its own values.
+     * `all` always reads the global sliders so the shared transform stays the
+     * single source of truth for linked platforms.
+     */
+    resolveIconTransform(platform) {
+        const state = this.iconStudioState;
+        const key = this.normalizeIconTransformPlatform(
+            platform === undefined ? this.getActiveIconTransformPlatform() : platform
+        );
+        const all = state?.platformTransforms?.all || { scale: state?.scale ?? 100, offsetX: state?.offsetX ?? 0, offsetY: state?.offsetY ?? 0 };
+        if (key === 'all') {
+            return { scale: all.scale, offsetX: all.offsetX, offsetY: all.offsetY };
+        }
+        const own = state?.platformTransforms?.[key];
+        if (!own || own.linkedToAll !== false) {
+            return { scale: all.scale, offsetX: all.offsetX, offsetY: all.offsetY };
+        }
+        return { scale: own.scale, offsetX: own.offsetX, offsetY: own.offsetY };
+    }
+
+    /**
+     * Writes a transform patch through the platform model.
+     *
+     * On `all` the global sliders move and every linked platform follows. On a
+     * specific platform the platform becomes unlinked and only its own values
+     * change, so a macOS tweak never disturbs iOS.
+     */
+    setIconTransform(patch, platform = this.getActiveIconTransformPlatform()) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = this.normalizeIconTransformPlatform(platform);
+        const clamp = (value, kind) => (kind === 'scale' ? this.clampIconScale(value) : this.clampIconOffset(value));
+        const apply = (target, field, kind) => {
+            if (typeof patch[field] !== 'number') return;
+            target[field] = clamp(patch[field], kind);
+        };
+
+        if (key === 'all') {
+            apply(state, 'scale', 'scale');
+            apply(state, 'offsetX', 'offset');
+            apply(state, 'offsetY', 'offset');
+            const all = state.platformTransforms.all;
+            all.scale = state.scale;
+            all.offsetX = state.offsetX;
+            all.offsetY = state.offsetY;
+            all.linkedToAll = true;
+        } else {
+            const own = state.platformTransforms[key];
+            apply(own, 'scale', 'scale');
+            apply(own, 'offsetX', 'offset');
+            apply(own, 'offsetY', 'offset');
+            own.linkedToAll = false;
+        }
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.requestIconStudioRender();
+    }
+
+    /** Re-links a platform to `all` and copies the shared transform into it. */
+    syncIconTransformWithAll(platform) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = this.normalizeIconTransformPlatform(platform);
+        if (key === 'all') return;
+        const all = state.platformTransforms.all;
+        const own = state.platformTransforms[key];
+        own.scale = all.scale;
+        own.offsetX = all.offsetX;
+        own.offsetY = all.offsetY;
+        own.linkedToAll = true;
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.requestIconStudioRender();
+    }
+
+    /** True when a platform currently carries its own, un-linked transform. */
+    isIconTransformOverridden(platform) {
+        const key = this.normalizeIconTransformPlatform(platform);
+        if (key === 'all') return false;
+        return this.iconStudioState?.platformTransforms?.[key]?.linkedToAll === false;
+    }
+
     getIconInspectionSize(canvas) {
         const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
         return (rect && rect.width) || canvas.width || 320;
@@ -1023,12 +1174,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
     applyIconTransform(patch) {
         if (!this.iconStudioState) return;
-        if (typeof patch.scale === 'number') this.iconStudioState.scale = this.clampIconScale(patch.scale);
-        if (typeof patch.offsetX === 'number') this.iconStudioState.offsetX = this.clampIconOffset(patch.offsetX);
-        if (typeof patch.offsetY === 'number') this.iconStudioState.offsetY = this.clampIconOffset(patch.offsetY);
-        this.iconStudioState.dirty = true;
-        this.syncIconTransformControls();
-        this.requestIconStudioRender();
+        this.setIconTransform(patch);
     }
 
     requestIconStudioRender() {
@@ -1155,14 +1301,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     handleIconInspectionKeydown(event) {
         if (!this.iconStudioState?.foreground) return;
         const step = event.shiftKey ? 5 : 1;
+        const base = this.resolveIconTransform();
         if (event.key === '+' || event.key === '=') {
             event.preventDefault();
-            this.applyIconTransform({ scale: this.iconStudioState.scale + step });
+            this.applyIconTransform({ scale: base.scale + step });
             return;
         }
         if (event.key === '-' || event.key === '_') {
             event.preventDefault();
-            this.applyIconTransform({ scale: this.iconStudioState.scale - step });
+            this.applyIconTransform({ scale: base.scale - step });
             return;
         }
         const delta = {
@@ -1174,8 +1321,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         if (!delta) return;
         event.preventDefault();
         this.applyIconTransform({
-            offsetX: this.iconStudioState.offsetX + (delta.offsetX || 0),
-            offsetY: this.iconStudioState.offsetY + (delta.offsetY || 0)
+            offsetX: base.offsetX + (delta.offsetX || 0),
+            offsetY: base.offsetY + (delta.offsetY || 0)
         });
     }
 
@@ -1189,19 +1336,19 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const scale = 0.53;
         const centerX = (bounds.left + bounds.right) / 2;
         const centerY = (bounds.top + bounds.bottom) / 2;
-        this.iconStudioState.scale = Math.round(scale * 100);
-        this.iconStudioState.offsetX = this.clampIconOffset((0.5 - centerX) * scale * 100);
-        this.iconStudioState.offsetY = this.clampIconOffset((0.5 - centerY) * scale * 100);
-        this.syncIconTransformControls();
-        this.iconStudioState.dirty = true;
-        this.renderIconStudio();
+        this.setIconTransform({
+            scale: Math.round(scale * 100),
+            offsetX: this.clampIconOffset((0.5 - centerX) * scale * 100),
+            offsetY: this.clampIconOffset((0.5 - centerY) * scale * 100)
+        });
     }
 
     renderIconStudio() {
         if (!this.iconStudioState) return;
-        document.getElementById('iconScaleOutput').textContent = `${this.iconStudioState.scale}%`;
-        document.getElementById('iconOffsetXOutput').textContent = `${this.iconStudioState.offsetX}%`;
-        document.getElementById('iconOffsetYOutput').textContent = `${this.iconStudioState.offsetY}%`;
+        const activeTransform = this.resolveIconTransform(this.getActiveIconTransformPlatform());
+        document.getElementById('iconScaleOutput').textContent = `${activeTransform.scale}%`;
+        document.getElementById('iconOffsetXOutput').textContent = `${activeTransform.offsetX}%`;
+        document.getElementById('iconOffsetYOutput').textContent = `${activeTransform.offsetY}%`;
         document.getElementById('iconBackgroundScaleOutput').textContent = `${this.iconStudioState.backgroundScale}%`;
         document.getElementById('iconBackgroundOffsetXOutput').textContent = `${this.iconStudioState.backgroundOffsetX}%`;
         document.getElementById('iconBackgroundOffsetYOutput').textContent = `${this.iconStudioState.backgroundOffsetY}%`;
@@ -1521,6 +1668,60 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 config[key] = value;
             }
         });
+        return this.mergePlatformIconPaths(config);
+    }
+
+    /**
+     * Injects the per-platform baked master paths into the launcher config.
+     *
+     * Each enabled platform's `icon_<platform>.png` carries its own baked
+     * transform, so the YAML references one distinct PNG per platform. Paths the
+     * user pinned by hand are respected (studio-owned default rule), and the
+     * shared `image_path` is kept as the fallback for platforms without a
+     * dedicated bake.
+     */
+    mergePlatformIconPaths(config = {}) {
+        const touched = this.liconTouched || new Set();
+        const assetDir = 'assets/air_flutter_icon';
+        const platforms = this.collectPlatformBakedIcons();
+        const assign = (key, value) => {
+            if (value === undefined || value === null) return;
+            if (touched.has(key)) return; // an explicit user override wins
+            if (key.includes('.')) {
+                const [group, leaf] = key.split('.');
+                config[group] = config[group] || {};
+                config[group][leaf] = value;
+            } else {
+                config[key] = value;
+            }
+        };
+        this.platformBakePaths = {};
+        if (platforms.android) {
+            const p = `${assetDir}/${platforms.android.filename}`;
+            this.platformBakePaths.android = p;
+            assign('adaptive_icon_foreground', p);
+            assign('image_path_android', p);
+        }
+        if (platforms.ios) {
+            const p = `${assetDir}/${platforms.ios.filename}`;
+            this.platformBakePaths.ios = p;
+            assign('image_path_ios', p);
+        }
+        if (platforms.macos) {
+            const p = `${assetDir}/${platforms.macos.filename}`;
+            this.platformBakePaths.macos = p;
+            assign('macos.image_path', p);
+        }
+        if (platforms.windows) {
+            const p = `${assetDir}/${platforms.windows.filename}`;
+            this.platformBakePaths.windows = p;
+            assign('windows.image_path', p);
+        }
+        if (platforms.web) {
+            const p = `${assetDir}/${platforms.web.filename}`;
+            this.platformBakePaths.web = p;
+            assign('web.image_path', p);
+        }
         return config;
     }
 
@@ -2415,6 +2616,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
 
         const layout = this.computeIconPreviewLayout(mask, size);
+        // The card resolves its own transform, so every platform tile shows its
+        // exact framing at once in the `All platforms` view. The interactive crop
+        // inspection instead follows the active tab, since dragging it edits that
+        // platform's transform.
+        layout.platform = mask === 'inspection'
+            ? this.getActiveIconTransformPlatform()
+            : this.platformForLauncherMask(canvas);
         const iosSource = mask === 'ios' && this.iconStudioState.ios ? this.iconStudioState.ios : null;
 
         context.save();
@@ -2424,7 +2632,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.clip();
         this.drawIconBackground(context, size, layout);
         if (iosSource) context.drawImage(iosSource.image, layout.layer.x, layout.layer.y, layout.layer.width, layout.layer.height);
-        else this.drawIconForeground(context, size, source.image, layout);
+        else this.drawIconForeground(context, size, source.image, layout, this.resolveIconTransform(layout.platform));
         context.restore();
 
         if (layout.shadow) this.drawIconDropShadow(context, size, layout);
@@ -2683,6 +2891,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             if (show) visible += 1;
         });
         if (grid) grid.dataset.previewPlatformVisible = String(visible);
+        // The sliders now edit the newly active platform, so their values and
+        // the link-state badge must follow the tab.
+        this.syncIconTransformControls();
         this.renderIconStudio();
     }
 
@@ -3053,12 +3264,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.closePath();
     }
 
-    drawIconForeground(context, size, image, layout) {
+    drawIconForeground(context, size, image, layout, transform) {
         const box = layout?.layer || { x: 0, y: 0, width: size, height: size };
-        const scale = this.iconStudioState.scale / 100;
+        const t = transform || this.resolveIconTransform(layout?.platform || 'all');
+        const scale = t.scale / 100;
         const drawSize = box.width * scale;
-        const x = box.x + (box.width - drawSize) / 2 + box.width * this.iconStudioState.offsetX / 100;
-        const y = box.y + (box.height - drawSize) / 2 + box.height * this.iconStudioState.offsetY / 100;
+        const x = box.x + (box.width - drawSize) / 2 + box.width * t.offsetX / 100;
+        const y = box.y + (box.height - drawSize) / 2 + box.height * t.offsetY / 100;
         context.drawImage(image, x, y, drawSize, drawSize);
     }
 
@@ -3202,6 +3414,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             }
             if (mode === 'packages') {
                 payload.launcherIconsConfig = this.collectLauncherIconsConfig();
+                // Per-platform baked 1024×1024 masters, each carrying its own
+                // transform, plus the paths the config now references.
+                payload.platformBakedIcons = this.collectPlatformBakedIcons();
+                payload.platformBakePaths = this.platformBakePaths;
                 // Only paths the live sources carry are eligible for reuse. A source
                 // chosen from the project keeps its real file path; a fresh upload has
                 // none, so the studio regenerates its master instead of reusing a
@@ -3269,11 +3485,28 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }));
     }
 
-    renderIconExport(size, kind) {
+    /**
+     * Bakes one platform's `1024×1024` master with an explicit transform.
+     *
+     * This is the exported twin of the live preview: it calls the very same
+     * `drawIconForeground` math the preview cards use, so the baked PNG and the
+     * on-screen card are 1:1 by construction. `flattenAlpha` composites the
+     * artwork over the background colour, which iOS requires because launcher
+     * icons must not carry an alpha channel.
+     */
+    bakePlatformIcon(size, platform, kind, transform, options = {}) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const context = canvas.getContext('2d');
+        const t = transform || this.resolveIconTransform(platform);
+        if (options.flattenAlpha) {
+            const background = /^#[0-9a-f]{6}$/i.test(this.iconStudioState.backgroundColor || '')
+                ? this.iconStudioState.backgroundColor
+                : '#FFFFFF';
+            context.fillStyle = background;
+            context.fillRect(0, 0, size, size);
+        }
         if (kind === 'background') {
             this.drawIconBackground(context, size);
             return canvas.toDataURL('image/png');
@@ -3282,13 +3515,59 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.drawMonochromeLayer(context, size, '#FFFFFF');
             return canvas.toDataURL('image/png');
         }
-        if (kind !== 'foreground') this.drawIconBackground(context, size);
         if (kind === 'ios' && this.iconStudioState.ios) {
             context.drawImage(this.iconStudioState.ios.image, 0, 0, size, size);
-        } else {
-            this.drawIconForeground(context, size, this.iconStudioState.foreground.image);
+            return canvas.toDataURL('image/png');
         }
+        if (kind !== 'foreground') this.drawIconBackground(context, size);
+        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, null, t);
         return canvas.toDataURL('image/png');
+    }
+
+    /**
+     * The per-platform baked `1024×1024` masters, keyed by platform, with the
+     * filename each is written as and the transform baked into it. iOS is
+     * flattened over the background colour because it forbids alpha.
+     */
+    collectPlatformBakedIcons() {
+        const state = this.iconStudioState;
+        if (!state?.foreground?.image) return {};
+        const baked = {};
+        // Android uses an opaque-foreground adaptive layer (no flatten: the
+        // adaptive foreground is meant to be transparent), iOS is flattened.
+        if (state.foreground) {
+            baked.android = {
+                filename: 'icon_android_fg.png',
+                base64Png: this.bakePlatformIcon(1024, 'android', 'foreground', this.resolveIconTransform('android')),
+                transform: this.resolveIconTransform('android')
+            };
+        }
+        baked.ios = {
+            filename: 'icon_ios.png',
+            base64Png: this.bakePlatformIcon(1024, 'ios', 'ios', this.resolveIconTransform('ios'), { flattenAlpha: true }),
+            transform: this.resolveIconTransform('ios')
+        };
+        baked.macos = {
+            filename: 'icon_macos.png',
+            base64Png: this.bakePlatformIcon(1024, 'macos', 'foreground', this.resolveIconTransform('macos')),
+            transform: this.resolveIconTransform('macos')
+        };
+        baked.windows = {
+            filename: 'icon_windows.png',
+            base64Png: this.bakePlatformIcon(1024, 'windows', 'foreground', this.resolveIconTransform('windows')),
+            transform: this.resolveIconTransform('windows')
+        };
+        baked.web = {
+            filename: 'icon_web.png',
+            base64Png: this.bakePlatformIcon(1024, 'web', 'foreground', this.resolveIconTransform('web')),
+            transform: this.resolveIconTransform('web')
+        };
+        return baked;
+    }
+
+    renderIconExport(size, kind) {
+        const platform = kind === 'ios' ? 'ios' : 'android';
+        return this.bakePlatformIcon(size, platform, kind, this.resolveIconTransform(platform));
     }
 
     handleIconStudioProjectInfo(message) {

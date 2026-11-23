@@ -214,6 +214,14 @@ export interface IconStudioApplyOptions {
   /** Full flutter_launcher_icons option set, used in `packages` mode. */
   launcherIconsConfig?: LauncherIconsConfig;
   /**
+   * Per-platform baked `1024×1024` masters. Each entry is written verbatim to
+   * `assets/air_flutter_icon/<filename>`, so every platform can ship artwork
+   * with its own baked transform.
+   */
+  platformBakedIcons?: Record<string, { filename: string; base64Png: string } | undefined>;
+  /** Project-relative paths the launcher config references for those masters. */
+  platformBakePaths?: Record<string, string | undefined>;
+  /**
    * Where `flutter_launcher_icons` configuration is written in package mode:
    * `pubspec` (default) edits the pubspec block, `file` creates/updates a
    * standalone `flutter_launcher_icons.yaml`.
@@ -1167,6 +1175,17 @@ export class IconSplashStudioService {
         IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, options.iosMasterBase64);
         writtenFiles.push(relativePath);
       }
+    }
+    // Per-platform baked masters. Each carries its own transform, so the config
+    // references one distinct PNG per platform.
+    const baked = options.platformBakedIcons || {};
+    for (const key of ['android', 'ios', 'macos', 'windows', 'web']) {
+      const entry = baked[key];
+      if (!entry?.base64Png || !entry.filename) continue;
+      IconSplashStudioService.assertPngSize(entry.base64Png, 1024);
+      const relativePath = `${PACKAGE_ASSET_DIR}/${entry.filename}`;
+      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, entry.base64Png);
+      writtenFiles.push(relativePath);
     }
   }
 

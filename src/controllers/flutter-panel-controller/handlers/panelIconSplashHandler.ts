@@ -183,6 +183,10 @@ export class PanelIconSplashHandler {
     iosMasterBase64?: string;
     /** Full flutter_launcher_icons option set. Written verbatim in packages mode. */
     launcherIconsConfig?: LauncherIconsConfig;
+    /** Per-platform baked 1024×1024 masters, each carrying its own transform. */
+    platformBakedIcons?: Record<string, { filename: string; base64Png: string } | undefined>;
+    /** Project-relative paths the config references for the baked masters. */
+    platformBakePaths?: Record<string, string | undefined>;
     /** Live source images the panel selected that already exist in the project. */
     reusePaths?: {
       androidLegacy?: string;
@@ -245,6 +249,8 @@ export class PanelIconSplashHandler {
       androidMonochromeMasterBase64: payload.androidMonochromeMasterBase64,
       iosMasterBase64: payload.iosMasterBase64,
       launcherIconsConfig: payload.launcherIconsConfig,
+      platformBakedIcons: payload.platformBakedIcons,
+      platformBakePaths: payload.platformBakePaths,
       reusePaths: payload.reusePaths,
       configTarget: payload.configTarget === 'file' ? 'file' : 'pubspec'
     };

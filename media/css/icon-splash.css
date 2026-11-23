@@ -336,6 +336,31 @@
 
 .is-control-stack { display: grid; gap: 12px; margin-top: 12px; }
 
+.is-transform-scope {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.is-transform-scope-label {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.is-transform-scope-badge {
+    padding: 2px 7px;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 9.5px;
+}
+.is-transform-scope-badge.is-custom {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.is-transform-scope button { margin-left: auto; }
+
 .is-range-control { display: grid; gap: 6px; }
 .is-range-control > span {
     display: flex;

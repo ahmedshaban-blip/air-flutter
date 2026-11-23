@@ -147,6 +147,11 @@ export function getIconSplashViewHtml(): string {
                             <span>Same transform as Crop inspection and the generated files.</span>
                         </div>
                     </div>
+                    <div class="is-transform-scope" id="iconTransformScope">
+                        <span class="is-transform-scope-label">Transform</span>
+                        <span class="is-transform-scope-badge mono" id="iconTransformScopeBadge" hidden>Linked to All</span>
+                        <button class="btn btn-quiet btn-xs" id="syncIconTransformBtn" type="button" hidden disabled>Sync with All</button>
+                    </div>
                     <div class="is-control-stack">
                         <label class="is-range-control">
                             <span>Scale <output id="iconScaleOutput" class="mono">100%</output></span>
