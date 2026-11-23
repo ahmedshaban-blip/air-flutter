@@ -389,7 +389,7 @@
     position: fixed;
     z-index: 1000;
     pointer-events: none;
-    background: var(--bg, #1a1a1a);
+    background: var(--bg, #10181C);
     border: 1px solid var(--rule);
     border-radius: 3px;
     padding: 8px;
@@ -456,7 +456,7 @@
 .asset-modal-content {
     width: 90%;
     max-width: 480px;
-    background: var(--bg, #1c1d18);
+    background: var(--bg, #10181C);
     border: 1px solid var(--rule);
     border-radius: 4px;
     padding: 16px;

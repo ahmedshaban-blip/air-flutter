@@ -1,0 +1,43 @@
+{
+  "agent": "requirements",
+  "feature": "emulator-support",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Requirements finalized for emulator parity across device tools. 3 user stories, 23 acceptance criteria, 8 edge cases. Baseline scan confirmed emulators are already enumerated/selectable and most tools are transport-agnostic; the work is a shared emulator util, emulator-aware device info, UI badge/labels, and explicit wireless-only exclusion. 5 decisions logged. Awaiting Gate 1 sign-off.",
+  "artifacts": [
+    ".agents/workspace/emulator-support/requirements.md"
+  ],
+  "files_changed": [
+    ".agents/workspace/emulator-support/requirements.md"
+  ],
+  "commands_run": [],
+  "findings": [
+    {
+      "id": "F-03",
+      "severity": "medium",
+      "file": "src/domain/device-tools/index.ts",
+      "line": 192,
+      "description": "getDeviceInfo reads Wi-Fi SSID (dumpsys wifi) and IP (wlan0) and battery temperature; all are phone-only and produce empty/wrong values on an emulator.",
+      "fix": "Detect emulator and render explicit virtual / not-available values."
+    },
+    {
+      "id": "F-04",
+      "severity": "medium",
+      "file": "src/controllers/sidebar-controller/sidebarHtml.ts",
+      "line": 155,
+      "description": "Sidebar 'Fix Wi-Fi' tool reboots and restores wireless ADB; meaningless on an emulator yet shown for all devices.",
+      "fix": "Hide or relabel for emulator (reboot only) and gate on transport."
+    },
+    {
+      "id": "F-05",
+      "severity": "low",
+      "file": "src/domain/net-helpers",
+      "line": 0,
+      "description": "Emulator detection is duplicated (regex in NetworkManager, startsWith in MockGps, transport in DeviceParser).",
+      "fix": "Extract one shared isEmulatorSerial / device-kind utility."
+    }
+  ],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "Gate 1 (requirements approval) required before architecture."
+}

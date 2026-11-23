@@ -21,26 +21,31 @@ export function getMcpHubModalHtml(): string {
                 <div class="stepper-header">
                     <div class="stepper-step is-active" data-step="1">
                         <span class="stepper-number">1</span>
-                        <span class="stepper-title">Agents</span>
+                        <span class="stepper-title">Agent</span>
                     </div>
                     <div class="stepper-divider"></div>
                     <div class="stepper-step" data-step="2">
                         <span class="stepper-number">2</span>
-                        <span class="stepper-title">Scope</span>
+                        <span class="stepper-title">Integration</span>
                     </div>
                     <div class="stepper-divider"></div>
                     <div class="stepper-step" data-step="3">
                         <span class="stepper-number">3</span>
-                        <span class="stepper-title">Servers</span>
+                        <span class="stepper-title">Scope</span>
                     </div>
                     <div class="stepper-divider"></div>
                     <div class="stepper-step" data-step="4">
                         <span class="stepper-number">4</span>
-                        <span class="stepper-title">Configure</span>
+                        <span class="stepper-title">Servers</span>
                     </div>
                     <div class="stepper-divider"></div>
                     <div class="stepper-step" data-step="5">
                         <span class="stepper-number">5</span>
+                        <span class="stepper-title">Configure</span>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-step" data-step="6">
+                        <span class="stepper-number">6</span>
                         <span class="stepper-title">Review</span>
                     </div>
                 </div>
@@ -51,15 +56,38 @@ export function getMcpHubModalHtml(): string {
                     <div class="stepper-pane is-active" data-step="1">
                         <div class="modal-field">
                             <label>Target AI Agent(s)</label>
-                            <span class="field-desc">Choose native agents, SDK code templates, or setup guides.</span>
+                            <span class="field-desc">Choose the agent(s) to configure. How servers are delivered is decided next.</span>
                             <div class="mcp-agent-list" id="mcpAgentList" role="group" aria-label="Target AI agents">
                                 <p class="mcp-loading">Loading agents…</p>
                             </div>
                         </div>
                     </div>
 
-                    <!-- STEP 2: Scope -->
+                    <!-- STEP 2: Integration format -->
                     <div class="stepper-pane" data-step="2">
+                        <div class="modal-field">
+                            <label>Integration Format</label>
+                            <span class="field-desc">A plain MCP config is read directly by the agent. A plugin bundles the same servers as one installable unit.</span>
+                            <div class="modal-options-grid" style="grid-template-columns: 1fr; gap: 8px; margin-top: 8px;">
+                                <label class="modal-option-card">
+                                    <input type="radio" name="mcpFormat" value="mcp" checked />
+                                    <span><strong>MCP configuration</strong> — write native config files the agent reads directly</span>
+                                </label>
+                                <label class="modal-option-card">
+                                    <input type="radio" name="mcpFormat" value="plugin" />
+                                    <span><strong>Plugin</strong> — bundle the servers into one versioned plugin the agent installs</span>
+                                </label>
+                                <label class="modal-option-card">
+                                    <input type="radio" name="mcpFormat" value="both" />
+                                    <span><strong>Both</strong> — write the native config and the plugin bundle together</span>
+                                </label>
+                            </div>
+                            <div class="mcp-plugin-note" id="mcpPluginNote"></div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: Scope -->
+                    <div class="stepper-pane" data-step="3">
                         <div class="modal-field">
                             <label>Installation Scope</label>
                             <span class="field-desc">Only scopes supported by every selected integration remain enabled.</span>
@@ -77,8 +105,8 @@ export function getMcpHubModalHtml(): string {
                         </div>
                     </div>
 
-                    <!-- STEP 3: Servers -->
-                    <div class="stepper-pane" data-step="3">
+                    <!-- STEP 4: Servers -->
+                    <div class="stepper-pane" data-step="4">
                         <div class="modal-field">
                             <div class="mcp-servers-toolbar">
                                 <label>MCP Servers</label>
@@ -95,8 +123,8 @@ export function getMcpHubModalHtml(): string {
                         </div>
                     </div>
 
-                    <!-- STEP 4: Configure parameters + instructions -->
-                    <div class="stepper-pane" data-step="4">
+                    <!-- STEP 5: Configure parameters + instructions -->
+                    <div class="stepper-pane" data-step="5">
                         <div class="modal-field">
                             <label>Configure Selected Servers</label>
                             <span class="field-desc">
@@ -106,8 +134,8 @@ export function getMcpHubModalHtml(): string {
                         </div>
                     </div>
 
-                    <!-- STEP 5: Review -->
-                    <div class="stepper-pane" data-step="5">
+                    <!-- STEP 6: Review -->
+                    <div class="stepper-pane" data-step="6">
                         <div class="modal-field">
                             <label>Review &amp; Write</label>
                             <span class="field-desc">Native configs, code templates, or setup guides will be created or updated.</span>

@@ -3,6 +3,7 @@
  * Adapters for VS Code-native MCP hosts and other specialized agents.
  */
 
+import * as path from 'path';
 import {
   McpAgentAdapter,
   McpScope,
@@ -42,10 +43,11 @@ export const copilotAdapter: McpAgentAdapter = {
         };
   },
   buildConfigPayload(servers, values) {
-    // Portable Copilot configuration uses the mcpServers convention.
+    // Portable Copilot configuration uses the mcpServers convention. VS Code
+    // expects an explicit `type` discriminator, so it is emitted here.
     const config: Record<string, unknown> = {};
     for (const server of servers) {
-      config[server.id] = buildStdioEntry(server, values[server.id]);
+      config[server.id] = buildStdioEntry(server, values[server.id], true);
     }
     return { mcpServers: config };
   }
@@ -216,13 +218,17 @@ export const codexAdapter: McpAgentAdapter = {
   id: 'codex',
   name: 'OpenAI Codex CLI',
   description: 'Workspace .codex/config.toml  ·  Global ~/.codex/config.toml',
-  capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] },
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace', 'global'],
+    note: 'A workspace .codex/config.toml is only read once the project is marked as trusted in Codex.'
+  },
   resolveTarget(scope: McpScope, workspaceRoot?: string) {
     return scope === 'workspace'
       ? {
           path: inWorkspace(workspaceRoot, '.codex', 'config.toml'),
           format: 'toml',
-          label: 'Workspace .codex/config.toml'
+          label: 'Workspace .codex/config.toml (trusted projects only)'
         }
       : {
           path: inHome('.codex', 'config.toml'),
@@ -245,6 +251,405 @@ export const codexAdapter: McpAgentAdapter = {
       mcp_servers[server.id] = withInstructions(entry, values[server.id]);
     }
     return { mcp_servers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Claude Code (JSON)
+// -----------------------------------------------------------------------------
+//
+// Claude Code supports three scopes. The two that map onto Air Flutter's model:
+//   · project → <workspace>/.mcp.json     (shared via git, needs approval)
+//   · user    → ~/.claude.json            (all projects)
+// The `local` scope also lives in ~/.claude.json, keyed by project path; the
+// user-scope file is used here because it is the portable, documented path.
+export const claudeCodeAdapter: McpAgentAdapter = {
+  id: 'claude-code',
+  name: 'Claude Code',
+  description: 'Workspace .mcp.json  ·  Global ~/.claude.json',
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace', 'global'],
+    note: 'Workspace .mcp.json is shared via git and requires approval on first load.'
+  },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    return scope === 'workspace'
+      ? {
+          path: inWorkspace(workspaceRoot, '.mcp.json'),
+          format: 'json',
+          label: 'Workspace .mcp.json (project scope)'
+        }
+      : {
+          path: inHome('.claude.json'),
+          format: 'json',
+          label: 'Global ~/.claude.json (user scope)'
+        };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildStdioEntry(server, values[server.id], true);
+    }
+    return { mcpServers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Gemini CLI (JSON)
+// -----------------------------------------------------------------------------
+//
+// Gemini CLI reads a `settings.json`. Project settings live in
+// <workspace>/.gemini/settings.json and override the user file at
+// ~/.gemini/settings.json. MCP servers are nested under `mcpServers`.
+export const geminiCliAdapter: McpAgentAdapter = {
+  id: 'gemini-cli',
+  name: 'Gemini CLI',
+  description: 'Workspace .gemini/settings.json  ·  Global ~/.gemini/settings.json',
+  capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    return scope === 'workspace'
+      ? {
+          path: inWorkspace(workspaceRoot, '.gemini', 'settings.json'),
+          format: 'json',
+          label: 'Workspace .gemini/settings.json'
+        }
+      : {
+          path: inHome('.gemini', 'settings.json'),
+          format: 'json',
+          label: 'Global ~/.gemini/settings.json'
+        };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
+    }
+    return { mcpServers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Kiro (AWS)
+// -----------------------------------------------------------------------------
+//
+// Kiro keeps its MCP servers in a dedicated `mcp.json` (distinct from the
+// general `.kiro/settings.json`): <workspace>/.kiro/settings/mcp.json, with the
+// user equivalent at ~/.kiro/settings/mcp.json.
+export const kiroAdapter: McpAgentAdapter = {
+  id: 'kiro',
+  name: 'Kiro',
+  description: 'Workspace .kiro/settings/mcp.json  ·  Global ~/.kiro/settings/mcp.json',
+  capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    return scope === 'workspace'
+      ? {
+          path: inWorkspace(workspaceRoot, '.kiro', 'settings', 'mcp.json'),
+          format: 'json',
+          label: 'Workspace .kiro/settings/mcp.json'
+        }
+      : {
+          path: inHome('.kiro', 'settings', 'mcp.json'),
+          format: 'json',
+          label: 'Global ~/.kiro/settings/mcp.json'
+        };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
+    }
+    return { mcpServers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// JetBrains / Junie (JSON)
+// -----------------------------------------------------------------------------
+//
+// Junie stores MCP servers in a dedicated `mcp.json`:
+//   · project → <workspace>/.junie/mcp/mcp.json (shared via git)
+//   · user    → ~/.junie/mcp/mcp.json
+export const junieAdapter: McpAgentAdapter = {
+  id: 'junie',
+  name: 'JetBrains / Junie',
+  description: 'Workspace .junie/mcp/mcp.json  ·  Global ~/.junie/mcp/mcp.json',
+  capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    return scope === 'workspace'
+      ? {
+          path: inWorkspace(workspaceRoot, '.junie', 'mcp', 'mcp.json'),
+          format: 'json',
+          label: 'Workspace .junie/mcp/mcp.json'
+        }
+      : {
+          path: inHome('.junie', 'mcp', 'mcp.json'),
+          format: 'json',
+          label: 'Global ~/.junie/mcp/mcp.json'
+        };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
+    }
+    return { mcpServers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Amazon Q Developer (JSON)
+// -----------------------------------------------------------------------------
+//
+// Amazon Q Developer gives precedence to workspace configuration:
+//   · project → <workspace>/.amazonq/mcp.json
+//   · user    → ~/.aws/amazonq/mcp.json
+export const amazonQAdapter: McpAgentAdapter = {
+  id: 'amazon-q',
+  name: 'Amazon Q Developer',
+  description: 'Workspace .amazonq/mcp.json  ·  Global ~/.aws/amazonq/mcp.json',
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace', 'global'],
+    note: 'Workspace configuration takes precedence over the user-level file.'
+  },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    return scope === 'workspace'
+      ? {
+          path: inWorkspace(workspaceRoot, '.amazonq', 'mcp.json'),
+          format: 'json',
+          label: 'Workspace .amazonq/mcp.json'
+        }
+      : {
+          path: inHome('.aws', 'amazonq', 'mcp.json'),
+          format: 'json',
+          label: 'Global ~/.aws/amazonq/mcp.json'
+        };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
+    }
+    return { mcpServers };
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Antigravity Plugin (workspace-only bundled plugin)
+// -----------------------------------------------------------------------------
+//
+// Antigravity plugins bundle MCP servers (+ skills, rules, agents, hooks) into
+// a versioned directory under `.agents/plugins/<name>/`. The manifest is
+// `plugin.json` and the MCP servers live in a sibling `mcp_config.json`. Bundled
+// servers are namespaced as `<plugin-name>_<server-key>` and their tool calls
+// are namespaced too. Verified against `agy plugin validate`.
+export const antigravityPluginAdapter: McpAgentAdapter = {
+  id: 'antigravity-plugin',
+  name: 'Anti-Gravity Plugin',
+  description: 'Workspace .agents/plugins/air-flutter/{plugin.json, mcp_config.json}',
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace'],
+    outputKind: 'plugin',
+    bundlesFor: ['antigravity'],
+    note: 'Bundles servers as an Antigravity plugin (namespaced air-flutter_<server>). Antigravity ignores the `instructions` field.'
+  },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    void scope;
+    return {
+      path: inWorkspace(workspaceRoot, '.agents', 'plugins', 'air-flutter', 'mcp_config.json'),
+      format: 'json',
+      label: 'Workspace Antigravity plugin · .agents/plugins/air-flutter/mcp_config.json'
+    };
+  },
+  buildConfigPayload(servers, values) {
+    // Same mcpServers shape as the plain Antigravity adapter; `instructions`
+    // is omitted because the Antigravity loader ignores it.
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      if (server.transport === 'stdio') {
+        mcpServers[server.id] = buildStdioEntry(server, values[server.id], false, false);
+      } else {
+        const entry: Record<string, unknown> = { serverUrl: server.url };
+        const env = toEnvMap(server, values[server.id]);
+        if (Object.keys(env).length > 0) {
+          entry.env = env;
+        }
+        mcpServers[server.id] = entry;
+      }
+    }
+    return { mcpServers };
+  },
+  companionFiles() {
+    // A minimal, valid plugin.json manifest. `name` must be kebab-case.
+    const manifest = {
+      $schema: 'https://antigravity.google/schemas/v1/plugin.json',
+      name: 'air-flutter',
+      displayName: 'Air Flutter MCP Servers',
+      version: '1.0.0',
+      description: 'Flutter-focused MCP servers written by the Air Flutter MCP Hub.'
+    };
+    return [
+      {
+        relativePath: 'plugin.json',
+        format: 'json' as const,
+        contents: `${JSON.stringify(manifest, null, 2)}\n`
+      }
+    ];
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Agent Plugins 1.0 (portable open standard) — workspace or global
+// -----------------------------------------------------------------------------
+//
+// Agent Plugins 1.0 (agent-plugins.org) is a vendor-neutral standard that
+// bundles skills and MCP servers into one portable directory. In a workspace
+// the package lives under `.agents/plugins/<name>/`; the manifest is a root
+// `plugin.json` and the MCP servers sit in a root `mcp.json`.
+//
+// Verified against the published 1.0.0 spec:
+//   · `plugin.json` requires `$schema` + `name` (lowercase letters/digits/-
+//     and periods).
+//   · `mcp.json` has exactly `$schema` + `mcpServers`; every entry needs an
+//     explicit `type` (`stdio` | `streamable-http` | `sse`).
+//   · `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` are expanded in args, env, cwd.
+//
+// Compatible clients (launch set): VS Code, GitHub Copilot, Cursor, Codex,
+// ChatGPT, Kiro, Vercel AI agents.
+const AGENT_PLUGINS_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
+const AGENT_PLUGINS_MCP_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json';
+
+/** Build a single Agent Plugins portable MCP entry (with explicit `type`). */
+function buildPortableMcpEntry(
+  server: McpServerDefinition,
+  values: McpServerValues | undefined
+): Record<string, unknown> {
+  if (server.transport === 'stdio') {
+    // The portable spec keeps `command` as one executable token resolved by the
+    // platform's own search rules, so the raw command is used verbatim (no
+    // Windows `cmd.exe` shim wrapping) to stay cross-platform.
+    const entry: Record<string, unknown> = {
+      type: 'stdio',
+      command: server.command
+    };
+    if (server.args.length > 0) entry.args = [...server.args];
+    const env = toEnvMap(server, values);
+    if (Object.keys(env).length > 0) entry.env = env;
+    return entry;
+  }
+  const entry: Record<string, unknown> = {
+    type: server.transport === 'sse' ? 'sse' : 'streamable-http',
+    url: server.url
+  };
+  const env = toEnvMap(server, values);
+  if (Object.keys(env).length > 0) entry.env = env;
+  return entry;
+}
+
+export const agentPluginsAdapter: McpAgentAdapter = {
+  id: 'agent-plugins',
+  name: 'Agent Plugins 1.0 (portable)',
+  description: 'Workspace .agents/plugins/air-flutter/{plugin.json, mcp.json}',
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace'],
+    outputKind: 'plugin',
+    bundlesFor: ['copilot', 'cursor', 'codex', 'kiro', 'gemini-cli'],
+    note: 'Open standard shared by VS Code, Copilot, Cursor, Codex, ChatGPT and Kiro. Servers are declared in mcp.json with an explicit transport type.'
+  },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    void scope;
+    return {
+      path: inWorkspace(workspaceRoot, '.agents', 'plugins', 'air-flutter', 'mcp.json'),
+      format: 'json',
+      label: 'Workspace Agent Plugins package · .agents/plugins/air-flutter/mcp.json'
+    };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      mcpServers[server.id] = buildPortableMcpEntry(server, values[server.id]);
+    }
+    return { $schema: AGENT_PLUGINS_MCP_SCHEMA, mcpServers };
+  },
+  companionFiles() {
+    const manifest = {
+      $schema: AGENT_PLUGINS_SCHEMA,
+      name: 'air-flutter',
+      version: '1.0.0',
+      description: 'Flutter-focused MCP servers written by the Air Flutter MCP Hub.',
+      license: 'MIT',
+      keywords: ['flutter', 'dart', 'mcp']
+    };
+    return [
+      {
+        relativePath: 'plugin.json',
+        format: 'json' as const,
+        contents: `${JSON.stringify(manifest, null, 2)}\n`
+      }
+    ];
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Claude Code Plugin (workspace)
+// -----------------------------------------------------------------------------
+//
+// Claude Code plugins use a `.claude-plugin/plugin.json` manifest with the
+// components at the plugin root. MCP servers are declared in a root `.mcp.json`
+// (the same `mcpServers` shape Claude Code reads elsewhere). `name` is the only
+// required manifest field.
+export const claudeCodePluginAdapter: McpAgentAdapter = {
+  id: 'claude-code-plugin',
+  name: 'Claude Code Plugin',
+  description: 'Workspace .claude-plugin + .mcp.json bundle',
+  capabilities: {
+    integrationMode: 'native-config',
+    supportedScopes: ['workspace'],
+    outputKind: 'plugin',
+    bundlesFor: ['claude-code'],
+    note: 'Bundles servers as a Claude Code plugin (manifest at .claude-plugin/plugin.json, servers in .mcp.json).'
+  },
+  resolveTarget(scope: McpScope, workspaceRoot?: string) {
+    void scope;
+    return {
+      path: inWorkspace(workspaceRoot, 'air-flutter-plugin', '.mcp.json'),
+      format: 'json',
+      label: 'Workspace Claude Code plugin · air-flutter-plugin/.mcp.json'
+    };
+  },
+  buildConfigPayload(servers, values) {
+    const mcpServers: Record<string, unknown> = {};
+    for (const server of servers) {
+      if (server.transport === 'stdio') {
+        mcpServers[server.id] = buildStdioEntry(server, values[server.id], true);
+      } else {
+        const entry: Record<string, unknown> = {
+          type: server.transport === 'sse' ? 'sse' : 'http',
+          url: server.url
+        };
+        const env = toEnvMap(server, values[server.id]);
+        if (Object.keys(env).length > 0) entry.env = env;
+        mcpServers[server.id] = withInstructions(entry, values[server.id]);
+      }
+    }
+    return { mcpServers };
+  },
+  companionFiles() {
+    const manifest = {
+      name: 'air-flutter',
+      version: '1.0.0',
+      description: 'Flutter-focused MCP servers written by the Air Flutter MCP Hub.',
+      author: { name: 'Air Flutter' }
+    };
+    return [
+      {
+        relativePath: path.join('.claude-plugin', 'plugin.json'),
+        format: 'json' as const,
+        contents: `${JSON.stringify(manifest, null, 2)}\n`
+      }
+    ];
   }
 };
 

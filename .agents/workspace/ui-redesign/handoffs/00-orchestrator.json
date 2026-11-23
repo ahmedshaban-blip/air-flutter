@@ -1,0 +1,53 @@
+{
+  "agent": "orchestrator",
+  "feature": "ui-redesign",
+  "path": "B",
+  "status": "needs_human",
+  "executive_summary": "Full visual and color redesign shipped as a logic-frozen change, covering BOTH the panel webview and the sidebar webview. New identity 'Signal Deck': cool platinum light / blue-black dark, one teal signal, amber warning, red failure; Barlow Semi Condensed heads, Barlow body, JetBrains Mono machine data; 1px machined corners, status rails, dashed group rules, glass-edged log well, teal-topped modal. Tokens rewritten in theme.css + sidebar/base.css; shared sheets restyled; sidebar partials (tools, bridge, logcat, device-card, wipe) brought onto the new geometry; 68 legacy hexes swept across 27 sheets; sidebar bundle regenerated; font loader swapped in three HTML generators; DESIGN.md rewritten. No id, message key, handler, or dependency changed. compile + sidebar/mcp/workflow/icon-splash/network-reset/pub-health/emulator suites green. Awaiting human final acceptance.",
+  "artifacts": [
+    ".agents/workspace/ui-redesign/requirements.md",
+    ".agents/workspace/ui-redesign/ui-spec.md",
+    ".agents/workspace/ui-redesign/context-pack.md",
+    ".agents/workspace/ui-redesign/feature-files.json",
+    ".agents/workspace/ui-redesign/qa-report.md",
+    ".agents/workspace/ui-redesign/review.md",
+    ".agents/workspace/ui-redesign/final-qa-report.md",
+    ".agents/workspace/ui-redesign/preview/signal-deck.html",
+    ".agents/workspace/ui-redesign/state.json"
+  ],
+  "files_changed": [
+    "media/css/theme.css",
+    "media/css/components.css",
+    "media/css/panel-nav.css",
+    "media/css/modals.css",
+    "media/css/sidebar/base.css",
+    "media/sidebar.css",
+    "media/air-flutter.css",
+    "src/controllers/flutter-panel-controller/views/panelHtml.ts",
+    "src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts",
+    "src/controllers/sidebar-controller/sidebarHtml.ts",
+    "DESIGN.md"
+  ],
+  "commands_run": [
+    { "cmd": "npm run build:sidebar-css", "result": "pass", "summary": "Built media/sidebar.css from 6 modules." },
+    { "cmd": "npm run compile", "result": "pass", "summary": "tsc -p ./ with 0 errors." },
+    { "cmd": "node test/test-theme-fouc.js", "result": "pass", "summary": "Theme FOUC + dark-mode sync." },
+    { "cmd": "node test/test-panel-loading-spinner-reduced-motion.js", "result": "pass", "summary": "Spinner reduced-motion contract intact." },
+    { "cmd": "npm run test:icon-splash", "result": "pass", "summary": "22 suites incl. panel tab wiring." },
+    { "cmd": "npm run test:mcp", "result": "pass", "summary": "11 parity checks + stdio launch." },
+    { "cmd": "npm run test:workflow", "result": "pass", "summary": "Generator, import, DOM, toolchain." },
+    { "cmd": "npm run test:network-reset", "result": "pass", "summary": "Network defaults restore." },
+    { "cmd": "npm run test:pub-health", "result": "pass", "summary": "Pub health service + DOM." },
+    { "cmd": "npm run test:emulator", "result": "pass", "summary": "Emulator support." },
+    { "cmd": "node test/test-sidebar-tool-filter.js", "result": "pass", "summary": "Sidebar tool filter (after sidebar completion pass)." },
+    { "cmd": "node test/test-new-tools-suite.js", "result": "pass", "summary": "10 tabs, DOM elements, view templates." }
+  ],
+  "findings": [
+    { "id": "REVIEW-1", "severity": "low", "file": "media/css/*.css (feature sheets)", "line": 0, "description": "Per-feature sheets keep their dense uppercase field labels; the label-policy change was scoped to the shared sheets.", "fix": "Accepted as a documented scope boundary; can be extended later if desired." }
+  ],
+  "open_questions": [
+    "Do you want the reduced-uppercase label policy extended into the individual feature sheets as a follow-up?"
+  ],
+  "next_recommended": "human",
+  "notes": "No git write commands were run. All changes remain uncommitted in the working tree. Screenshot tooling was unavailable (no visible desktop window), so a live HTML preview was rendered and shown in the Review pane instead of pixel-diff evidence."
+}

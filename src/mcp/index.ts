@@ -13,8 +13,7 @@ import * as vscode from 'vscode';
 import { McpWizard } from './wizard';
 import { AGENT_ADAPTERS } from './adapters';
 import { MCP_CATALOG, getCatalogCategories } from './catalog';
-import { PREREQUISITES, buildInstallGuide, verifyPrerequisites } from './prerequisites';
-import { getRequiredRuntimes } from './catalog';
+import { PREREQUISITES, buildInstallGuide, verifyServerPrerequisites } from './prerequisites';
 
 export class McpHubModule {
   private static wizard: McpWizard;
@@ -106,8 +105,6 @@ export class McpHubModule {
 
   /** Standalone prerequisite check across every runtime the catalog uses. */
   private static async runPrerequisiteCheck(): Promise<void> {
-    const allRuntimes = getRequiredRuntimes(MCP_CATALOG);
-
     const report = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
@@ -115,7 +112,7 @@ export class McpHubModule {
         cancellable: false
       },
       async (progress) =>
-        verifyPrerequisites(allRuntimes, (name) =>
+        verifyServerPrerequisites(MCP_CATALOG, (name) =>
           progress.report({ message: `Checking ${name}…` })
         )
     );

@@ -121,7 +121,7 @@
 }
 
 .permission-search-input:focus {
-    border-color: var(--accent, #e5533d);
+    border-color: var(--accent, #BC3528);
 }
 
 .permission-chips-bar {
@@ -160,8 +160,8 @@
 }
 
 .permission-chip.is-active {
-    background: var(--accent, #e5533d);
-    border-color: var(--accent, #e5533d);
+    background: var(--accent, #BC3528);
+    border-color: var(--accent, #BC3528);
     color: #ffffff;
     font-weight: 600;
 }
@@ -259,7 +259,7 @@
 }
 
 .permission-ios-input:focus {
-    border-color: var(--accent, #e5533d);
+    border-color: var(--accent, #BC3528);
     background: var(--surface, #ffffff);
 }
 
@@ -267,7 +267,7 @@
     margin-top: 5px;
     padding: 4px 6px;
     background: rgba(229, 83, 61, 0.08);
-    border-left: 2px solid var(--accent, #e5533d);
+    border-left: 2px solid var(--accent, #BC3528);
     font-size: 10px;
     color: var(--fg);
     line-height: 1.4;

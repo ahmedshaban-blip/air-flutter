@@ -40,17 +40,21 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Dart & Flutter MCP Server',
     category: 'Flutter & Dart Core',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://docs.flutter.dev/ai/get-started',
     description:
       'SDK-native tools: dart analyze, dart fix, flutter test, formatting and pub workflows.',
     transport: 'stdio',
     runtime: 'dart',
     command: 'dart',
-    // The official MCP server ships with the Dart SDK. Users on older SDKs
-    // can switch to the pub-hosted launcher shown in the README.
-    args: ['mcp-server', '--port', '0'],
+    // Ships with the Dart SDK as `dart mcp-server` over stdio. The
+    // `--experimental-mcp-server` flag is only needed on Dart < 3.9 and is
+    // intentionally omitted so the entry works on current SDKs.
+    args: ['mcp-server'],
     env: {},
     parameters: [],
-    extra: { note: 'Requires Dart SDK 3.5+ which bundles the dart mcp-server command.' },
+    extra: { note: 'Requires Dart 3.9+ (or 3.5+ with the --experimental-mcp-server flag).' },
     defaultInstructions:
       'Prefer `dart analyze` and `dart fix --apply` before suggesting manual edits, and always run `flutter test` after modifying widget or state code.',
     instructionTemplates: [
@@ -72,6 +76,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'pubdev-mcp',
     name: 'pub.dev MCP Server',
     category: 'Flutter & Dart Core',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/devqxi/pubdev-mcp-server',
     description:
       'Package discovery, live documentation lookups and version/dependency conflict checks.',
     transport: 'stdio',
@@ -101,6 +108,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'devdocs-mcp',
     name: 'DevDocs MCP Server',
     category: 'Flutter & Dart Core',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/arabold/docs-mcp-server',
     description:
       'Up-to-date offline docs for Riverpod, Bloc, GoRouter, Flutter SDK and Dart core.',
     transport: 'stdio',
@@ -139,12 +149,18 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Firebase MCP Server',
     category: 'Backend & Database',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://firebase.google.com/docs/ai-assistance/mcp-server',
     description:
       'Firestore rules, Firebase Auth, Cloud Functions and Remote Config management.',
     transport: 'stdio',
     runtime: 'node',
     command: 'npx',
-    args: ['-y', 'firebase-tools@latest', 'experimental:mcp', '--dir', '.' ],
+    // The Firebase MCP server went GA in October 2025: `mcp` is now a
+    // subcommand of the Firebase CLI. The old `experimental:mcp` alias is
+    // deprecated and must not be written into new configs.
+    args: ['-y', 'firebase-tools@latest', 'mcp', '--dir', '.'],
     env: {},
     parameters: [
       {
@@ -185,38 +201,35 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Supabase MCP Server',
     category: 'Backend & Database',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://supabase.com/docs/guides/ai-tools/mcp',
     description:
       'SQL querying, schema inspection, RLS policy auditing and Dart model generation.',
     transport: 'stdio',
     runtime: 'node',
     command: 'npx',
+    // The official stdio server authenticates with a personal access token and
+    // is scoped to a single project. Run read-only by default.
     args: ['-y', '@supabase/mcp-server-supabase@latest', '--read-only'],
     env: {},
     parameters: [
       {
-        key: 'SUPABASE_URL',
-        label: 'Supabase project URL',
-        description: 'Found in Supabase dashboard → Project Settings → API.',
-        placeholder: 'https://abcdefghijklm.supabase.co',
-        required: true,
-        validate: isHttpUrl
-      },
-      {
         key: 'SUPABASE_ACCESS_TOKEN',
-        label: 'Supabase access token',
+        label: 'Supabase personal access token',
         description:
-          'Personal access token from https://supabase.com/dashboard/account/tokens',
+          'Required. Create one at https://supabase.com/dashboard/account/tokens. Scoped to your account; project scoping is applied separately.',
         placeholder: 'sbp_xxxxxxxxxxxxxxxxxxxx',
         secret: true,
         required: true,
         validate: required
       },
       {
-        key: 'SUPABASE_ANON_KEY',
-        label: 'Supabase anon/public key (optional)',
-        description: 'Used by some tooling for client-side schema reflections.',
-        placeholder: 'eyJhbGciOiJIUzI1NiIsInR5cCI6...',
-        secret: true,
+        key: 'SUPABASE_PROJECT_REF',
+        label: 'Supabase project ref (recommended)',
+        description:
+          'The project reference id from your Supabase project URL. Scopes the server to one project and disables account-level tools.',
+        placeholder: 'abcdefghijklm',
         required: false
       }
     ],
@@ -248,39 +261,29 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'appwrite-mcp',
     name: 'Appwrite MCP Server',
     category: 'Backend & Database',
+    badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://appwrite.io/docs/tooling/ai/mcp-servers',
+    recommendedRemote: true,
     description:
       'Appwrite databases, storage buckets, authentication and serverless function execution.',
-    transport: 'stdio',
-    runtime: 'node',
-    command: 'npx',
-    args: ['-y', 'appwrite-mcp-server'],
+    // Appwrite MCP 2.0 is a hosted remote server with OAuth; the local stdio
+    // package is no longer the documented default.
+    transport: 'http',
+    runtime: 'remote',
+    command: '',
+    args: [],
+    url: 'https://mcp.appwrite.io/',
     env: {},
     parameters: [
       {
-        key: 'APPWRITE_ENDPOINT',
-        label: 'Appwrite endpoint',
-        description: 'Your Appwrite API endpoint.',
-        placeholder: 'https://cloud.appwrite.io/v1',
-        defaultValue: 'https://cloud.appwrite.io/v1',
-        required: true,
-        validate: isHttpUrl
-      },
-      {
         key: 'APPWRITE_PROJECT_ID',
-        label: 'Appwrite project ID',
-        description: 'Found in your Appwrite console project settings.',
+        label: 'Appwrite project ID (optional)',
+        description:
+          'Optional. Pin the default project so the agent resolves it automatically. Authorization is completed via OAuth in your client.',
         placeholder: '65f0a1b2c3d4e5f6a7b8',
-        required: true,
-        validate: required
-      },
-      {
-        key: 'APPWRITE_API_KEY',
-        label: 'Appwrite API key',
-        description: 'Server API key with the scopes your project needs.',
-        placeholder: 'standard_xxxxxxxxxxxxxxxxxxxxxxxx',
-        secret: true,
-        required: true,
-        validate: required
+        required: false
       }
     ],
     defaultInstructions:
@@ -304,6 +307,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'sqlite-mcp',
     name: 'SQLite MCP Server',
     category: 'Backend & Database',
+    source: 'archived',
+    maintenance: 'archived',
+    sourceUrl: 'https://pypi.org/project/mcp-server-sqlite/',
     description:
       'Query local SQLite databases used by sqflite / drift for schema and data debugging.',
     transport: 'stdio',
@@ -323,6 +329,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         validate: required
       }
     ],
+    extra: {
+      note: 'The reference SQLite server is archived. It still installs, but consider a maintained community alternative for new setups.'
+    },
     defaultInstructions:
       'Inspect the local database read-only and explain the schema before changing anything. Match findings against the sqflite or drift definitions in the project.',
     instructionTemplates: [
@@ -338,16 +347,23 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'postgres-mcp',
     name: 'PostgreSQL MCP Server',
     category: 'Backend & Database',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/crystaldba/postgres-mcp',
     description:
       'Relational schema checks and Flutter repository contract validation against Postgres.',
     transport: 'stdio',
-    runtime: 'node',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-postgres'],
+    runtime: 'python',
+    command: 'uvx',
+    // The old `@modelcontextprotocol/server-postgres` was archived in July 2025
+    // and carries a confirmed SQL-injection flaw that can defeat its read-only
+    // guard, so it is deliberately NOT offered. This maintained replacement
+    // runs in restricted access mode by default.
+    args: ['postgres-mcp', '--access-mode=restricted'],
     env: {},
     parameters: [
       {
-        key: 'POSTGRES_CONNECTION_STRING',
+        key: 'DATABASE_URI',
         label: 'Postgres connection string',
         description: 'Full connection URI including credentials.',
         placeholder: 'postgresql://user:password@localhost:5432/mydb',
@@ -384,12 +400,18 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'figma-mcp',
     name: 'Figma MCP Server',
     category: 'Design & UI',
-    badge: 'Official',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/GLips/Figma-Context-MCP',
     description:
       'Layout tokens, typography, padding extraction and direct design-to-Flutter widget generation.',
     transport: 'stdio',
     runtime: 'node',
     command: 'npx',
+    // Framelink's community server. Figma's own server is a hosted remote
+    // endpoint (https://mcp.figma.com/mcp) or the desktop Dev Mode server on
+    // http://127.0.0.1:3845/mcp — neither needs an API key. This entry keeps
+    // the API-key flow for users who prefer the local community server.
     args: ['-y', 'figma-developer-mcp', '--stdio'],
     env: {},
     parameters: [
@@ -412,6 +434,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         required: false
       }
     ],
+    extra: {
+      note: 'Community server. Figma’s official server is remote (https://mcp.figma.com/mcp) or the local Dev Mode endpoint http://127.0.0.1:3845/mcp — add those as a remote server if you prefer no API key.'
+    },
     defaultInstructions:
       'Generate Flutter widgets that match the extracted design tokens exactly, and reuse this project’s existing theme and design-system widgets instead of hardcoding raw values.',
     instructionTemplates: [
@@ -437,14 +462,25 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'adb-mcp',
     name: 'Android ADB MCP Server',
     category: 'Device & QA',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/martingeidobler/android-mcp-server',
     description:
       'Device/emulator automation, screenshot capture, UI hierarchy dumps and logcat streaming.',
     transport: 'stdio',
     runtime: 'node',
     command: 'npx',
-    args: ['-y', 'mcp-server-adb'],
+    args: ['-y', 'android-mcp-server'],
     env: {},
     parameters: [
+      {
+        key: 'ANDROID_HOME',
+        label: 'Android SDK path (optional)',
+        description:
+          'Leave empty to use the SDK from the environment. Air Flutter can auto-detect this for you.',
+        placeholder: 'C:\\Users\\you\\AppData\\Local\\Android\\Sdk',
+        required: false
+      },
       {
         key: 'ADB_PATH',
         label: 'Full path to adb executable (optional)',
@@ -483,11 +519,14 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'marionette-mcp',
     name: 'Marionette MCP Server',
     category: 'Device & QA',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://pub.dev/packages/marionette_flutter',
     description:
       'Drive a running Flutter app: inspect the widget tree, tap, type, scroll and screenshot.',
     transport: 'stdio',
     // The official bridge is a Dart package activated globally, not an npm one.
-    runtime: 'dart',
+    runtime: 'dart-bridge',
     command: 'marionette_mcp',
     args: [],
     env: {},
@@ -511,6 +550,7 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         'Open lib/main.dart and add the marionette_flutter import.',
         'Initialize MarionetteBinding in main() inside a kDebugMode check, so it never runs in release builds.',
         'Activate the MCP bridge: dart pub global activate marionette_mcp',
+        'In Antigravity, register the server under Global scope so it lands in ~/.gemini/config/mcp_config.json, then restart Antigravity.',
         'Run your app in debug mode (flutter run) and copy the VM service URI it prints.',
         'Ask your agent to connect using that URI, then it can drive the app.'
       ]
@@ -536,6 +576,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'mobile-mcp',
     name: 'Mobile MCP Server (Android / iOS)',
     category: 'Device & QA',
+    source: 'vendor',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/mobile-next/mobile-mcp',
     description:
       'Platform-agnostic device automation for emulators, simulators and real Android/iOS devices.',
     transport: 'stdio',
@@ -593,6 +636,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'openapi-mcp',
     name: 'OpenAPI / Swagger MCP Server',
     category: 'API & Network',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/ivo-toby/mcp-openapi-server',
     description:
       'Read live Swagger/OpenAPI specs to generate typed Dio or Retrofit HTTP clients.',
     transport: 'stdio',
@@ -635,6 +681,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Fetch / HTTP MCP Server',
     category: 'API & Network',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/fetch',
     description:
       'Live REST endpoint testing, JSON payload inspection and mock response capture.',
     transport: 'stdio',
@@ -657,13 +706,20 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'postman-mcp',
     name: 'Postman MCP Server',
     category: 'API & Network',
+    badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview',
+    recommendedRemote: true,
     description:
       'Inspect Postman collections and translate them into Flutter repository services.',
     transport: 'http',
     runtime: 'remote',
     command: '',
     args: [],
-    url: 'https://mcp.postman.com/mcp',
+    // `/minimal` is the default toolset; swap to `/code` for client-code
+    // generation or `/full` for all 100+ tools. `/mcp` remains a valid alias.
+    url: 'https://mcp.postman.com/minimal',
     env: {},
     parameters: [
       {
@@ -687,37 +743,29 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Sentry MCP Server',
     category: 'DevOps & Observability',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://mcp.sentry.dev/',
+    recommendedRemote: true,
     description:
       'Mobile crash stack traces, exception diagnostics and real-time error triage.',
-    transport: 'stdio',
-    runtime: 'node',
-    command: 'npx',
-    args: ['-y', '@sentry/mcp-server@latest'],
+    // Sentry recommends the hosted remote server, which authenticates via
+    // OAuth and always runs the latest version. The local stdio server moved to
+    // the `sentry mcp` CLI, so the legacy npx form is no longer the default.
+    transport: 'http',
+    runtime: 'remote',
+    command: '',
+    args: [],
+    url: 'https://mcp.sentry.dev/mcp',
     env: {},
     parameters: [
       {
-        key: 'SENTRY_AUTH_TOKEN',
-        label: 'Sentry auth token',
+        key: 'SENTRY_ACCESS_TOKEN',
+        label: 'Sentry auth token (optional)',
         description:
-          'Create one at https://sentry.io/settings/account/api/auth-tokens/',
+          'Only for headless/CI use. Create one at https://sentry.io/settings/account/api/auth-tokens/. Leave empty to use OAuth in your agent.',
         placeholder: 'sntrys_xxxxxxxxxxxxxxxxxxxxxxxx',
         secret: true,
-        required: true,
-        validate: required
-      },
-      {
-        key: 'SENTRY_HOST',
-        label: 'Sentry host (optional)',
-        description: 'Set for self-hosted Sentry; leave empty for sentry.io.',
-        placeholder: 'sentry.io',
-        defaultValue: 'sentry.io',
-        required: false
-      },
-      {
-        key: 'SENTRY_ORG',
-        label: 'Sentry organization slug (optional)',
-        description: 'Pins the default organization for multi-org accounts.',
-        placeholder: 'my-org',
         required: false
       }
     ],
@@ -743,12 +791,24 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'GitHub MCP Server',
     category: 'DevOps & Observability',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/github/github-mcp-server',
     description:
       'PR reviews, Git diffs, issue tracking and GitHub Actions Flutter build monitoring.',
     transport: 'stdio',
-    runtime: 'node',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-github'],
+    runtime: 'docker',
+    command: 'docker',
+    // The npm package @modelcontextprotocol/server-github is no longer
+    // supported (April 2025). The official server ships as a container image.
+    args: [
+      'run',
+      '-i',
+      '--rm',
+      '-e',
+      'GITHUB_PERSONAL_ACCESS_TOKEN',
+      'ghcr.io/github/github-mcp-server'
+    ],
     env: {},
     parameters: [
       {
@@ -762,6 +822,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         validate: required
       }
     ],
+    extra: {
+      note: 'Requires Docker Desktop. The container image is the officially supported install; the old npm package is retired.'
+    },
     defaultInstructions:
       'Never push, force-push, merge or close issues and pull requests without an explicit instruction. Prefer draft pull requests and always summarize the diff before proposing a change.',
     instructionTemplates: [
@@ -783,37 +846,43 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'gitlab-mcp',
     name: 'GitLab MCP Server',
     category: 'DevOps & Observability',
+    badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://docs.gitlab.com/user/model_context_protocol/mcp_server/',
     description:
       'GitLab merge requests and enterprise CI/CD mobile pipeline automation.',
-    transport: 'stdio',
-    runtime: 'node',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-gitlab'],
+    // GitLab's own MCP server is a hosted HTTP endpoint on your instance. The
+    // archived npm reference server is intentionally not offered.
+    transport: 'http',
+    runtime: 'remote',
+    command: '',
+    args: [],
+    url: 'https://gitlab.com/api/v4/mcp',
     env: {},
     parameters: [
       {
-        key: 'GITLAB_PERSONAL_ACCESS_TOKEN',
-        label: 'GitLab personal access token',
-        description: 'Token with api scope from your GitLab profile settings.',
-        placeholder: 'glpat-xxxxxxxxxxxxxxxxxxxx',
-        secret: true,
-        required: true,
-        validate: required
-      },
-      {
         key: 'GITLAB_API_URL',
-        label: 'GitLab API URL',
-        description: 'Change only when using a self-managed GitLab instance.',
-        placeholder: 'https://gitlab.com/api/v4',
-        defaultValue: 'https://gitlab.com/api/v4',
-        required: false
+        label: 'GitLab MCP endpoint',
+        description:
+          'Change only for a self-managed instance, e.g. https://gitlab.example.com/api/v4/mcp',
+        placeholder: 'https://gitlab.com/api/v4/mcp',
+        defaultValue: 'https://gitlab.com/api/v4/mcp',
+        required: false,
+        validate: isHttpUrl
       }
-    ]
+    ],
+    extra: {
+      note: 'Official GitLab server (GA). Authentication completes via OAuth in your agent on first connect. For a stdio-only client, use a local mcp-remote bridge.'
+    }
   },
   {
     id: 'fastlane-mcp',
     name: 'Fastlane / Mobile DevOps MCP Server',
     category: 'DevOps & Observability',
+    source: 'community',
+    maintenance: 'active',
+    sourceUrl: 'https://www.npmjs.com/package/fastlane-mcp-server',
     description:
       'Release pipelines, code signing, TestFlight and Google Play deployment automation.',
     transport: 'stdio',
@@ -845,6 +914,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         required: false
       }
     ],
+    extra: {
+      note: 'Community package. fastlane itself has no first-party MCP server; verify the package before relying on it for production releases.'
+    },
     defaultInstructions:
       'Never trigger a store submission or production deployment without an explicit instruction. Isolate signing credentials and never print secret values into logs.',
     instructionTemplates: [
@@ -870,12 +942,18 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     id: 'brave-search-mcp',
     name: 'Brave Search MCP Server',
     category: 'Knowledge & Research',
+    badge: 'Official',
+    source: 'vendor',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/brave/brave-search-mcp-server',
     description:
       'Web search for Gradle, CocoaPods, Xcode build fixes and framework release changes.',
     transport: 'stdio',
     runtime: 'node',
     command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-brave-search'],
+    // Brave now maintains its own server; the reference implementation under
+    // @modelcontextprotocol/* was archived.
+    args: ['-y', '@brave/brave-search-mcp-server'],
     env: {},
     parameters: [
       {
@@ -915,6 +993,9 @@ export const MCP_CATALOG: McpServerDefinition[] = [
     name: 'Memory & Sequential Thinking MCP Server',
     category: 'Agent Memory',
     badge: 'Official',
+    source: 'official',
+    maintenance: 'active',
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers',
     description:
       'Persistent architecture context (Clean Architecture, patterns) plus structured reasoning chains.',
     transport: 'stdio',

@@ -82,6 +82,9 @@ try {
       fullscreen: true,
       useAppIcon: false,
       splashScale: 60,
+      splashCornerMode: 'custom',
+      splashUniformRadius: 16,
+      splashCornerRadii: { topLeft: 4, topRight: 12, bottomRight: 28, bottomLeft: 40 },
       backgroundFit: 'contain',
       artworkImagePath: undefined,
       backgroundImagePath: undefined
@@ -92,6 +95,8 @@ try {
   assert.ok(state.icon && state.splash, 'both records should survive');
   assert.strictEqual(state.splash.backgroundFit, 'contain');
   assert.strictEqual(state.splash.splashScale, 60);
+  assert.strictEqual(state.splash.splashCornerMode, 'custom');
+  assert.deepStrictEqual(state.splash.splashCornerRadii, { topLeft: 4, topRight: 12, bottomRight: 28, bottomLeft: 40 });
   assert.ok(state.splash.backgroundImagePath, 'splash background image should be stored');
   console.log('  ✓ splash record coexists with icon record');
 } catch (error) {

@@ -1,0 +1,238 @@
+.apk-size-modal-card {
+    max-width: 860px;
+    width: 95%;
+    max-height: 88vh;
+    min-width: 320px;
+}
+
+.apk-size-modal-body {
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.apk-size-toolbar {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.apk-selector-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+}
+
+.apk-selector-hint i {
+    color: var(--accent);
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.apk-selector-hint code {
+    font-family: var(--font-mono);
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.apk-file-selector {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+}
+
+.apk-file-selector select {
+    flex: 1;
+}
+
+.apk-state-view {
+    padding: 40px 20px;
+    text-align: center;
+}
+
+.apk-initial-view i {
+    font-size: 36px;
+    color: var(--accent);
+    margin-bottom: 12px;
+}
+
+.apk-error-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    text-align: left;
+    background: rgba(226, 85, 43, 0.08);
+    border: 1px solid var(--accent);
+    padding: 16px;
+    border-radius: 4px;
+}
+
+.apk-metrics-banner {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.apk-metric-label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+}
+
+.apk-metrics-banner strong {
+    font-size: 16px;
+    color: var(--accent);
+}
+
+.apk-bar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.apk-bar-section h4, .apk-files-section h4 {
+    margin: 0;
+    font-size: 13px;
+    text-transform: uppercase;
+    font-family: var(--font-mono);
+    color: var(--muted);
+}
+
+.apk-composite-bar {
+    display: flex;
+    height: 18px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(0,0,0,0.2);
+    border: 1px solid var(--border);
+}
+
+.apk-bar-segment {
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.apk-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.apk-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.apk-legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.apk-legend-label {
+    flex: 1;
+    color: var(--ink);
+}
+
+.apk-legend-value {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.apk-files-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.apk-table-wrapper {
+    max-height: 280px;
+    overflow-x: auto;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.apk-table {
+    width: 100%;
+    min-width: 520px;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.apk-table th, .apk-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    box-sizing: border-box;
+}
+
+.apk-table th {
+    background: var(--panel);
+    font-family: var(--font-mono);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.apk-table th:nth-child(1) { width: 44%; }
+.apk-table th:nth-child(2) { width: 24%; }
+.apk-table th:nth-child(3) { width: 16%; text-align: right; }
+.apk-table th:nth-child(4) { width: 16%; text-align: right; }
+
+.apk-cell-path {
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.apk-cell-path code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.apk-cell-cat {
+    white-space: nowrap;
+}
+
+.apk-cell-size, .apk-cell-compressed {
+    white-space: nowrap;
+    text-align: right;
+    font-family: var(--font-mono);
+}
+
+.apk-cat-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-family: var(--font-mono);
+    background: rgba(255,255,255,0.06);
+    white-space: nowrap;
+}
+

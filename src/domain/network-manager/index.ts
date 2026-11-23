@@ -1,6 +1,7 @@
 import * as os from 'os'
 import { execFile } from 'child_process'
 import { MockErrorProxyService } from './mockErrorProxy'
+import { isEmulatorSerial, isWirelessSerial } from '../device-kind'
 
 export const BLACKHOLE_PROXY_HOST = '127.0.0.1'
 export const BLACKHOLE_PROXY_PORT = '54321'
@@ -17,6 +18,12 @@ export interface NetworkConfigState {
   offlineMode: 'isolated' | 'dns_drop' | 'hardware' | null
   activeThrottle: string | null
   activeErrorSimulation: string | null
+}
+
+/** A plain-language account of every temporary network modification that is live. */
+export interface NetworkSimulationSummary {
+  count: number
+  items: string[]
 }
 
 export class NetworkManager {
@@ -37,11 +44,11 @@ export class NetworkManager {
   }
 
   public static isWirelessDevice(serial: string): boolean {
-    return /:\d+$/.test(serial.trim())
+    return isWirelessSerial(serial)
   }
 
   public static isEmulator(serial: string): boolean {
-    return /^emulator-\d+/i.test(serial.trim())
+    return isEmulatorSerial(serial)
   }
 
   public static async getNetworkState(adbPath: string, serial: string): Promise<NetworkConfigState> {
@@ -277,6 +284,72 @@ export class NetworkManager {
     const mode = errorType.replace('http_', 'error_') as 'error_500' | 'error_404' | 'error_401'
     const { port } = await mockProxy.start({ mode })
     await this.setHttpProxy(adbPath, serial, localIp, String(port))
+  }
+
+  /**
+   * Single source of truth for "what counts as an active network modification".
+   * Derived values are folded into their cause so one action never counts twice:
+   * - the blackhole proxy belongs to offline (isolated), not to a user HTTP proxy;
+   * - the invalid-DNS specifier belongs to offline (dns_drop), not to Private DNS;
+   * - the mock proxy behind throttling / error injection is not a user proxy.
+   */
+  public static summarizeSimulation(state: NetworkConfigState): NetworkSimulationSummary {
+    const items: string[] = []
+    const offline = state.isOffline
+
+    if (offline) {
+      items.push(
+        state.offlineMode === 'dns_drop'
+          ? 'Offline (host drop)'
+          : state.offlineMode === 'hardware'
+            ? 'Offline (radios off)'
+            : 'Offline'
+      )
+    }
+    if (state.activeThrottle) {
+      items.push(state.activeThrottle)
+    }
+    if (state.activeErrorSimulation && !offline) {
+      items.push(state.activeErrorSimulation)
+    }
+
+    const internalProxyInUse = offline || Boolean(state.activeThrottle) || Boolean(state.activeErrorSimulation)
+    if (state.proxy && !internalProxyInUse) {
+      items.push('HTTP proxy')
+    }
+    if (state.dnsMode === 'hostname' && state.dnsSpecifier && !offline) {
+      items.push('Private DNS')
+    }
+
+    return { count: items.length, items }
+  }
+
+  /**
+   * Single source of truth for restoring the device's network to defaults.
+   * Every step is attempted; a failing step is reported by name instead of
+   * aborting the rest, so a partial restore still recovers what it can.
+   */
+  public static async restoreDefaults(
+    adbPath: string,
+    serial: string
+  ): Promise<{ failedSteps: string[] }> {
+    const steps: Array<{ name: string; run: () => Promise<unknown> }> = [
+      { name: 'clear HTTP proxy', run: () => this.clearHttpProxy(adbPath, serial) },
+      { name: 'restore online mode', run: () => this.setOfflineMode(adbPath, serial, false) },
+      { name: 'reset network throttle', run: () => this.setNetworkThrottle(adbPath, serial, 'normal') },
+      { name: 'clear error simulation', run: () => this.simulateErrorState(adbPath, serial, 'none') },
+      { name: 'turn off private DNS', run: () => this.clearPrivateDns(adbPath, serial) }
+    ]
+
+    const failedSteps: string[] = []
+    for (const step of steps) {
+      try {
+        await step.run()
+      } catch {
+        failedSteps.push(step.name)
+      }
+    }
+    return { failedSteps }
   }
 
   private static runAdbShell(adbPath: string, serial: string, args: string[]): Promise<string> {

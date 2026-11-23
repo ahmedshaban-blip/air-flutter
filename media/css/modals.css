@@ -5,7 +5,7 @@
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(20, 21, 15, 0.65);
+    background: rgba(4, 9, 11, 0.66);
     backdrop-filter: blur(4px);
     z-index: 1000;
     display: flex;
@@ -27,7 +27,8 @@
     background: var(--paper);
     color: var(--ink);
     border: 1px solid var(--rule-strong);
-    border-radius: 4px;
+    border-top: 2px solid var(--accent);
+    border-radius: 3px;
     width: 100%;
     max-width: 620px;
     max-height: 90vh;
@@ -47,7 +48,8 @@
 }
 
 .modal-head h2 {
-    font-size: 15px;
+    font-family: var(--font-cond);
+    font-size: 17px;
     font-weight: 600;
     margin: 0;
     display: flex;
@@ -69,7 +71,7 @@
 
 .modal-close:hover {
     color: var(--err);
-    background: rgba(163, 35, 28, 0.1);
+    background: color-mix(in srgb, var(--err) 12%, transparent);
 }
 
 .modal-body {
@@ -98,11 +100,11 @@
 }
 
 .modal-field label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ink);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--ink-soft);
+    letter-spacing: 0.02em;
 }
 
 .modal-field .field-desc {
@@ -171,6 +173,147 @@
     cursor: pointer;
 }
 
+/* Existing workflow import */
+.workflow-import {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule-strong);
+    border-left: 3px solid var(--rule-strong);
+    border-radius: 4px;
+    background: var(--surface-raised, var(--surface));
+}
+
+.workflow-import[data-state="loaded"] {
+    border-left-color: var(--ok);
+}
+
+.workflow-import[data-state="partial"] {
+    border-left-color: var(--warn);
+}
+
+.workflow-import[data-state="unreadable"] {
+    border-left-color: var(--err);
+}
+
+.workflow-import-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.workflow-import-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+}
+
+.workflow-import-badge {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 10px;
+    font-family: var(--font-mono);
+}
+
+.workflow-import[data-state="loaded"] .workflow-import-badge {
+    color: var(--ok);
+}
+
+.workflow-import[data-state="partial"] .workflow-import-badge {
+    color: var(--warn);
+}
+
+.workflow-import[data-state="unreadable"] .workflow-import-badge {
+    color: var(--err);
+}
+
+.workflow-import .path-picker-row select {
+    flex: 1;
+}
+
+.workflow-import-source {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.workflow-import-source code {
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+}
+
+.workflow-import-warnings {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--warn);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+/* Local machine reference */
+.local-toolchain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 6px 14px;
+    margin-top: -2px;
+    font-size: 11px;
+}
+
+.local-toolchain-items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    min-width: 0;
+}
+
+.local-toolchain-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+}
+
+.local-toolchain-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.local-toolchain-name {
+    color: var(--muted);
+}
+
+.local-toolchain-value {
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+}
+
+.local-toolchain-value.is-missing {
+    color: var(--muted);
+    font-family: var(--font-sans);
+}
+
+/* Scoped so it beats the later `.btn-sm` rule at equal specificity. */
+.local-toolchain .local-toolchain-refresh {
+    padding: 2px 8px;
+}
+
+.local-toolchain-note {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--warn);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
 .workflow-troubleshooting {
     border: 1px solid var(--rule-strong);
     border-left: 3px solid var(--accent);
@@ -227,8 +370,7 @@
 .workflow-card-title {
     color: var(--ink);
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.01em;
 }
 
 .workflow-layout-field {
@@ -280,7 +422,7 @@
 }
 
 .workflow-layout-option:has(input:checked) {
-    background: rgba(214, 76, 42, 0.06);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .workflow-layout-option input {
@@ -358,8 +500,7 @@
 .workflow-release-preview strong {
     color: var(--ink);
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.01em;
 }
 
 .workflow-release-preview code {
@@ -393,8 +534,8 @@
 }
 
 .secrets-notice-box {
-    border: 1px solid var(--warn, #D9A94E);
-    background: rgba(217, 169, 78, 0.08);
+    border: 1px solid var(--warn, #DDB257);
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
     border-left-width: 3px;
     border-radius: 3px;
     padding: 12px;
@@ -409,7 +550,7 @@
 .secrets-notice-box h4 {
     margin: 0;
     font-size: 12.5px;
-    color: var(--warn, #8A5A06);
+    color: var(--warn, #90650A);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -478,6 +619,60 @@
     display: flex;
     align-items: flex-end;
     justify-content: flex-end;
+}
+
+/* State-aware restore strip: quietly idle, ember when the network is modified. */
+.state-lab-restore {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: -4px 0 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--surface-2);
+}
+
+.state-lab-restore[data-state='active'] {
+    border-color: var(--accent);
+    border-left-width: 3px;
+}
+
+.state-lab-restore-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    transition: background 200ms ease;
+}
+
+.state-lab-restore[data-state='active'] .state-lab-restore-dot {
+    background: var(--err);
+}
+
+.state-lab-restore-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.state-lab-restore[data-state='active'] .state-lab-restore-text {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.state-lab-restore[data-state='active'] #networkRestoreBtn:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .state-lab-restore-dot {
+        transition: none;
+    }
 }
 
 .state-lab-notice {
@@ -654,7 +849,7 @@
 }
 
 .status-badge.is-active {
-    background: rgba(44, 110, 73, 0.12);
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
     border-color: var(--ok);
     color: var(--ok);
 }
@@ -665,8 +860,8 @@
 }
 
 .btn-recording {
-    background: var(--err, #A3231C) !important;
-    border-color: var(--err, #A3231C) !important;
+    background: var(--err, #BC3528) !important;
+    border-color: var(--err, #BC3528) !important;
     color: #fff !important;
     animation: sf-pulse 1s infinite alternate;
 }
@@ -689,7 +884,7 @@
 
 .flavor-item-card.is-selected {
     border-color: var(--accent);
-    background: rgba(178, 59, 22, 0.05);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .flavor-item-name {
@@ -804,7 +999,7 @@
 .pipeline-stage-badge {
     display: inline-block;
     padding: 2px 7px;
-    background: rgba(178, 59, 22, 0.12);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
     color: var(--accent);
     border-radius: 12px;
     font-size: 10px;
@@ -1120,9 +1315,8 @@
 .mirror-setup-group legend {
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     margin-bottom: 8px;
-    text-transform: uppercase;
 }
 
 .mirror-setup-option {
@@ -1137,7 +1331,7 @@
 }
 
 .mirror-setup-option:hover {
-    border-color: var(--primary, var(--accent, #b23b16));
+    border-color: var(--primary, var(--accent, #0A7C8A));
 }
 
 .mirror-setup-option input {

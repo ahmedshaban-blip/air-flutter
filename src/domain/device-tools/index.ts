@@ -5,6 +5,7 @@ import * as path from 'path'
 import * as globalStateKeys from '../../config/global-state-keys'
 import { getCommonADBPaths } from '../adb-resolver/adb-path'
 import { AndroidDevice, AndroidDeviceManager } from '../android-device-manager'
+import { isEmulatorSerial, isWirelessSerial } from '../device-kind'
 export interface DeviceInfoSnapshot {
   serial: string
   model: string
@@ -18,6 +19,8 @@ export interface DeviceInfoSnapshot {
   wifiSsid: string
   ipAddress: string
   screenOn: boolean
+  /** True when the serial belongs to a running Android emulator. */
+  isEmulator: boolean
 }
 
 interface StateStorage {
@@ -63,11 +66,13 @@ export class DeviceToolsService {
     const batteryTemperature = temperatureMatch ? Number(temperatureMatch[1]) / 10 : null
 
     const networkType = this.toNetworkType(connectivity)
-    const wifiSsid = readProp('wifi.interface')
-      ? await this.readWifiSsid(serial)
-      : ''
+    const isEmulator = isEmulatorSerial(serial)
+    // An emulator only has virtual networking: its Wi-Fi SSID and wlan0 address
+    // are not real, so skip those reads entirely (the UI hides these fields).
+    const wifiSsid =
+      !isEmulator && readProp('wifi.interface') ? await this.readWifiSsid(serial) : ''
 
-    const ipAddress = await this.readIpAddress(serial)
+    const ipAddress = isEmulator ? '' : await this.readIpAddress(serial)
 
     return {
       serial,
@@ -82,7 +87,8 @@ export class DeviceToolsService {
       networkType,
       wifiSsid,
       ipAddress,
-      screenOn: /mWakefulness=Awake|Display Power: state=ON/i.test(screen)
+      screenOn: /mWakefulness=Awake|Display Power: state=ON/i.test(screen),
+      isEmulator
     }
   }
 
@@ -154,7 +160,8 @@ export class DeviceToolsService {
   public async healWifi(serial: string, onProgress: (message: string) => void): Promise<string> {
     this.validateSerial(serial)
 
-    const isWireless = /:\d+$/.test(serial)
+    const isEmulator = isEmulatorSerial(serial)
+    const isWireless = isWirelessSerial(serial)
     const port = isWireless ? serial.split(':').pop()! : '5555'
 
     onProgress('Rebooting the phone…')
@@ -163,6 +170,12 @@ export class DeviceToolsService {
     onProgress('Waiting for the phone to come back…')
     await this.waitUntilGone(serial)
     const restored = await this.waitUntilOnline(serial, 180000)
+
+    if (isEmulator) {
+      // An emulator has no wireless ADB to restore; the reboot is the whole fix.
+      onProgress('Emulator restarted.')
+      return restored || serial
+    }
 
     if (!isWireless) {
       return restored || serial

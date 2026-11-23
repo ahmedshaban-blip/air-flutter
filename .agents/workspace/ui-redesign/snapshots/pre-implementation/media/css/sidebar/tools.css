@@ -1,0 +1,447 @@
+/* --- Tools -------------------------------------------------------------- */
+.sf-tools-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sf-tools-hint {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+/* Filter field: the sidebar's one reachability aid for 28 tools. */
+.sf-tools-filter {
+    position: relative;
+    margin-top: 9px;
+}
+
+.sf-tools-filter-input {
+    width: 100%;
+    min-height: 30px;
+    padding: 6px 26px 6px 9px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+}
+
+.sf-tools-filter-input::placeholder {
+    color: var(--muted);
+}
+
+.sf-tools-filter-input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.sf-tools-filter-clear {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1;
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+.sf-tools-filter-clear:hover {
+    color: var(--accent);
+}
+
+.sf-tool[hidden] {
+    display: none;
+}
+
+.sf-tool-group[hidden] {
+    display: none;
+}
+
+.sf-tool-groups {
+    margin-top: 9px;
+    border-top: 1px solid var(--rule-strong);
+}
+
+.sf-tool-group {
+    border-bottom: 1px solid var(--rule-strong);
+}
+
+.sf-tool-group > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 38px;
+    padding: 7px 2px;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    transition: color 130ms linear, padding 130ms ease-out;
+}
+
+.sf-tool-group > summary::-webkit-details-marker {
+    display: none;
+}
+
+.sf-tool-group > summary:hover {
+    color: var(--accent);
+    padding-left: 4px;
+}
+
+.sf-tool-group-title {
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.sf-tool-group-meta {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.sf-tool-chevron {
+    width: 7px;
+    height: 7px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(45deg) translate(-1px, 1px);
+    transition: transform 160ms ease-out;
+}
+
+.sf-tool-group[open] > summary {
+    color: var(--accent);
+}
+
+.sf-tool-group[open] .sf-tool-chevron {
+    transform: rotate(225deg) translate(-1px, 1px);
+}
+
+.sf-tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 2px 0 10px;
+    animation: sf-tools-reveal 170ms ease-out both;
+}
+
+.sf-tool {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 130ms linear, color 130ms linear;
+}
+
+.sf-tool:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.sf-tool-wide {
+    grid-column: 1 / -1;
+}
+
+.sf-tool.is-busy {
+    border-color: var(--accent);
+    color: var(--accent);
+    animation: sf-pulse 1s ease-in-out infinite;
+}
+
+.sf-tool.is-busy::after {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(127, 127, 127, 0.25);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: sf-operation-spin 0.75s linear infinite !important;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    box-sizing: border-box;
+}
+
+.sf-tool.is-recording {
+    border-color: var(--err, #e03131);
+    background: rgba(224, 49, 49, 0.08);
+    color: var(--err, #e03131);
+    box-shadow: 0 0 8px rgba(224, 49, 49, 0.25);
+    animation: sf-pulse 1s ease-in-out infinite;
+}
+
+.sf-tool.is-recording .sf-tool-name {
+    color: var(--err);
+    font-weight: 600;
+}
+
+.sf-tool.is-recording .sf-tool-note {
+    color: var(--err);
+    font-weight: 700;
+}
+
+.sf-tool.is-offline-active {
+    border-color: var(--err, #e03131);
+    background: rgba(224, 49, 49, 0.08);
+    color: var(--err, #e03131);
+}
+
+.sf-tool.is-offline-active .sf-tool-name {
+    color: var(--err);
+    font-weight: 600;
+}
+
+.sf-tool.is-offline-active .sf-tool-note {
+    color: var(--err, #e03131);
+    font-weight: 500;
+}
+
+/* Restore-network tool: quiet and disabled at rest; ember the moment a
+   network mode is active, so the way back is always visible and honest. */
+.sf-tool.sf-tool-restore.is-restore-active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.sf-tool.sf-tool-restore.is-restore-active .sf-tool-name {
+    font-weight: 600;
+}
+
+.sf-tool.sf-tool-restore .sf-tool-note {
+    font-family: var(--font-mono);
+}
+
+.sf-tool.sf-tool-restore:disabled {
+    cursor: default;
+}
+
+.sf-tool[disabled] {
+    cursor: progress;
+    opacity: 0.55;
+}
+
+.sf-tool[disabled]:hover {
+    border-color: var(--accent);
+    color: inherit;
+}
+
+/* A completed action leaves a short marker so a no-op result is still visible. */
+.sf-tool.is-done {
+    border-color: var(--ok, #2C6E49);
+}
+
+.sf-tool.is-done .sf-tool-note {
+    color: var(--ok, #2C6E49);
+}
+
+.sf-tool-name {
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.sf-tool-note {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.sf-tool-msg {
+    margin-top: 9px;
+    padding: 7px 9px;
+    border: 1px solid var(--rule-strong);
+    border-left-width: 2px;
+    border-left-color: var(--ok, #2C6E49);
+    border-radius: 2px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.sf-tool-msg.is-error {
+    border-left-color: var(--err, #A3231C);
+    color: var(--err, #A3231C);
+}
+
+.sf-mirror-setup {
+    margin: 2px 0 12px;
+    padding: 12px 0 2px;
+    border-top: 1px solid var(--accent);
+    animation: sf-tools-reveal 180ms ease-out both;
+}
+
+.sf-mirror-setup-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sf-mirror-setup-head strong,
+.sf-mirror-setup-head span {
+    display: block;
+}
+
+.sf-mirror-setup-head strong {
+    font-size: 13px;
+}
+
+.sf-mirror-setup-head span {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 10.5px;
+}
+
+.sf-mirror-setup-head button {
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: 9.5px var(--font-mono);
+    cursor: pointer;
+}
+
+.sf-mirror-setup-head button:hover {
+    color: var(--accent);
+}
+
+.sf-mirror-choice {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 13px 0 0;
+    padding: 0;
+    border: 0;
+}
+
+.sf-mirror-choice legend {
+    grid-column: 1 / -1;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font: 500 9.5px var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sf-mirror-choice label {
+    position: relative;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.sf-mirror-choice input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.sf-mirror-choice label > span {
+    display: block;
+    min-height: 49px;
+    padding: 8px;
+    border: 1px solid var(--rule-strong);
+    transition: border-color 130ms linear, color 130ms linear, background-color 130ms linear;
+}
+
+.sf-mirror-choice label:hover > span,
+.sf-mirror-choice input:focus-visible + span {
+    border-color: var(--accent);
+}
+
+.sf-mirror-choice input:focus-visible + span {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.sf-mirror-choice input:checked + span {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    color: var(--accent);
+}
+
+.sf-mirror-choice strong,
+.sf-mirror-choice small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.sf-mirror-choice strong {
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+.sf-mirror-choice small {
+    margin-top: 3px;
+    color: var(--muted);
+    font: 9.5px/1.35 var(--font-mono);
+}
+
+.sf-mirror-profiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sf-mirror-launch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 11px;
+    padding: 9px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    background: var(--accent);
+    color: var(--accent-ink, #fff);
+    font: 600 11px var(--font-sans);
+    cursor: pointer;
+}
+
+.sf-mirror-launch:hover {
+    filter: brightness(1.08);
+}
+
+@keyframes sf-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+}
+
+@keyframes sf-tools-reveal {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sf-tool-group > summary,
+    .sf-tool-chevron,
+    .sf-tool-grid {
+        transition: none;
+        animation: none;
+    }
+}

@@ -1,0 +1,16 @@
+[
+  { "path": "src/domain/network-manager/index.ts", "kind": "source", "created_by": "domain", "status": "modified" },
+  { "path": "src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts", "kind": "source", "created_by": "controller", "status": "modified" },
+  { "path": "src/controllers/flutter-panel-controller/views/modals/proxyModalHtml.ts", "kind": "source", "created_by": "webview", "status": "modified" },
+  { "path": "media/modules/proxyModule.js", "kind": "source", "created_by": "webview", "status": "modified" },
+  { "path": "media/css/modals.css", "kind": "asset", "created_by": "webview", "status": "modified" },
+  { "path": "src/controllers/sidebar-controller/index.ts", "kind": "source", "created_by": "controller", "status": "modified" },
+  { "path": "src/controllers/sidebar-controller/sidebarHtml.ts", "kind": "source", "created_by": "webview", "status": "modified" },
+  { "path": "media/sidebar.js", "kind": "source", "created_by": "webview", "status": "modified" },
+  { "path": "media/css/sidebar/tools.css", "kind": "asset", "created_by": "webview", "status": "modified" },
+  { "path": "media/sidebar.css", "kind": "asset", "created_by": "orchestrator", "status": "regenerated" },
+  { "path": "test/test-network-reset-defaults.js", "kind": "test", "created_by": "tests", "status": "created" },
+  { "path": "test/test-sidebar-tool-filter.js", "kind": "test", "created_by": "tests", "status": "maintenance" },
+  { "path": "test/test-emulator-support.js", "kind": "test", "created_by": "tests", "status": "maintenance" },
+  { "path": "package.json", "kind": "config", "created_by": "tests", "status": "modified" }
+]

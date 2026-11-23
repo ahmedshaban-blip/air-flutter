@@ -7,10 +7,15 @@
             this.currentSort = 'name-asc';
             this.selectedAssetPaths = new Set();
             this.pendingImportFiles = [];
+            this.activePanelTab = 'workspace';
+            this.refreshBusyTab = null;
+            this.refreshTimeoutId = null;
 
             document.querySelectorAll('[data-panel-tab]').forEach(button => {
                 button.addEventListener('click', () => this.selectPanelTab(button.dataset.panelTab));
             });
+
+            this.initRefreshControl();
 
             const scanButton = document.getElementById('scanSyncAssetsBtn');
             if (scanButton) scanButton.addEventListener('click', () => this.scanAndSyncAssets());
@@ -650,6 +655,7 @@
         }
 
         selectPanelTab(tabName) {
+            this.activePanelTab = tabName;
             document.querySelectorAll('[data-panel-tab]').forEach(button => {
                 const selected = button.dataset.panelTab === tabName;
                 button.classList.toggle('is-active', selected);
@@ -659,13 +665,174 @@
                 view.hidden = view.dataset.panelView !== tabName;
             });
             if (tabName === 'assets' && !this.assetAssistantScanned) this.scanAssets();
-            if (tabName === 'permissions') this.loadPermissionCatalog();
+            if (tabName === 'permissions') this.refreshPermissionTab();
             if (tabName === 'device-env') this.sendMessage('getDeviceEnvironmentState', {});
             if (tabName === 'localization') this.sendMessage('loadLocalizationMatrix', {});
             if (tabName === 'ssl-proxy') {
                 this.sendMessage('checkNetworkSecurityStatus', {});
                 this.sendMessage('getNetworkState', {});
             }
+            this.syncRefreshControl();
+        }
+
+        // --- Per-tab refresh --------------------------------------------------
+        //
+        // One context-aware Refresh button (in the nav bar) reloads whichever
+        // tab is open, reusing the exact commands each tab already fires when it
+        // is first shown. The map is keyed by tab id; a missing tab means the
+        // panel has nothing host-derived to re-read (build-runner, cleanup), so
+        // the button disables for it.
+
+        // Ids of the commands a refresh dispatch waits on. `commands` is what the
+        // dispatcher sends; `waitFor` is the reply names the busy state releases
+        // on (the earliest of them wins).
+        getRefreshActions() {
+            return {
+                'workspace': { label: 'Workspace', commands: ['refreshDevices', 'refreshLocalhostBridge'], waitFor: ['updateDevices', 'updateUsbDevices', 'updateNetworkDevices', 'localhostBridgeState'] },
+                'device-env': { label: 'Device Sandbox', commands: ['getDeviceEnvironmentState'], waitFor: ['deviceEnvironmentState'] },
+                'ssl-proxy': { label: 'SSL & Proxy', commands: ['checkNetworkSecurityStatus', 'getNetworkState'], waitFor: ['sslDoctorStatus', 'networkState'] },
+                'icon-splash': { label: 'Icon & Splash', commands: ['getIconStudioProjectInfo'], waitFor: ['iconStudioProjectInfo'] },
+                'localization': { label: 'Localization', commands: ['loadLocalizationMatrix'], waitFor: ['localizationMatrix'] },
+                'assets': { label: 'Assets & Media', commands: ['scanAssets'], waitFor: ['assetAssistantReport', 'assetAssistantError', 'assetAssistantUnavailable'] },
+                'deep-links': { label: 'Deep Links', commands: ['loadDeepLinkStudio'], waitFor: ['deepLinkStudioState'] },
+                'permissions': { label: 'Permissions', commands: ['loadPermissions', 'loadRuntimePermissions'], waitFor: ['permissionCatalogLoaded', 'permissionCatalogError', 'permissionCatalogUnavailable', 'runtimePermissionsState'] }
+            };
+        }
+
+        initRefreshControl() {
+            const button = document.getElementById('panelRefreshBtn');
+            if (!button) return;
+            button.addEventListener('click', () => this.refreshActiveTab());
+            this.syncRefreshControl();
+        }
+
+        // Dispatches the refresh for the open tab, if it has one, and sets the
+        // button's animated busy state until the reply (or a safety timeout).
+        refreshActiveTab() {
+            const tab = this.activePanelTab || 'workspace';
+            const action = this.getRefreshActions()[tab];
+            if (!action) return;
+            this.dispatchRefresh(tab);
+            this.setRefreshBusy(tab);
+        }
+
+        // Runs the same work the tab does on first open. Kept separate so the
+        // busy bookkeeping stays in one place.
+        dispatchRefresh(tab) {
+            switch (tab) {
+                case 'workspace':
+                    this.refreshDevices?.();
+                    this.sendMessage('refreshLocalhostBridge', {});
+                    break;
+                case 'device-env':
+                    this.sendMessage('getDeviceEnvironmentState', {});
+                    break;
+                case 'ssl-proxy':
+                    this.sendMessage('checkNetworkSecurityStatus', {});
+                    this.sendMessage('getNetworkState', {});
+                    break;
+                case 'icon-splash':
+                    this.sendMessage('getIconStudioProjectInfo', {});
+                    break;
+                case 'localization':
+                    this.sendMessage('loadLocalizationMatrix', {});
+                    break;
+                case 'assets':
+                    // An explicit refresh always re-scans, ignoring the
+                    // first-open-only guard on the tab switch.
+                    this.scanAssets();
+                    break;
+                case 'deep-links':
+                    this.sendMessage('loadDeepLinkStudio', {});
+                    break;
+                case 'permissions':
+                    this.refreshPermissionTab();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        // Refreshes the permissions tab in whatever sub-mode is showing: the
+        // manifest catalog, or the live runtime list for the entered package.
+        refreshPermissionTab() {
+            if (this.currentMode === 'runtime') {
+                const pkg = document.getElementById('runtimePackageIdInput')?.value?.trim();
+                this.loadRuntimePermissions?.(pkg);
+            } else {
+                this.loadPermissionCatalog();
+            }
+        }
+
+        // Enables/disables the button for the tab that is open and updates its
+        // accessible name so it always names its target.
+        syncRefreshControl() {
+            const button = document.getElementById('panelRefreshBtn');
+            if (!button) return;
+            const tab = this.activePanelTab || 'workspace';
+            const action = this.getRefreshActions()[tab];
+            const busy = this.refreshBusyTab === tab;
+            const enabled = Boolean(action) && !busy;
+            button.disabled = !enabled;
+            this.setRefreshButtonAria(button, action);
+            if (busy) button.classList.add('is-busy');
+            else button.classList.remove('is-busy');
+        }
+
+        setRefreshButtonAria(button, action) {
+            const view = document.querySelector(`[data-panel-view="${this.activePanelTab}"]`);
+            if (view && view.id) button.setAttribute('aria-controls', view.id);
+            else button.removeAttribute('aria-controls');
+            if (action) {
+                const label = `Refresh ${action.label}`;
+                button.setAttribute('aria-label', label);
+                button.setAttribute('title', label);
+                button.setAttribute('aria-disabled', String(button.disabled));
+            } else {
+                const label = 'Nothing to refresh in this tab';
+                button.setAttribute('aria-label', label);
+                button.setAttribute('title', label);
+                button.setAttribute('aria-disabled', 'true');
+            }
+        }
+
+        setRefreshBusy(tab) {
+            const button = document.getElementById('panelRefreshBtn');
+            this.refreshBusyTab = tab;
+            if (button) {
+                if (!button.dataset.idleHtml) button.dataset.idleHtml = button.innerHTML;
+                button.innerHTML = '<span class="af-spinner af-spinner-sm" aria-hidden="true"></span> Refreshing…';
+                button.classList.add('is-busy');
+                button.disabled = true;
+                button.setAttribute('aria-busy', 'true');
+            }
+            if (this.refreshTimeoutId) clearTimeout(this.refreshTimeoutId);
+            // Safety net: never let the spinner stick if a reply is lost.
+            this.refreshTimeoutId = setTimeout(() => this.clearRefreshBusy(), 15000);
+        }
+
+        // Called from the webview message handler for every reply; the button
+        // releases as soon as a reply for the tab it dispatched arrives.
+        noteCommandReply(command) {
+            if (!this.refreshBusyTab) return;
+            const action = this.getRefreshActions()[this.refreshBusyTab];
+            if (!action || !action.waitFor.includes(command)) return;
+            this.clearRefreshBusy();
+        }
+
+        clearRefreshBusy() {
+            const button = document.getElementById('panelRefreshBtn');
+            if (this.refreshTimeoutId) {
+                clearTimeout(this.refreshTimeoutId);
+                this.refreshTimeoutId = null;
+            }
+            this.refreshBusyTab = null;
+            if (button) {
+                if (button.dataset.idleHtml) button.innerHTML = button.dataset.idleHtml;
+                button.classList.remove('is-busy');
+                button.removeAttribute('aria-busy');
+            }
+            this.syncRefreshControl();
         }
 
         scanAssets() {

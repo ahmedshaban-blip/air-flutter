@@ -73,7 +73,7 @@
 .ssl-code-preview pre {
     margin: 0;
     font-size: 11px;
-    color: #E9E5D8;
+    color: #E4EDF0;
     white-space: pre-wrap;
     line-height: 1.4;
 }
@@ -94,7 +94,7 @@
     display: block;
     font-size: 12px;
     margin-bottom: 6px;
-    color: var(--ink, #E9E5D8);
+    color: var(--ink, #E4EDF0);
     font-weight: 500;
 }
 

@@ -1,4 +1,5 @@
 import { execFile } from 'child_process';
+import { isEmulatorSerial } from '../device-kind';
 
 export interface GpsLocation {
   latitude: number;
@@ -111,7 +112,7 @@ export class MockGpsService {
   ): Promise<GpsDispatchResult> {
     MockGpsService.validateCoordinates(lat, lon);
     const adb = await this.getADBExecutable();
-    const isEmulator = serial.startsWith('emulator-');
+    const isEmulator = isEmulatorSerial(serial);
 
     // Stop any existing heartbeat for this device before updating
     this.stopHeartbeat(serial);
@@ -197,7 +198,7 @@ export class MockGpsService {
   public async resetLocation(serial: string): Promise<GpsDispatchResult> {
     this.stopHeartbeat(serial);
     const adb = await this.getADBExecutable();
-    const isEmulator = serial.startsWith('emulator-');
+    const isEmulator = isEmulatorSerial(serial);
 
     if (isEmulator) {
       await this.runProcess(adb, ['-s', serial, 'emu', 'geo', 'fix', '0', '0', '0'], 10000);

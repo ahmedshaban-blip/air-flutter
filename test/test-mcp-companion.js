@@ -104,7 +104,7 @@ ok('no duplicate insert', cp.insertImport(ins, "import 'package:marionette_flutt
 console.log('\n[catalog]');
 ok('catalog now has 21 servers', MCP_CATALOG.length === 21, String(MCP_CATALOG.length));
 ok('mobile-mcp exists', !!MCP_CATALOG.find((s) => s.id === 'mobile-mcp'));
-ok('marionette is dart runtime', marionette.runtime === 'dart', marionette.runtime);
+ok('marionette is dart-bridge runtime', marionette.runtime === 'dart-bridge', marionette.runtime);
 ok('marionette command is the bridge binary', marionette.command === 'marionette_mcp', marionette.command);
 const mobile = MCP_CATALOG.find((s) => s.id === 'mobile-mcp');
 ok('mobile-mcp uses -y', mobile.args.includes('-y'));

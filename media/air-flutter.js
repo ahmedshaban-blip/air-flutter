@@ -170,7 +170,7 @@ class AirFlutterWebview {
                 <div class="device-row">
                     <span class="dot ${device.status}" aria-hidden="true"></span>
                     <div class="device-id">
-                        <h4>${this.escapeHtml(device.name)}</h4>
+                        <h4>${this.escapeHtml(device.name)}${device.transport === 'emulator' ? '<span class="device-kind-badge">Emulator</span>' : ''}</h4>
                         <span class="mono">${this.escapeHtml(device.id)} · ${this.escapeHtml(device.transport)}</span>
                         <span class="device-state ${device.status}">${device.status}</span>
                     </div>
@@ -540,6 +540,11 @@ class AirFlutterWebview {
 
     handleMessage(message) {
         try {
+            // Let the per-tab Refresh button release its busy state on the
+            // reply that matches the tab it dispatched (if one is pending).
+            if (this.refreshBusyTab && typeof this.noteCommandReply === 'function') {
+                this.noteCommandReply(message.command);
+            }
             switch (message.command) {
                 case 'updateDevices':
                     this.updateDevicesList(message.devices);
@@ -570,7 +575,14 @@ class AirFlutterWebview {
                     if (pathInput) {
                         pathInput.value = message.path || '';
                         pathInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        this.requestWorkflowImport?.();
                     }
+                    break;
+                case 'workflowSettingsImported':
+                    this.applyWorkflowImport?.(message.result);
+                    break;
+                case 'localToolchainDetected':
+                    this.applyLocalToolchain?.(message.result);
                     break;
                 case 'workflowGenerated':
                     const modalToClose = document.getElementById('workflowModal');
@@ -858,6 +870,10 @@ class AirFlutterWebview {
     }
 
     setOperationLoading(message) {
+        if (message.operation === 'initialLoad') {
+            this.setPanelInitialLoading(message.loading === true);
+            return;
+        }
         const id = String(message.operationId || message.operation || 'operation');
         if (message.loading) {
             this.activeOperations.set(id, {
@@ -876,6 +892,17 @@ class AirFlutterWebview {
         indicator.hidden = !active;
         document.body.setAttribute('aria-busy', active ? 'true' : 'false');
         if (active) label.textContent = this.operationLabel(active.operation, active.target);
+    }
+
+    setPanelInitialLoading(loading) {
+        const overlay = document.getElementById('panelInitialLoading');
+        const shell = document.querySelector('.ff-shell');
+        if (overlay) overlay.hidden = !loading;
+        if (shell) {
+            shell.toggleAttribute('inert', loading);
+            shell.inert = loading;
+        }
+        document.body.setAttribute('aria-busy', loading ? 'true' : 'false');
     }
 
     operationLabel(operation, target) {
@@ -1031,6 +1058,11 @@ mixinModule(AirFlutterWebview, window.AirFlutterSslDoctorModule);
 mixinModule(AirFlutterWebview, window.AirFlutterPanelNavModule);
 mixinModule(AirFlutterWebview, window.AirFlutterModalController);
 
+// Feature constructors request host data immediately, so receive replies before initialization begins.
+window.addEventListener('message', event => {
+    window.airFlutterApp?.handleMessage(event.data);
+});
+
 // Initialize the webview
 const airFlutter = new AirFlutterWebview();
 
@@ -1040,9 +1072,6 @@ const airFlutter = new AirFlutterWebview();
 // inline code) can delegate to the actual implementation.
 window.airFlutterApp = airFlutter;
 
-window.addEventListener('message', event => {
-    airFlutter.handleMessage(event.data);
-});
 airFlutter.sendMessage('panelReady', {});
 
 // Refresh when the panel regains focus.

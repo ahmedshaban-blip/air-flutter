@@ -16,6 +16,10 @@ import {
   PrerequisiteReport,
   PrerequisiteResult
 } from './types';
+import {
+  hasExecutableExtension as sharedHasExecutableExtension,
+  resolveExecutablePath
+} from './executableResolver';
 
 /** Detect the OS family in the shape used by install guidance. */
 export function detectOsFamily(): OsFamily {
@@ -162,6 +166,38 @@ export const PREREQUISITES: Record<string, PrerequisiteDefinition> = {
       linux: 'sudo apt-get install -y git'
     },
     versionRegex: /(\d+\.\d+\.\d+)/
+  },
+  marionette_mcp: {
+    id: 'marionette_mcp',
+    name: 'Marionette MCP Bridge',
+    // `dart pub global activate` installs a launcher; `--version` is not
+    // universally supported, so `--help` is used purely as a "does it start"
+    // probe. Any non-empty output (or clean exit) counts as installed.
+    probe: 'marionette_mcp',
+    probeArgs: ['--help'],
+    purpose:
+      'Required by the Marionette server to drive a running Flutter app. Activate it with: dart pub global activate marionette_mcp',
+    downloadUrl: 'https://pub.dev/packages/marionette_flutter',
+    installCommands: {
+      windows: 'dart pub global activate marionette_mcp',
+      macos: 'dart pub global activate marionette_mcp',
+      linux: 'dart pub global activate marionette_mcp'
+    }
+  },
+  docker: {
+    id: 'docker',
+    name: 'Docker',
+    probe: 'docker',
+    probeArgs: ['--version'],
+    purpose:
+      'Required by container-distributed MCP servers such as the official GitHub server.',
+    downloadUrl: 'https://docs.docker.com/get-docker/',
+    installCommands: {
+      windows: 'winget install --id Docker.DockerDesktop',
+      macos: 'brew install --cask docker',
+      linux: 'curl -fsSL https://get.docker.com | sh'
+    },
+    versionRegex: /(\d+\.\d+\.\d+)/
   }
 };
 
@@ -177,13 +213,36 @@ export function prerequisitesForRuntime(runtime: McpRuntime): PrerequisiteDefini
       return [PREREQUISITES.python, PREREQUISITES.uvx];
     case 'dart':
       return [PREREQUISITES.flutter, PREREQUISITES.dart];
+    case 'dart-bridge':
+      // A globally-activated Dart bridge (e.g. Marionette) still needs the
+      // Flutter/Dart SDK to run, plus the bridge itself on PATH.
+      return [PREREQUISITES.flutter, PREREQUISITES.dart, PREREQUISITES.marionette_mcp];
     case 'binary':
       return [PREREQUISITES.adb];
-    case 'remote':
     case 'docker':
+      return [PREREQUISITES.docker];
+    case 'remote':
     default:
       return [];
   }
+}
+
+/**
+ * Per-server prerequisite ids. Servers may demand more than their runtime
+ * alone implies (the Marionette bridge), so this is the authoritative mapping
+ * used by the wizard and the panel handler.
+ */
+export function prerequisitesForServer(server: {
+  runtime: McpRuntime;
+  id: string;
+}): PrerequisiteDefinition[] {
+  const base = prerequisitesForRuntime(server.runtime);
+  if (server.id === 'marionette-mcp') {
+    const ids = new Set(base.map((d) => d.id));
+    ids.add(PREREQUISITES.marionette_mcp.id);
+    return Array.from(ids).map((id) => PREREQUISITES[id]);
+  }
+  return base;
 }
 
 /**
@@ -215,10 +274,16 @@ async function probeOne(
     const combined = `${stdout}\n${stderr}`.trim();
     const match = definition.versionRegex?.exec(combined);
 
+    // Servers without a parseable version (the Marionette bridge) report the
+    // first line of output, which is their self-description.
+    const version = match
+      ? match[1]
+      : combined.split('\n')[0].trim().slice(0, 60) || 'installed';
+
     return {
       definition,
       installed: true,
-      version: match ? match[1] : combined.split('\n')[0].slice(0, 60),
+      version,
       resolvedPath: resolved || configuredOverride
     };
   } catch {
@@ -227,16 +292,16 @@ async function probeOne(
 }
 
 /**
- * Windows shim extensions, in the order the OS itself resolves them
- * (PATHEXT). `flutter`, `npx` and `dart` (on some installs) ship as
- * `.bat`/`.cmd` wrappers on Windows, so a bare `execFile('flutter')` would
- * fail with ENOENT even though the tool is correctly installed and on PATH.
+ * Windows shim extensions are owned by `executableResolver`, which describes
+ * them in one place for both the prerequisite engine and the config writers.
  */
-const WINDOWS_SHIM_EXTENSIONS = ['.cmd', '.bat', '.exe', '.ps1'];
+function resolveWindowsExecutable(name: string): string | undefined {
+  return resolveExecutablePath(name);
+}
 
 /** True when the file name already carries an executable extension. */
 function hasExecutableExtension(file: string): boolean {
-  return /\.(exe|cmd|bat|ps1|com)$/i.test(file);
+  return sharedHasExecutableExtension(file);
 }
 
 /**
@@ -307,48 +372,6 @@ function quoteForCmd(token: string): string {
 }
 
 /**
- * Resolve a bare executable name to a real file on Windows, trying the
- * PATHEXT shims explicitly. Returns undefined when nothing matches, in which
- * case the caller falls back to the raw command name (correct on POSIX and on
- * Windows when the shim is already on PATH as an `.exe`).
- */
-function resolveWindowsExecutable(name: string): string | undefined {
-  if (process.platform !== 'win32') {
-    return undefined;
-  }
-
-  const fs = require('fs') as typeof import('fs');
-  const path = require('path') as typeof import('path');
-
-  // Already an explicit path or has an extension: use it as-is when present.
-  if (path.isAbsolute(name) || hasExecutableExtension(name)) {
-    try {
-      fs.accessSync(name, fs.constants.F_OK);
-      return name;
-    } catch {
-      return undefined;
-    }
-  }
-
-  const candidates: string[] = WINDOWS_SHIM_EXTENSIONS.map((ext) => `${name}${ext}`);
-  const pathEntries = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
-
-  for (const dir of pathEntries) {
-    for (const candidate of candidates) {
-      const full = path.join(dir, candidate);
-      try {
-        fs.accessSync(full, fs.constants.F_OK);
-        return full;
-      } catch {
-        // keep looking
-      }
-    }
-  }
-
-  return undefined;
-}
-
-/**
  * Verify every prerequisite demanded by the given runtimes.
  * Results are de-duplicated and returned in first-seen order.
  */
@@ -366,8 +389,38 @@ export async function verifyPrerequisites(
     }
   }
 
+  return probeDefinitions(Array.from(wanted.values()), onProgress);
+}
+
+/**
+ * Verify prerequisites for concrete servers, honouring per-server extras such
+ * as the Marionette bridge. Preferred over `verifyPrerequisites` whenever the
+ * selected catalog entries are known.
+ */
+export async function verifyServerPrerequisites(
+  servers: Array<{ id: string; runtime: McpRuntime }>,
+  onProgress?: (name: string) => void
+): Promise<PrerequisiteReport> {
+  const wanted = new Map<string, PrerequisiteDefinition>();
+
+  for (const server of servers) {
+    for (const def of prerequisitesForServer(server)) {
+      if (!wanted.has(def.id)) {
+        wanted.set(def.id, def);
+      }
+    }
+  }
+
+  return probeDefinitions(Array.from(wanted.values()), onProgress);
+}
+
+/** Probe a concrete, de-duplicated definition list. */
+async function probeDefinitions(
+  definitions: PrerequisiteDefinition[],
+  onProgress?: (name: string) => void
+): Promise<PrerequisiteReport> {
   const results: PrerequisiteResult[] = [];
-  for (const def of wanted.values()) {
+  for (const def of definitions) {
     onProgress?.(def.name);
     results.push(await probeOne(def));
   }

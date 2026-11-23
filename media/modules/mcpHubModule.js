@@ -24,9 +24,10 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         this.selectedAgents = new Set();
         this.selectedServers = new Set();
         this.scope = 'workspace';
+        this.format = 'mcp';
         this.workspaceRoot = '';
         this.step = 1;
-        this.totalSteps = 5;
+        this.totalSteps = 6;
         this.serverSearch = '';
 
         this.modal = modal;
@@ -44,6 +45,16 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         if (nextBtn) nextBtn.addEventListener('click', () => this.next());
         if (prevBtn) prevBtn.addEventListener('click', () => this.prev());
         if (prereqBtn) prereqBtn.addEventListener('click', () => this.checkPrerequisites());
+
+        // Integration-format radios.
+        modal.querySelectorAll('input[name="mcpFormat"]').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                this.format = radio.value;
+                this.syncScopeOptions();
+                this.updatePluginNote();
+                this.updateFoot();
+            });
+        });
 
         // Scope radios.
         modal.querySelectorAll('input[name="mcpScope"]').forEach((radio) => {
@@ -142,7 +153,7 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
     /** Re-render everything that depends on live project state. */
     refresh() {
         this.renderServers();
-        if (this.step === 4) this.renderConfig();
+        if (this.step === 5) this.renderConfig();
     }
 
     open(workspaceRoot) {
@@ -151,6 +162,7 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         this.selectedAgents = new Set();
         this.selectedServers = new Set();
         this.scope = 'workspace';
+        this.format = 'mcp';
         this.serverSearch = '';
         this.writtenServers = [];
 
@@ -163,9 +175,14 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         const prereq = document.getElementById('mcpPrereqResult');
         if (prereq) { prereq.hidden = true; prereq.innerHTML = ''; }
 
+        // Reset format radios to the default.
+        const defaultFormat = document.querySelector('input[name="mcpFormat"][value="mcp"]');
+        if (defaultFormat) defaultFormat.checked = true;
+
         this.renderAgents();
         this.renderServers();
-        this.updateScopeNote();
+        this.syncScopeOptions();
+        this.updatePluginNote();
         this.goToStep(1);
     }
 
@@ -212,16 +229,52 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
     // -------------------------------------------------------------------------
     // Step 1 — agents
     // -------------------------------------------------------------------------
+
+    /** Adapters that are actual agents (not plugin delivery formats). */
+    agentList() {
+        return this.agents.filter((a) => (a.capabilities?.outputKind || 'mcp') !== 'plugin');
+    }
+
+    /** Plugin delivery formats, offered in step 2 when relevant. */
+    pluginList() {
+        return this.agents.filter((a) => a.capabilities?.outputKind === 'plugin');
+    }
+
+    /**
+     * Plugin formats compatible with the currently selected agents. A plugin is
+     * offered only when it bundles for at least one selected agent.
+     */
+    availablePlugins() {
+        const selected = this.selectedAgents;
+        return this.pluginList().filter((p) =>
+            (p.capabilities?.bundlesFor || []).some((id) => selected.has(id))
+        );
+    }
+
+    /**
+     * The concrete adapter ids to write, given the chosen agents and the chosen
+     * integration format. `mcp` writes the agents' own config targets; `plugin`
+     * writes the compatible plugin bundles; `both` writes each plus its plugin.
+     */
+    effectiveAdapterIds() {
+        const ids = new Set(this.selectedAgents);
+        if (this.format === 'plugin' || this.format === 'both') {
+            this.availablePlugins().forEach((p) => ids.add(p.id));
+        }
+        return ids;
+    }
+
     renderAgents() {
         const host = document.getElementById('mcpAgentList');
         if (!host) return;
 
-        if (this.agents.length === 0) {
+        const list = this.agentList();
+        if (list.length === 0) {
             host.innerHTML = '<p class="mcp-empty">No agents available.</p>';
             return;
         }
 
-        host.innerHTML = this.agents.map((a) => `
+        host.innerHTML = list.map((a) => `
             <label class="mcp-row" data-agent="${this.escape(a.id)}">
                 <input type="checkbox" data-agent-id="${this.escape(a.id)}" />
                 <span class="mcp-row-body">
@@ -240,13 +293,57 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
                 const id = box.getAttribute('data-agent-id');
                 if (box.checked) this.selectedAgents.add(id);
                 else this.selectedAgents.delete(id);
+                this.syncFormatOptions();
                 this.syncScopeOptions();
+                this.updatePluginNote();
                 this.updateFoot();
             });
         });
 
+        this.syncFormatOptions();
         this.syncScopeOptions();
         this.updateFoot();
+    }
+
+    /**
+     * A plugin format is only offered when at least one selected agent has a
+     * compatible bundle. When none does, `plugin`/`both` are disabled and the
+     * choice falls back to `mcp`.
+     */
+    syncFormatOptions() {
+        const hasPlugin = this.availablePlugins().length > 0;
+        document.querySelectorAll('input[name="mcpFormat"]').forEach((radio) => {
+            const isPlugin = radio.value !== 'mcp';
+            radio.disabled = isPlugin && !hasPlugin;
+            const card = radio.closest('.modal-option-card');
+            if (card) card.classList.toggle('is-disabled', radio.disabled);
+        });
+        if (!hasPlugin && this.format !== 'mcp') {
+            this.format = 'mcp';
+            const mcpRadio = document.querySelector('input[name="mcpFormat"][value="mcp"]');
+            if (mcpRadio) mcpRadio.checked = true;
+        }
+    }
+
+    /** Human description of which plugin bundle(s) the format choice will write. */
+    updatePluginNote() {
+        const note = document.getElementById('mcpPluginNote');
+        if (!note) return;
+
+        const plugins = this.availablePlugins();
+        if (plugins.length === 0) {
+            note.textContent = 'No plugin bundle is available for the selected agent(s).';
+            return;
+        }
+
+        const names = plugins.map((p) => p.name).join(', ');
+        if (this.format === 'mcp') {
+            note.textContent = `A plugin bundle is available for this selection: ${names}. Switch to Plugin or Both to include it.`;
+        } else if (this.format === 'plugin') {
+            note.textContent = `Will bundle the servers as: ${names}.`;
+        } else {
+            note.textContent = `Will write the native config and bundle the servers as: ${names}.`;
+        }
     }
 
     integrationModeLabel(mode) {
@@ -263,8 +360,19 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         return this.agents.filter((agent) => this.selectedAgents.has(agent.id));
     }
 
+    /** Records for the concrete adapters that will be written this run. */
+    effectiveAdapterRecords() {
+        const ids = this.effectiveAdapterIds();
+        return this.agents.filter((agent) => ids.has(agent.id));
+    }
+
+    /**
+     * Scopes supported by every adapter that will be written — including any
+     * plugin bundle the chosen format pulls in, since plugin bundles are
+     * workspace-only.
+     */
     commonScopes() {
-        const selected = this.selectedAgentRecords();
+        const selected = this.effectiveAdapterRecords();
         if (selected.length === 0) return ['workspace', 'global'];
         return ['workspace', 'global'].filter((scope) =>
             selected.every((agent) => (agent.capabilities?.supportedScopes || []).includes(scope))
@@ -321,6 +429,9 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
                             <span class="mcp-row-title">
                                 ${this.escape(s.name)}
                                 ${s.badge ? `<span class="mcp-badge">${this.escape(s.badge)}</span>` : ''}
+                                ${s.maintenance === 'archived' ? '<span class="mcp-badge mcp-badge-warn">Archived</span>' : ''}
+                                ${s.maintenance === 'deprecated' ? '<span class="mcp-badge mcp-badge-warn">Deprecated</span>' : ''}
+                                ${s.recommendedRemote ? '<span class="mcp-badge mcp-badge-info">Remote</span>' : ''}
                             </span>
                             <span class="mcp-row-sub">${this.escape(s.description)}</span>
                         </span>
@@ -674,19 +785,33 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         if (!host) return;
 
         const selectedAgents = this.agents.filter((a) => this.selectedAgents.has(a.id));
+        const writtenAdapters = this.effectiveAdapterRecords();
         const selectedServers = this.servers.filter((s) => this.selectedServers.has(s.id));
         const config = this.collectConfig();
 
         const scopeLabel = this.scope === 'workspace' ? 'Project (workspace)' : 'Global (user / machine)';
+        const formatLabel = {
+            mcp: 'MCP configuration',
+            plugin: 'Plugin',
+            both: 'MCP configuration + Plugin'
+        }[this.format] || 'MCP configuration';
 
         const withInstructions = Object.keys(config.instructions);
+        const writtenList = writtenAdapters.length > 0
+            ? writtenAdapters.map((a) => a.name).join(', ')
+            : '—';
 
         host.innerHTML = `
             <div class="mcp-review-block">
-                <p class="mcp-review-label">Agents</p>
+                <p class="mcp-review-label">Agent${selectedAgents.length === 1 ? '' : 's'}</p>
                 <ul class="mcp-review-list">
                     ${selectedAgents.map((a) => `<li>${this.escape(a.name)}</li>`).join('')}
                 </ul>
+            </div>
+            <div class="mcp-review-block">
+                <p class="mcp-review-label">Integration</p>
+                <p class="mcp-review-value">${this.escape(formatLabel)}</p>
+                <p class="mcp-review-sub">Written as: ${this.escape(writtenList)}</p>
             </div>
             <div class="mcp-review-block">
                 <p class="mcp-review-label">Scope</p>
@@ -738,21 +863,29 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
             this.showToast('Select at least one AI agent.', 'error');
             return;
         }
-        if (this.step === 1 && this.commonScopes().length === 0) {
-            this.showToast('Selected agents do not share a compatible scope.', 'error');
+        if (this.step === 1) {
+            // A plugin-only plugin selection with no compatible bundle is a
+            // dead end; the format sync already falls back to `mcp`, so only
+            // guard the truly empty case.
+            this.syncFormatOptions();
+            this.goToStep(2);
             return;
         }
-        if (this.step === 3 && this.selectedServers.size === 0) {
+        if (this.step === 3 && this.commonScopes().length === 0) {
+            this.showToast('Selected agents and plugins do not share a compatible scope.', 'error');
+            return;
+        }
+        if (this.step === 4 && this.selectedServers.size === 0) {
             this.showToast('Select at least one MCP server.', 'error');
             return;
         }
-        if (this.step === 4) {
+        if (this.step === 5) {
             const problem = this.validateConfig();
             if (problem) {
                 this.showToast(problem, 'error');
                 return;
             }
-            this.goToStep(5);
+            this.goToStep(6);
             this.renderReview();
             return;
         }
@@ -761,9 +894,9 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
             return;
         }
 
-        // Entering step 4 builds the config forms; entering 5 builds the review.
-        if (this.step + 1 === 4) {
-            this.goToStep(4);
+        // Entering step 5 builds the config forms; entering 6 builds the review.
+        if (this.step + 1 === 5) {
+            this.goToStep(5);
             this.renderConfig();
             return;
         }
@@ -782,10 +915,11 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
 
         const hints = {
             1: 'Select one or more AI agents',
-            2: 'Choose where to write the configuration',
-            3: 'Select the MCP servers to install',
-            4: 'Fill in credentials and optional instructions',
-            5: 'Review and write the configuration files'
+            2: 'Choose how the servers are delivered',
+            3: 'Choose where to write the configuration',
+            4: 'Select the MCP servers to install',
+            5: 'Fill in credentials and optional instructions',
+            6: 'Review and write the configuration files'
         };
 
         if (hint) hint.textContent = hints[this.step] || '';
@@ -799,7 +933,7 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         }
 
         if (prereqBtn) {
-            prereqBtn.hidden = this.step !== 5;
+            prereqBtn.hidden = this.step !== 6;
         }
     }
 
@@ -871,7 +1005,7 @@ window.AirFlutterMcpModule = class AirFlutterMcpModule {
         const config = this.collectConfig();
 
         this.sendMessage('mcpWrite', {
-            agentIds: Array.from(this.selectedAgents),
+            agentIds: Array.from(this.effectiveAdapterIds()),
             scope: this.scope,
             serverIds: Array.from(this.selectedServers),
             parameters: config.parameters,

@@ -13,6 +13,50 @@ function makeProject(pubspec) {
   return root;
 }
 
+// A valid 1024x1024 RGBA PNG is required by prepareSplashStudio's size assertion.
+let cachedSplashPng;
+function makeSplashPngBase64() {
+  if (cachedSplashPng) return cachedSplashPng;
+  const zlib = require('zlib');
+  const size = 1024;
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y += 1) {
+    raw[y * (size * 4 + 1)] = 0;
+    for (let x = 0; x < size; x += 1) {
+      const offset = y * (size * 4 + 1) + 1 + x * 4;
+      raw[offset] = 200; raw[offset + 1] = 50; raw[offset + 2] = 50; raw[offset + 3] = 255;
+    }
+  }
+  const crc = buffer => {
+    let c = ~0;
+    for (const byte of buffer) {
+      c ^= byte;
+      for (let i = 0; i < 8; i += 1) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  };
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const typed = Buffer.concat([Buffer.from(type), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc(typed));
+    return Buffer.concat([length, typed, checksum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+  cachedSplashPng = png.toString('base64');
+  return cachedSplashPng;
+}
+
 // A realistic pubspec where flutter_native_splash is the LAST top-level block
 // (the exact shape that triggered "Duplicate mapping key").
 const lastBlockPubspec = [
@@ -38,6 +82,18 @@ const lastBlockPubspec = [
 
 // Same block but followed by another top-level key.
 const middleBlockPubspec = lastBlockPubspec.replace(/fullscreen: true\n$/, 'fullscreen: true\n\nsome_other_tool:\n  enabled: false\n');
+
+// A clean project: no flutter_native_splash block anywhere yet.
+const cleanPubspec = [
+  'name: airflutter',
+  'version: 1.0.0+1',
+  'dev_dependencies:',
+  '  flutter_native_splash: ^2.4.8',
+  '',
+  'flutter:',
+  '  uses-material-design: true',
+  ''
+].join('\n');
 
 const scenarios = [
   { label: 'block is last top-level key', pubspec: lastBlockPubspec },
@@ -219,6 +275,150 @@ for (const scenario of scenarios) {
   } catch (error) {
     failed = true;
     console.error(`  ✗ stale background_image: ${error.message}`);
+    console.error(after);
+  }
+}
+
+// A pre-existing flutter_native_splash.yaml shadows the pubspec block, because
+// flutter_native_splash:create reads that file first. Writing the pubspec block
+// would be silently ignored, so an explicit pubspec-target apply must STOP and
+// tell the user rather than leave two contradictory sources.
+{
+  const root = makeProject(lastBlockPubspec);
+  const staleStandalone = 'flutter_native_splash:\n  color: "#000000"\n  image: assets/old.png\n';
+  fs.writeFileSync(path.join(root, 'flutter_native_splash.yaml'), staleStandalone, 'utf8');
+  const service = new IconSplashStudioService();
+  const png = makeSplashPngBase64();
+  const result = service.prepareSplashStudio({
+    projectRoot: root,
+    imageBase64: png,
+    backgroundColorHex: '#4C3610',
+    fullscreen: true,
+    configTarget: 'pubspec'
+  });
+  const standalone = fs.readFileSync(path.join(root, 'flutter_native_splash.yaml'), 'utf8');
+  try {
+    assert.strictEqual(result.ok, false, 'pubspec-target apply must stop when a standalone file would shadow it');
+    assert.ok(/flutter_native_splash\.yaml/.test(result.message), 'the conflict message names the shadowing file');
+    assert.strictEqual(standalone, staleStandalone, 'the existing standalone file must be left untouched');
+    console.log('  ✓ pubspec target stops on a shadowing standalone file');
+  } catch (error) {
+    failed = true;
+    console.error(`  ✗ standalone conflict (pubspec target): ${error.message}`);
+    console.error(standalone);
+  }
+}
+
+// Choosing the standalone file as the target writes (and creates) it, and the
+// studio choices land there rather than in the pubspec.
+{
+  const root = makeProject(cleanPubspec);
+  fs.writeFileSync(
+    path.join(root, 'flutter_native_splash.yaml'),
+    'flutter_native_splash:\n  color: "#000000"\n  image: assets/old.png\n',
+    'utf8'
+  );
+  const service = new IconSplashStudioService();
+  const png = makeSplashPngBase64();
+  const result = service.prepareSplashStudio({
+    projectRoot: root,
+    imageBase64: png,
+    backgroundColorHex: '#4C3610',
+    fullscreen: true,
+    configTarget: 'file'
+  });
+  const standalone = fs.readFileSync(path.join(root, 'flutter_native_splash.yaml'), 'utf8');
+  const pubspecAfter = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  try {
+    assert.strictEqual(result.ok, true, `standalone target should succeed: ${result.message}`);
+    const parsed = yaml.load(standalone).flutter_native_splash;
+    assert.strictEqual(parsed.color, '#4C3610', 'chosen color must replace the stale standalone color');
+    assert.ok(!standalone.includes('#000000'), 'stale standalone color must be gone');
+    assert.strictEqual(parsed.image, 'assets/air_flutter_icon/splash.png', 'studio artwork path must win');
+    assert.ok(result.writtenFiles.includes('flutter_native_splash.yaml'), 'standalone file must be reported as written');
+    assert.strictEqual((pubspecAfter.match(/^flutter_native_splash:/gm) || []).length, 0, 'pubspec gains no splash block');
+    console.log('  ✓ standalone target rewrites flutter_native_splash.yaml');
+  } catch (error) {
+    failed = true;
+    console.error(`  ✗ standalone target write: ${error.message}`);
+    console.error(standalone);
+  }
+}
+
+// A missing standalone file is created from scratch when it is the target.
+{
+  const root = makeProject(cleanPubspec);
+  const service = new IconSplashStudioService();
+  const png = makeSplashPngBase64();
+  const result = service.prepareSplashStudio({
+    projectRoot: root,
+    imageBase64: png,
+    backgroundColorHex: '#4C3610',
+    fullscreen: true,
+    configTarget: 'file'
+  });
+  const standalonePath = path.join(root, 'flutter_native_splash.yaml');
+  try {
+    assert.strictEqual(result.ok, true, `creating a standalone file should succeed: ${result.message}`);
+    assert.ok(fs.existsSync(standalonePath), 'flutter_native_splash.yaml must be created');
+    const parsed = yaml.load(fs.readFileSync(standalonePath, 'utf8')).flutter_native_splash;
+    assert.strictEqual(parsed.color, '#4C3610', 'created file carries the studio color');
+    console.log('  ✓ standalone target creates the file when absent');
+  } catch (error) {
+    failed = true;
+    console.error(`  ✗ standalone creation: ${error.message}`);
+  }
+}
+
+// Dark mode must not fall back to the package default (black): the studio color
+// is mirrored into color_dark / android_12 dark keys.
+{
+  const root = makeProject(lastBlockPubspec);
+  const service = new IconSplashStudioService();
+  const png = makeSplashPngBase64();
+  const result = service.prepareSplashStudio({
+    projectRoot: root,
+    imageBase64: png,
+    backgroundColorHex: '#4C3610',
+    fullscreen: true,
+    config: {}
+  });
+  const after = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  try {
+    assert.strictEqual(result.ok, true, `dark mode config should succeed: ${result.message}`);
+    const parsed = yaml.load(after).flutter_native_splash;
+    assert.strictEqual(parsed.color_dark, '#4C3610', 'color_dark mirrors the light color');
+    assert.strictEqual(parsed.android_12.color, '#4C3610', 'android_12 window color matches the studio color');
+    assert.strictEqual(parsed.android_12.color_dark, '#4C3610', 'android_12 dark window color mirrors it');
+    assert.strictEqual(parsed.android_12.icon_background_color_dark, '#4C3610', 'dark icon background mirrors it');
+    console.log('  ✓ dark-mode keys mirror the chosen color');
+  } catch (error) {
+    failed = true;
+    console.error(`  ✗ dark mode keys: ${error.message}`);
+    console.error(after);
+  }
+}
+
+// An explicit user dark color must survive the mirroring.
+{
+  const root = makeProject(lastBlockPubspec);
+  const service = new IconSplashStudioService();
+  const png = makeSplashPngBase64();
+  service.prepareSplashStudio({
+    projectRoot: root,
+    imageBase64: png,
+    backgroundColorHex: '#4C3610',
+    fullscreen: true,
+    config: { color_dark: '#070707' }
+  });
+  const after = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  try {
+    const parsed = yaml.load(after).flutter_native_splash;
+    assert.strictEqual(parsed.color_dark, '#070707', 'user color_dark is never overwritten');
+    console.log('  ✓ explicit color_dark is preserved');
+  } catch (error) {
+    failed = true;
+    console.error(`  ✗ explicit color_dark: ${error.message}`);
     console.error(after);
   }
 }

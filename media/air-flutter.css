@@ -5,6 +5,60 @@
 
 /* Shared host-operation feedback. It stays visible until the extension host
    confirms the matching async operation has actually settled. */
+.panel-initial-loading {
+    position: fixed;
+    z-index: 20000;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 24px;
+    background: var(--paper, var(--vscode-editor-background, #0A1013));
+    color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
+    text-align: center;
+}
+
+.panel-initial-loading[hidden] {
+    display: none;
+}
+
+.panel-initial-loading-mark {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 8px;
+}
+
+.panel-initial-loading-spinner {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--rule-strong, rgba(127, 127, 127, 0.35));
+    border-top: 2px solid var(--accent, #0A7C8A);
+    border-radius: 50%;
+    animation: af-spin 0.8s linear infinite !important;
+}
+
+.panel-initial-loading-prompt {
+    color: var(--accent, #0A7C8A);
+    font-family: var(--font-mono, monospace);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.panel-initial-loading strong {
+    font-size: 15px;
+    letter-spacing: -0.01em;
+}
+
+.panel-initial-loading > span:last-child {
+    color: var(--muted, #8698A0);
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+}
+
 .global-operation-indicator {
     position: fixed;
     z-index: 10000;
@@ -15,10 +69,10 @@
     gap: 10px;
     max-width: min(420px, calc(100vw - 32px));
     padding: 9px 14px;
-    border: 1px solid var(--accent, #B23B16);
+    border: 1px solid var(--accent, #0A7C8A);
     border-radius: 8px;
-    background: var(--surface, var(--vscode-editor-background, #171717));
-    color: var(--ink, var(--vscode-editor-foreground, #E9E5D8));
+    background: var(--surface, var(--vscode-editor-background, #10181C));
+    color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 14px rgba(184, 51, 42, 0.22);
     font-size: 12px;
     font-weight: 650;
@@ -41,7 +95,7 @@
     height: 14px;
     flex: 0 0 14px;
     border: 2px solid rgba(127, 127, 127, 0.25);
-    border-top-color: var(--accent, #B23B16);
+    border-top-color: var(--accent, #0A7C8A);
     border-radius: 50%;
     animation: af-spin 0.75s linear infinite !important;
     box-sizing: border-box;
@@ -79,6 +133,7 @@
 @media (prefers-reduced-motion: reduce) {
     .global-operation-spinner { animation-duration: 1400ms; }
     .af-spinner { animation-duration: 1400ms; }
+    .panel-initial-loading-spinner { animation-duration: 1400ms; }
     .log-line,
     .toast,
     .is-recording {

@@ -55,10 +55,10 @@
 
 .br-input {
     flex: 1;
-    background: var(--paper, #14150F);
+    background: var(--paper, #0A1013);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
     border-radius: 4px;
-    color: var(--ink, #E9E5D8);
+    color: var(--ink, #E4EDF0);
     padding: 5px 8px;
     font-size: 12px;
 }

@@ -13,11 +13,10 @@ import { PanelHandlerContext } from './panelCompatHandler';
 import { AGENT_ADAPTERS, findAdapterById } from '../../../mcp/adapters';
 import { supportsScope, writeAdapterOutput } from '../../../mcp/adapterWriter';
 import { MCP_CATALOG, findServerById } from '../../../mcp/catalog';
-import { getRequiredRuntimes } from '../../../mcp/catalog';
 import {
   buildInstallGuide,
   formatPrerequisiteLine,
-  verifyPrerequisites
+  verifyServerPrerequisites
 } from '../../../mcp/prerequisites';
 import { ConfigParseError } from '../../../mcp/configWriter';
 import {
@@ -83,12 +82,15 @@ export class PanelMcpHandler {
         name: a.name,
         description: a.description,
         capabilities: a.capabilities
-      })),
-      servers: MCP_CATALOG.map((s) => ({
+      })),      servers: MCP_CATALOG.map((s) => ({
         id: s.id,
         name: s.name,
         category: s.category,
         badge: s.badge ?? '',
+        source: s.source ?? 'community',
+        maintenance: s.maintenance ?? 'active',
+        sourceUrl: s.sourceUrl ?? '',
+        recommendedRemote: s.recommendedRemote === true,
         description: s.description,
         transport: s.transport,
         runtime: s.runtime,
@@ -339,8 +341,6 @@ export class PanelMcpHandler {
       .map((id) => findServerById(id))
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
-    const runtimes = getRequiredRuntimes(servers);
-
     const report = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
@@ -348,7 +348,7 @@ export class PanelMcpHandler {
         cancellable: false
       },
       async (progress) =>
-        verifyPrerequisites(runtimes, (name) => {
+        verifyServerPrerequisites(servers, (name) => {
           progress.report({ message: `Checking ${name}…` });
         })
     );
@@ -554,6 +554,20 @@ dart pub global activate marionette_mcp
 
 Start the app in debug mode, copy the VM service URI it prints, and ask your
 agent to connect using that URI.
+
+> **The app must be running.** Marionette drives a live Flutter app over the
+> Dart VM Service, so tools such as \`tap\` and \`get_interactive_elements\` only
+> appear once the app is running in debug (\`flutter run\`) and the agent has
+> connected to the VM service URI.
+
+## 5. Register the server with your agent
+
+The MCP server list is read from your agent's configuration file. Use the MCP
+Hub to write it, choosing **Global** scope for Antigravity so the entry lands in
+\`~/.gemini/config/mcp_config.json\`, then **restart Antigravity**.
+
+On Windows, Dart installs the bridge as a \`.bat\` shim; Air Flutter writes the
+resolved \`cmd.exe\` launch command for you so the server starts correctly.
 
 ## Checklist
 

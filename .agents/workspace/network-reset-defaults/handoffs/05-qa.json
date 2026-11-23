@@ -1,0 +1,19 @@
+{
+  "agent": "qa",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Implementation verified. compile 0 errors; npm run test:network-reset passes; npm run test:mcp passes (80/103/34/19/65/11); 6 regression suites pass. AC-01..AC-12 and EC-02 covered by the new suite. One test-maintenance change: tool counts 27->28 in two existing suites.",
+  "artifacts": [".agents/workspace/network-reset-defaults/qa-report.md"],
+  "files_changed": [],
+  "commands_run": [
+    { "cmd": "npm run compile", "result": "pass", "summary": "0 errors" },
+    { "cmd": "npm run test:network-reset", "result": "pass", "summary": "all assertions passed" },
+    { "cmd": "npm run test:mcp", "result": "pass", "summary": "80+103+34+19+65+11" },
+    { "cmd": "node test/{offline-mode-toggle,network-state-and-permissions,sidebar-tool-filter,new-tools-dom,emulator-support,mirroring-ui}.js", "result": "pass", "summary": "6/6" }
+  ],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "security",
+  "notes": "No live UI run (NOT MEASURED)."
+}

@@ -63,15 +63,26 @@ html = html.replace(
 // Stylesheet links are irrelevant to behaviour; drop them to avoid network noise.
 html = html.replace(/<link[^>]*rel="stylesheet"[^>]*>/g, '');
 
+const posted = [];
+const errors = [];
+
 const dom = new JSDOM(html, {
   runScripts: 'dangerously',
   pretendToBeVisual: true,
-  url: 'https://localhost/'
+  url: 'https://localhost/',
+  // The real webview injects `acquireVsCodeApi` before any page script runs, so
+  // the panel's inline `window.vscode = acquireVsCodeApi()` resolves. Provide it
+  // during parsing to model that, otherwise `window.vscode` is never set.
+  beforeParse(win) {
+    win.acquireVsCodeApi = () => ({
+      postMessage: (m) => posted.push(m),
+      getState: () => ({}),
+      setState: () => {}
+    });
+  }
 });
 
 const window = dom.window;
-const posted = [];
-const errors = [];
 
 // Capture every exception, including ones swallowed by try/catch logging.
 window.addEventListener('error', (e) => errors.push('window.onerror: ' + e.message));
@@ -81,12 +92,6 @@ window.console.error = (...args) => {
   originalError.apply(window.console, args);
 };
 window.console.log = () => {};
-
-window.acquireVsCodeApi = () => ({
-  postMessage: (m) => posted.push(m),
-  getState: () => ({}),
-  setState: () => {}
-});
 
 // jsdom does not execute inline onclick, so invoke the handler the button names.
 function clickByExpression(expr) {

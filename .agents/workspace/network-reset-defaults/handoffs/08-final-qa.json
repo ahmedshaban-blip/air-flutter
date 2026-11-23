@@ -1,0 +1,18 @@
+{
+  "agent": "final-qa",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Final verification passed: compile 0 errors, new + MCP + 6 regression suites green, audits clean. No regressions, no rollback. Change manifest with SHA256 recorded. Remaining step is human final acceptance; all edits are uncommitted.",
+  "artifacts": [".agents/workspace/network-reset-defaults/final-qa-report.md"],
+  "files_changed": [],
+  "commands_run": [
+    { "cmd": "npm run compile", "result": "pass", "summary": "0 errors" },
+    { "cmd": "npm run test:network-reset", "result": "pass", "summary": "green" },
+    { "cmd": "npm run test:mcp", "result": "pass", "summary": "green" }
+  ],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "Live UI run NOT MEASURED."
+}

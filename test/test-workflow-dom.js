@@ -38,6 +38,19 @@ byId('generateWorkflowSubmitBtn').click();
 assert.match(toasts.at(-1).message, /512 to 6144/);
 assert.strictEqual(messages.some(message => message.command === 'generateWorkflow'), false);
 
+byId('workflowFlutterVersion').value = 'custom';
+change(byId('workflowFlutterVersion'));
+assert.strictEqual(byId('workflowFlutterVersionCustom').hidden, false);
+byId('generateWorkflowSubmitBtn').click();
+assert.match(toasts.at(-1).message, /Enter a Flutter release version/);
+byId('workflowFlutterVersionCustom').value = '3.24.0';
+byId('workflowJavaVersion').value = 'custom';
+change(byId('workflowJavaVersion'));
+assert.strictEqual(byId('workflowJavaVersionCustom').hidden, false);
+byId('generateWorkflowSubmitBtn').click();
+assert.match(toasts.at(-1).message, /Java version must be a whole number/);
+byId('workflowJavaVersionCustom').value = '21';
+
 byId('workflowGradleHeapMb').value = '2048';
 byId('workflowPublishToReleases').checked = true;
 change(byId('workflowPublishToReleases'));
@@ -71,5 +84,189 @@ assert.strictEqual(request.payload.releaseVersionSource, 'pubspec');
 assert.strictEqual(request.payload.releaseNameTemplate, '{app} v{version} (Build {run})');
 assert.strictEqual(request.payload.releaseTagTemplate, '{slug}-v{version}-build-{run}-attempt-{attempt}');
 assert.strictEqual(request.payload.latestReleaseTarget, 'apk');
+assert.strictEqual(request.payload.flutterVersion, '3.24.0');
+assert.strictEqual(request.payload.javaVersion, '21');
+
+// --- Existing workflow import ------------------------------------------
+assert.strictEqual(byId('workflowImportBadge').textContent, 'Checking…');
+assert.strictEqual(byId('workflowImportPickerField').hidden, true);
+
+workflow.applyWorkflowImport({
+  status: 'imported',
+  matched: false,
+  file: 'ci.yml',
+  files: [
+    { name: 'build_android.yml', matched: true },
+    { name: 'ci.yml', matched: false }
+  ],
+  settings: {
+    branch: 'develop',
+    triggerOnPush: true,
+    triggerOnPr: true,
+    triggerManual: false,
+    buildTarget: 'universal_apk',
+    buildMode: 'debug',
+    flutterVersion: 'beta',
+    javaVersion: '21',
+    flutterCache: false,
+    gradleCacheProvider: 'none',
+    usePreinstalledNdk: false,
+    installAndroidTools: false,
+    limitGradleMemory: true,
+    gradleHeapMb: 3072,
+    gradleMetaspaceMb: 768,
+    gradleWorkers: 3,
+    disableGradleParallel: false,
+    disableGradleDaemon: true,
+    enableSigning: false,
+    publishToReleases: false,
+    retentionDays: 30,
+    timeoutMinutes: 90
+  },
+  warnings: ['push filters (paths-ignore) are not represented in this form and would be dropped.']
+});
+
+assert.strictEqual(byId('workflowImportField').dataset.state, 'partial');
+assert.strictEqual(byId('workflowImportBadge').textContent, 'Partial');
+assert.strictEqual(byId('workflowImportPickerField').hidden, false);
+assert.strictEqual(byId('workflowImportFileSelect').value, 'ci.yml');
+assert.strictEqual(byId('workflowImportFileSelect').options.length, 2);
+assert.strictEqual(byId('workflowImportFileSelect').options[0].textContent, 'build_android.yml — Air Flutter');
+assert.strictEqual(byId('workflowImportFileSelect').options[1].textContent, 'ci.yml');
+assert.strictEqual(byId('workflowImportWarnings').hidden, false);
+assert.strictEqual(byId('workflowImportWarnings').children.length, 1);
+assert.match(byId('workflowImportStatus').textContent, /ci\.yml/);
+
+assert.strictEqual(byId('workflowBranchInput').value, 'develop');
+assert.strictEqual(byId('workflowTriggerManual').checked, false);
+assert.strictEqual(byId('workflowTriggerPr').checked, true);
+assert.strictEqual(byId('workflowBuildMode')?.value, undefined);
+assert.strictEqual(window.document.querySelector('input[name="workflowBuildMode"]:checked').value, 'debug');
+assert.strictEqual(byId('workflowFlutterVersion').value, 'beta');
+assert.strictEqual(byId('workflowJavaVersion').value, '21');
+assert.strictEqual(byId('workflowFlutterCache').checked, false);
+assert.strictEqual(byId('workflowLimitGradleMemory').checked, true);
+assert.strictEqual(byId('workflowGradleHeapMb').value, '3072');
+assert.strictEqual(byId('workflowGradleWorkers').value, '3');
+assert.strictEqual(byId('workflowDisableGradleParallel').checked, false);
+assert.strictEqual(byId('workflowDisableGradleDaemon').checked, true);
+assert.strictEqual(byId('workflowEnableSigning').checked, false);
+assert.strictEqual(byId('workflowRetentionDays').value, '30');
+assert.strictEqual(byId('workflowTimeoutMinutes').value, '90');
+assert.strictEqual(byId('workflowReleaseSettings').hidden, true);
+assert.strictEqual(byId('workflowUsePreinstalledNdk').checked, false);
+assert.strictEqual(byId('workflowTroubleshootingBadge').textContent, '1 active');
+
+// The earlier successful submit disabled the button; the host re-enables it after workflowGenerated.
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const importedRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(importedRequest.payload.branch, 'develop');
+assert.strictEqual(importedRequest.payload.buildMode, 'debug');
+assert.strictEqual(importedRequest.payload.flutterVersion, 'beta');
+assert.strictEqual(importedRequest.payload.javaVersion, '21');
+assert.strictEqual(importedRequest.payload.gradleCacheProvider, 'none');
+assert.strictEqual(importedRequest.payload.enableCache, false);
+assert.strictEqual(importedRequest.payload.triggerManual, false);
+
+// Unreadable source keeps the form values.
+workflow.applyWorkflowImport({ status: 'invalid', matched: false, file: 'broken.yml', files: [{ name: 'broken.yml', matched: false }], settings: {}, warnings: ['The file is not valid YAML: bad indentation.'] });
+assert.strictEqual(byId('workflowImportField').dataset.state, 'unreadable');
+assert.strictEqual(byId('workflowImportBadge').textContent, 'Unreadable');
+assert.strictEqual(byId('workflowBranchInput').value, 'develop');
+
+// No workflow at all.
+workflow.applyWorkflowImport({ status: 'empty', matched: false, files: [], settings: {}, warnings: [] });
+assert.strictEqual(byId('workflowImportField').dataset.state, 'empty');
+assert.strictEqual(byId('workflowImportBadge').textContent, 'Not found');
+assert.strictEqual(byId('workflowImportPickerField').hidden, true);
+assert.match(byId('workflowImportStatus').textContent, /starts from defaults/);
+
+assert.strictEqual(messages.filter(message => message.command === 'importWorkflowSettings').length, 0);
+workflow.requestWorkflowImport();
+const importRequest = messages.filter(message => message.command === 'importWorkflowSettings').at(-1);
+assert.strictEqual(importRequest.payload.projectPath, 'C:\\fixture');
+assert.strictEqual(importRequest.payload.buildTarget, 'universal_apk');
+assert.strictEqual(importRequest.payload.fileName, undefined);
+
+// --- Local machine toolchain -------------------------------------------
+assert.strictEqual(byId('localFlutterValue').textContent, 'Checking…');
+assert.strictEqual(byId('localJavaValue').textContent, 'Checking…');
+assert.strictEqual(byId('localFlutterChannelBtn').hidden, true);
+assert.strictEqual(byId('localToolchainNote').hidden, true);
+
+workflow.applyLocalToolchain({
+  flutter: { version: '3.35.1', channel: 'stable', source: 'path' },
+  java: { version: '17', fullVersion: '17.0.7', source: 'flutter-doctor' }
+});
+
+assert.strictEqual(byId('localFlutterValue').textContent, '3.35.1 (stable)');
+assert.strictEqual(byId('localJavaValue').textContent, '17 (via Flutter)');
+
+// The imported file tracks the beta channel and JDK 21, so both actions are offered.
+assert.strictEqual(byId('localFlutterChannelBtn').hidden, false);
+assert.strictEqual(byId('localFlutterChannelBtn').textContent, 'Use stable');
+assert.strictEqual(byId('localFlutterChannelBtn').disabled, false);
+assert.strictEqual(byId('localFlutterVersionBtn').textContent, 'Use 3.35.1');
+assert.strictEqual(byId('localJavaBtn').textContent, 'Use 17');
+assert.strictEqual(byId('localJavaBtn').disabled, false);
+assert.match(byId('localToolchainNote').textContent, /CI tracks the beta channel; this machine runs stable\./);
+assert.match(byId('localToolchainNote').textContent, /CI uses JDK 21; this machine runs 17\./);
+assert.strictEqual(byId('localToolchainNote').hidden, false);
+
+byId('localFlutterChannelBtn').click();
+assert.strictEqual(byId('workflowFlutterVersion').value, 'stable');
+assert.strictEqual(byId('localFlutterChannelBtn').disabled, true);
+assert.strictEqual(byId('localToolchainNote').textContent, 'CI uses JDK 21; this machine runs 17.');
+
+byId('localFlutterVersionBtn').click();
+assert.strictEqual(byId('workflowFlutterVersion').value, 'custom');
+assert.strictEqual(byId('workflowFlutterVersionCustom').value, '3.35.1');
+assert.strictEqual(byId('workflowFlutterVersionCustom').hidden, false);
+assert.strictEqual(byId('localFlutterVersionBtn').disabled, true);
+assert.match(byId('localToolchainNote').textContent, /this machine runs 17\./);
+
+byId('localJavaBtn').click();
+assert.strictEqual(byId('workflowJavaVersion').value, '17');
+assert.strictEqual(byId('localJavaBtn').disabled, true);
+assert.strictEqual(byId('localToolchainNote').hidden, true);
+
+// The pinned version reaches the generated payload.
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const localRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(localRequest.payload.flutterVersion, '3.35.1');
+assert.strictEqual(localRequest.payload.javaVersion, '17');
+
+// Nothing installed: values read as prose, no actions, no claims about mismatches.
+byId('localToolchainRefreshBtn').click();
+const refreshRequest = messages.filter(message => message.command === 'detectLocalToolchain').at(-1);
+assert.strictEqual(refreshRequest.payload.force, true);
+assert.strictEqual(refreshRequest.payload.projectPath, 'C:\\fixture');
+assert.strictEqual(byId('localFlutterValue').textContent, 'Checking…');
+assert.strictEqual(byId('localToolchainNote').hidden, true);
+
+workflow.applyLocalToolchain({
+  flutter: { version: null, channel: null, source: null },
+  java: { version: null, fullVersion: null, source: null },
+  notes: []
+});
+assert.strictEqual(byId('localFlutterValue').textContent, 'not found');
+assert.strictEqual(byId('localJavaValue').textContent, 'not found');
+assert.strictEqual(byId('localFlutterValue').classList.contains('is-missing'), true);
+assert.strictEqual(byId('localFlutterChannelBtn').hidden, true);
+assert.strictEqual(byId('localFlutterVersionBtn').hidden, true);
+assert.strictEqual(byId('localJavaBtn').hidden, true);
+assert.strictEqual(byId('localToolchainNote').hidden, true);
+
+// An FVM-pinned project reports the pinned release, not a channel.
+workflow.applyLocalToolchain({
+  flutter: { version: '3.29.3', channel: null, source: 'fvm' },
+  java: { version: '21', fullVersion: '21.0.1', source: 'java-home' }
+});
+assert.strictEqual(byId('localFlutterValue').textContent, '3.29.3 (FVM)');
+assert.strictEqual(byId('localJavaValue').textContent, '21 (via JAVA_HOME)');
+assert.strictEqual(byId('localFlutterChannelBtn').hidden, true);
+assert.strictEqual(byId('localFlutterVersionBtn').disabled, false);
 
 console.log('Workflow troubleshooting DOM tests passed.');

@@ -409,6 +409,11 @@
     font-size: 10px;
 }
 
+.is-config-target .is-layer-status {
+    width: 100%;
+    margin: 2px 0 0;
+}
+
 .is-background-upload {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -429,6 +434,17 @@
 }
 
 .is-layer-status { margin: 0; color: var(--muted); font: 10px var(--font-mono); }
+
+/* The Android 12 circular-window constraint: informational, never blocking. */
+.is-layer-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--warn);
+    color: var(--warn);
+    font: 10px/1.5 var(--font-mono);
+}
+
+.is-layer-warning[hidden] { display: none; }
 
 .is-gradient-editor {
     display: grid;
@@ -541,7 +557,7 @@
 }
 
 .is-gradient-stop input.is-invalid {
-    border-color: var(--danger, #B3261E);
+    border-color: var(--danger, #BC3528);
 }
 
 .is-gradient-stop-actions {
@@ -594,12 +610,30 @@
 .is-preview-toolbar label { color: var(--muted); font-size: 10px; }
 .is-preview-toolbar input { width: 110px; }
 
+.is-platform-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 10px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+}
+
+.is-platform-toggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
 .is-preview-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
     margin-top: 13px;
 }
+
+.is-launcher-card[hidden] { display: none; }
 
 .is-launcher-card {
     min-width: 0;
@@ -614,12 +648,12 @@
     align-content: center;
     min-height: 168px;
     overflow: hidden;
-    background-color: #171A24;
+    background-color: #10181C;
     color: #fff;
 }
 
-.is-home-screen.is-wallpaper-light { background-color: #DAD9D2; color: #161812; }
-.is-home-screen.is-wallpaper-dark { background-color: #171A24; color: #fff; }
+.is-home-screen.is-wallpaper-light { background-color: #DCE2E8; color: #0C141A; }
+.is-home-screen.is-wallpaper-dark { background-color: #10181C; color: #fff; }
 
 .is-neighbor-icons {
     position: absolute;
@@ -687,8 +721,9 @@
 
 .is-safe-zone-overlay {
     position: absolute;
-    inset: 19.444%;
+    inset: 16.666%;
     border: 1px dashed rgba(255, 255, 255, 0.9);
+    border-radius: 50%;
     box-shadow: 0 0 0 999px rgba(8, 10, 7, 0.24);
     pointer-events: none;
 }
@@ -779,9 +814,100 @@
 
 .is-splash-controls .is-secondary-upload { grid-template-columns: 1fr; }
 .is-splash-controls .is-color-row { margin: 0; }
+
+.is-splash-corner-choice { margin: 0; }
+
+.is-splash-corner-panel {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+}
+
+.is-splash-corner-panel[hidden] { display: none; }
+
+.is-splash-corner-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+}
+
+.is-splash-corner-grid label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+}
+
+.is-splash-corner-grid label > span:last-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font: 10.5px var(--font-mono);
+}
+
+.is-splash-corner-grid input {
+    width: 58px;
+    min-height: 28px;
+    padding: 4px 6px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font: 11px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.is-splash-corner-grid input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.is-splash-preview-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.is-splash-preview-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px 18px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+}
+
+.is-splash-preview-choice {
+    margin: 0;
+    padding-top: 0;
+    border-top: 0;
+    gap: 6px 12px;
+    font-size: 10.5px;
+}
+
+.is-splash-preview-choice legend {
+    width: auto;
+    margin-bottom: 2px;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.is-splash-preview-guide {
+    margin: 0 0 2px auto;
+    font-size: 10.5px;
+}
+
 .is-splash-previews {
     display: grid;
-    grid-template-columns: repeat(3, minmax(120px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 10px;
 }
 
@@ -796,12 +922,18 @@
        not product chrome, so it sits outside the 2–4px component rule. */
     border-radius: 18px;
     background: var(--well);
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.is-phone-preview.is-splash-preview-dark {
+    border-color: #2a2a2a;
+    background: #0d0d0d;
 }
 
 .is-phone-preview canvas {
     display: block;
     width: 100%;
-    aspect-ratio: 1 / 2;
+    aspect-ratio: 360 / 780;
     /* Inner screen of the device-chrome mock; matches the 18px frame. */
     border-radius: 13px;
 }
@@ -814,7 +946,7 @@
     width: 30%;
     height: 4px;
     border-radius: 99px;
-    background: #080A08;
+    background: #070C0E;
     transform: translateX(-50%);
 }
 
@@ -959,6 +1091,7 @@
     .is-secondary-upload { grid-template-columns: 1fr; }
     .is-preview-toolbar { margin-top: 8px; }
     .is-splash-previews { grid-template-columns: 1fr; }
+    .is-splash-corner-grid { grid-template-columns: 1fr; }
     .is-convert-body { grid-template-columns: 1fr; }
     .is-convert-arrow { transform: rotate(90deg); justify-self: center; }
     .is-convert-foot { align-items: stretch; flex-direction: column; }
@@ -1032,6 +1165,16 @@
     font-size: 13px;
 }
 
+.is-current-origin {
+    padding: 1px 5px;
+    border: 1px solid var(--rule);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
 .is-current-swatch {
     width: 12px;
     height: 12px;
@@ -1059,8 +1202,8 @@
 }
 
 .is-current-actions .is-danger:hover:not(:disabled) {
-    border-color: var(--danger, #B3261E);
-    color: var(--danger, #B3261E);
+    border-color: var(--danger, #BC3528);
+    color: var(--danger, #BC3528);
 }
 
 .is-splash-background-row {
@@ -1212,6 +1355,77 @@
 
 .is-opt-color input[type="text"] {
     min-width: 0;
+}
+
+.is-opt-hint {
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.4;
+}
+
+/* Per-field info affordance: explains what each option does and its default. */
+.is-opt-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.is-opt-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 50%;
+    color: var(--muted);
+    font-size: 8.5px;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1;
+    cursor: help;
+    position: relative;
+}
+
+.is-opt-tip:hover,
+.is-opt-tip:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+    outline: none;
+}
+
+/* Native tooltip fallback via title; plus an explicit bubble for browsers that ignore it. */
+.is-opt-tip::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    width: max-content;
+    max-width: 240px;
+    padding: 6px 8px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: normal;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.12s ease;
+    pointer-events: none;
+}
+
+.is-opt-tip:hover::after,
+.is-opt-tip:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
 }
 
 .is-opt-hint {

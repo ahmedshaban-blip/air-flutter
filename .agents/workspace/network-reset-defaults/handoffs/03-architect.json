@@ -1,0 +1,20 @@
+{
+  "agent": "architect",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Architecture designed for a state-aware, one-click network defaults restore, adapted to this TypeScript VS Code extension. One domain implementation (summarizeSimulation + restoreDefaults) feeds two thin call sites and two webview surfaces. 6 ordered tasks across domain, controllers, webview and tests. No new packages. Compatibility guards recorded for two existing tests.",
+  "artifacts": [
+    ".agents/workspace/network-reset-defaults/architecture.md",
+    ".agents/workspace/network-reset-defaults/feature-files.json"
+  ],
+  "files_changed": [
+    ".agents/workspace/network-reset-defaults/architecture.md",
+    ".agents/workspace/network-reset-defaults/feature-files.json"
+  ],
+  "commands_run": [],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "Gate 2 required. 12 files planned; no new dependencies."
+}

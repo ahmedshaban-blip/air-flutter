@@ -16,6 +16,7 @@ import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
+import { WorkflowBuildTarget } from '../../domain/workflow-generator/workflowImporter';
 import { FlavorManager } from '../../domain/flavor-manager';
 import { ScreenRecorder } from '../../domain/screen-recorder';
 import { NetworkManager } from '../../domain/network-manager';
@@ -316,9 +317,6 @@ export class FlutterPanelController extends ADBBaseController {
       }
     );
 
-    console.log('📝 FlutterPanelController: Setting webview HTML content...')
-    this.currentPanel.webview.html = this.getWebviewContent(this.currentPanel);
-
     // Announce the running extension version so a stale install is obvious
     setTimeout(() => {
       if (this.currentPanel) {
@@ -416,6 +414,12 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'selectWorkflowProject':
               await this.selectWorkflowProject();
+              break;
+            case 'importWorkflowSettings':
+              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget);
+              break;
+            case 'detectLocalToolchain':
+              await this.detectLocalToolchain(message.projectPath, message.force);
               break;
             case 'generateWorkflow':
               await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
@@ -886,6 +890,11 @@ export class FlutterPanelController extends ADBBaseController {
       }
     );
 
+    this.initialLoadPending = true;
+    // Register the host bridge first: webview modules send hydration requests as soon as their HTML executes.
+    console.log('📝 FlutterPanelController: Setting webview HTML content...')
+    this.currentPanel.webview.html = this.getWebviewContent(this.currentPanel);
+
     this.currentPanel.onDidDispose(() => {
       console.log('🗑️ FlutterPanelController: Panel disposed')
       this.mockGpsHandler.dispose();
@@ -896,7 +905,6 @@ export class FlutterPanelController extends ADBBaseController {
     // Initial state hydration uses the indicator already rendered in the HTML.
     console.log('🔄 FlutterPanelController: Performing initial device refresh...')
     const initialOperationId = 'panel-initial-load';
-    this.initialLoadPending = true;
     try {
       await this.refreshConnectedDevices();
       this.pushLocalhostBridgeState();
@@ -1728,6 +1736,14 @@ export class FlutterPanelController extends ADBBaseController {
 
   private async selectWorkflowProject() {
     return this.workflowHandler.selectWorkflowProject();
+  }
+
+  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget) {
+    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget);
+  }
+
+  private async detectLocalToolchain(projectPath?: string, force?: boolean) {
+    return this.workflowHandler.detectLocalToolchain(projectPath, force);
   }
 
   private async handleGenerateWorkflow(options: WorkflowOptions) {

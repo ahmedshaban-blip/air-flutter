@@ -1,0 +1,17 @@
+{
+  "agent": "security+performance",
+  "feature": "emulator-support",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Parallel audits passed. Security: no new dependencies, no new injection surface (fixed-literal adb args, execFile arrays, existing serial validation), UI gating backed by a host-side guard. Performance: no regression; emulator path skips two adb round-trips per device-info poll.",
+  "artifacts": [
+    ".agents/workspace/emulator-support/security-report.md",
+    ".agents/workspace/emulator-support/performance-report.md"
+  ],
+  "files_changed": [],
+  "commands_run": [],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "code-review",
+  "notes": "No Critical/High findings in either audit."
+}

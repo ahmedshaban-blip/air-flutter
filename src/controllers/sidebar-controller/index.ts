@@ -8,6 +8,7 @@ import { LogcatService, LogcatLine, LogPriority, DEFAULT_LOG_PRIORITY } from '..
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper'
 import { LocalhostBridge } from '../../domain/localhost-bridge'
 import { NetworkManager } from '../../domain/network-manager'
+import { isEmulatorSerial } from '../../domain/device-kind'
 import {
   isMirrorAudioRoute,
   isMirrorPerformanceProfile,
@@ -118,6 +119,7 @@ export class SidebarController {
   }
 
   private lastOfflineState = false
+  private lastSimStateJson = ''
 
   public updateOfflineState(isOffline: boolean): void {
     this.lastOfflineState = isOffline
@@ -257,6 +259,9 @@ export class SidebarController {
         break
       case 'fixWifi':
         await this.runFixWifi()
+        break
+      case 'resetNetworkDefaults':
+        await this.runResetNetworkDefaults()
         break
       case 'mirror':
         await vscode.commands.executeCommand('airFlutter.startScreenMirroring')
@@ -581,6 +586,7 @@ export class SidebarController {
           const disconnectedSerial = this.watchedSerial
           this.watchedSerial = undefined
           this.lastInfoJson = ''
+          this.lastSimStateJson = ''
           this.lastWipePackage = undefined
           this.post({ command: 'deviceInfo', info: null })
           this.pushWipeState()
@@ -626,6 +632,18 @@ export class SidebarController {
       const netState = await NetworkManager.getNetworkState(adb, serial)
       if (netState.isOffline !== this.lastOfflineState) {
         this.updateOfflineState(netState.isOffline)
+      }
+
+      // Tell the sidebar how many temporary network modes are live, so the
+      // Restore-network tool can present itself as idle vs active with a count.
+      const summary = NetworkManager.summarizeSimulation(netState)
+      const json = JSON.stringify(summary)
+      if (json !== this.lastSimStateJson) {
+        this.lastSimStateJson = json
+        this.post({
+          command: 'networkSimState',
+          data: { isOffline: netState.isOffline, summary }
+        })
       }
     } catch {
       // Background check failure ignored
@@ -1009,6 +1027,17 @@ export class SidebarController {
       return
     }
 
+    if (isEmulatorSerial(serial)) {
+      // Restoring wireless ADB is meaningless on an AVD; the tool is hidden for
+      // emulators, so this is defence in depth for a stale/duplicated click.
+      this.post({
+        command: 'toolResult',
+        ok: false,
+        message: 'Fix Wi-Fi restores wireless ADB and does not apply to an emulator.'
+      })
+      return
+    }
+
     const confirm = await vscode.window.showWarningMessage(
       `Re-heal wireless access on ${serial}? The phone reboots and drops off the network for about a minute.`,
       { modal: true },
@@ -1038,6 +1067,48 @@ export class SidebarController {
       })
     } finally {
       this.post({ command: 'toolBusy', tool: 'wifi', busy: false })
+    }
+  }
+
+  /**
+   * Restore the device's network to its own defaults from the sidebar. Uses the
+   * same shared implementation as the Network & Screen State Lab so both surfaces
+   * can never drift. Targets the active serial, phone or emulator.
+   */
+  private async runResetNetworkDefaults(): Promise<void> {
+    const serial = await this.deviceTools.listConnectedSerial()
+    if (!serial) {
+      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
+      return
+    }
+
+    this.post({ command: 'toolBusy', tool: 'restoreNetwork', busy: true })
+    try {
+      const adb = await this.deviceManager.getADBExecutable()
+      const { failedSteps } = await NetworkManager.restoreDefaults(adb, serial)
+
+      // Re-read immediately so the sidebar reflects the restored state.
+      this.lastSimStateJson = ''
+      await this.checkDeviceOfflineState(serial)
+
+      if (failedSteps.length === 0) {
+        this.post({ command: 'toolResult', ok: true, message: 'Network restored to defaults.' })
+      } else {
+        const detail = Array.from(new Set(failedSteps)).join(', ')
+        this.post({
+          command: 'toolResult',
+          ok: false,
+          message: `Partly restored — check: ${detail}`
+        })
+      }
+    } catch (error) {
+      this.post({
+        command: 'toolResult',
+        ok: false,
+        message: `Restore failed: ${error instanceof Error ? error.message : String(error)}`
+      })
+    } finally {
+      this.post({ command: 'toolBusy', tool: 'restoreNetwork', busy: false })
     }
   }
 

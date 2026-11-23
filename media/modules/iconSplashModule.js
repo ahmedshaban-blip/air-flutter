@@ -23,12 +23,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             backgroundOffsetX: 0,
             backgroundOffsetY: 0,
             backgroundFit: 'cover',
+            iconPreviewPlatform: 'all',
             splash: null,
             splashUseAppIcon: true,
             splashScale: 45,
+            splashCornerMode: 'original',
+            splashUniformRadius: 16,
+            splashCornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },
             splashBackgroundColor: '#FFFFFF',
             splashBackgroundImage: null,
             splashBackgroundFit: 'cover',
+            splashPreviewTheme: 'light',
+            splashPreviewPlatform: 'all',
+            splashPreviewSafeZone: true,
+            splashPreviewAssetCache: null,
             splashApplying: false,
             dirty: false,
             applying: false,
@@ -207,6 +215,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             document.querySelectorAll('.is-app-label').forEach(element => { element.textContent = label; });
         });
 
+        document.querySelectorAll('input[name="iconPreviewPlatform"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.applyIconPreviewPlatform(event.target.value);
+            });
+        });
+
         document.querySelectorAll('input[name="iconDeploymentMode"]').forEach(input => {
             input.addEventListener('change', () => {
                 document.querySelectorAll('.is-mode-card').forEach(card => {
@@ -218,6 +233,19 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         });
         document.getElementById('deployAndroidCheckbox')?.addEventListener('change', () => this.updateIconApplyAvailability());
         document.getElementById('deployIosCheckbox')?.addEventListener('change', () => this.updateIconApplyAvailability());
+
+        document.querySelectorAll('input[name="iconConfigTarget"]').forEach(input => {
+            input.addEventListener('change', () => {
+                this.iconStudioState.dirty = true;
+                if (!document.getElementById('iconReviewPanel')?.hidden) this.openIconReview();
+            });
+        });
+        document.querySelectorAll('input[name="splashConfigTarget"]').forEach(input => {
+            input.addEventListener('change', () => {
+                this.iconStudioState.dirty = true;
+                this.syncSplashConfigTargetNote();
+            });
+        });
 
         document.getElementById('deployNativeIconsBtn')?.addEventListener('click', () => this.openIconReview());
         document.getElementById('closeIconReviewBtn')?.addEventListener('click', () => this.closeIconReview());
@@ -234,8 +262,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         splashFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash'));
         document.getElementById('useAppIconForSplashCheckbox')?.addEventListener('change', event => {
             this.iconStudioState.splashUseAppIcon = event.target.checked;
-            const upload = document.getElementById('splashUploadRow');
-            if (upload) upload.hidden = event.target.checked;
+            this.syncSplashSourceControls();
             this.iconStudioState.dirty = true;
             this.renderIconStudio();
         });
@@ -244,6 +271,39 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.iconStudioState.dirty = true;
             this.renderIconStudio();
         });
+        document.getElementById('fitSplashScaleBtn')?.addEventListener('click', () => this.fitSplashScaleToCircle());
+        document.querySelectorAll('input[name="splashCornerMode"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.iconStudioState.splashCornerMode = event.target.value;
+                this.syncSplashCornerControls();
+                this.iconStudioState.dirty = true;
+                this.renderIconStudio();
+            });
+        });
+        document.getElementById('splashUniformRadiusInput')?.addEventListener('input', event => {
+            const value = this.clampSplashCornerRadius(event.target.value);
+            this.iconStudioState.splashUniformRadius = value;
+            event.target.value = String(value);
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        });
+        const splashCornerInputs = {
+            splashCornerTopLeftInput: 'topLeft',
+            splashCornerTopRightInput: 'topRight',
+            splashCornerBottomRightInput: 'bottomRight',
+            splashCornerBottomLeftInput: 'bottomLeft'
+        };
+        Object.entries(splashCornerInputs).forEach(([id, key]) => {
+            document.getElementById(id)?.addEventListener('input', event => {
+                const value = this.clampSplashCornerRadius(event.target.value);
+                this.iconStudioState.splashCornerRadii[key] = value;
+                event.target.value = String(value);
+                this.iconStudioState.dirty = true;
+                this.renderIconStudio();
+            });
+        });
+        this.syncSplashCornerControls();
         const splashBgInput = document.getElementById('splashBgColorInput');
         const splashBgText = document.getElementById('splashBgColorText');
         const syncSplashColor = color => {
@@ -257,9 +317,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         splashBgInput?.addEventListener('input', event => syncSplashColor(event.target.value));
         splashBgText?.addEventListener('input', event => syncSplashColor(event.target.value));
 
+        this.bindSplashPreviewControls();
         this.bindSplashOptions();
         this.bindLauncherIconsOptions();
         this.syncLauncherIconsVisibility();
+        this.syncSplashSourceControls();
 
         const splashBackgroundFileInput = document.getElementById('splashBackgroundFileInput');
         splashBackgroundFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash-background'));
@@ -291,6 +353,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                         note.textContent = `Background image (${this.iconStudioState.splashBackgroundFit}) covers legacy Android and iOS; Android 12+ keeps the solid icon background.`;
                     }
                 }
+                this.syncSplashConfigTargetNote();
                 panel.hidden = false;
                 panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
@@ -479,7 +542,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             busy: false
         };
         this.iconStudioState.conversionOpen = true;
-        this.iconStudioState.conversionReturnFocus = document.activeElement;
+        // The change event fires on a hidden <input type="file">, so the live
+        // activeElement is not a usable return target (it can't take focus
+        // back visibly). Resolve a visible control for the role being uploaded.
+        this.iconStudioState.conversionReturnFocus = this.resolveIconConversionReturnFocus(role);
         this.resetIconConversionControls();
         const error = document.getElementById('iconConvertError');
         if (error) error.hidden = true;
@@ -489,6 +555,40 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const dialog = backdrop?.querySelector('.is-convert-dialog');
         if (dialog) dialog.dataset.busy = 'false';
         document.getElementById('confirmIconConvertBtn')?.focus();
+    }
+
+    // Visible control to hand focus back to after the conversion modal closes.
+    // A hidden file input can't return focus, and <body> leaves the modal
+    // controller to guess an anchor, so map each role to its on-screen control.
+    resolveIconConversionReturnFocus(role) {
+        const candidates = {
+            foreground: ['iconDropZone'],
+            ios: ['iosIconFileInput', 'iconDropZone'],
+            background: ['iconBackgroundFileInput', 'iconDropZone'],
+            monochrome: ['iconMonochromeFileInput', 'iconDropZone'],
+            splash: ['splashFileInput', 'iconDropZone'],
+            'splash-background': ['splashBackgroundFileInput', 'iconDropZone']
+        }[role] || ['iconDropZone'];
+        const isFocusable = element => element
+            && typeof element.focus === 'function'
+            && element !== document.body
+            && element !== document.documentElement
+            && element.offsetParent !== null
+            && !element.hidden;
+        const active = document.activeElement;
+        if (isFocusable(active)) return active;
+        for (const id of candidates) {
+            const element = document.getElementById(id);
+            if (!element) continue;
+            // The file input is hidden; prefer the label/drop zone that opens it.
+            if (element.offsetParent === null) {
+                const label = element.closest('label') || document.getElementById('iconDropZone');
+                if (isFocusable(label)) return label;
+                continue;
+            }
+            if (isFocusable(element)) return element;
+        }
+        return document.getElementById('iconDropZone') || null;
     }
 
     closeIconConversion() {
@@ -1083,14 +1183,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const bounds = this.iconStudioState.foreground?.analysis.bounds;
         if (!bounds) return;
         this.resetIconInspectionInteraction();
-        const contentWidth = Math.max(0.01, bounds.right - bounds.left);
-        const contentHeight = Math.max(0.01, bounds.bottom - bounds.top);
-        const scale = Math.min(0.6111 / contentWidth, 0.6111 / contentHeight, 1.6);
+        // A fixed 53% keeps the artwork comfortably inside the 66x66 dp safe zone
+        // (53% of 108 dp is ~57 dp, just under the 66 dp budget), so launchers that
+        // crop or animate the outer 18 dp still show the logo in full.
+        const scale = 0.53;
         const centerX = (bounds.left + bounds.right) / 2;
         const centerY = (bounds.top + bounds.bottom) / 2;
         this.iconStudioState.scale = Math.round(scale * 100);
-        this.iconStudioState.offsetX = Math.round((0.5 - centerX) * scale * 100);
-        this.iconStudioState.offsetY = Math.round((0.5 - centerY) * scale * 100);
+        this.iconStudioState.offsetX = this.clampIconOffset((0.5 - centerX) * scale * 100);
+        this.iconStudioState.offsetY = this.clampIconOffset((0.5 - centerY) * scale * 100);
         this.syncIconTransformControls();
         this.iconStudioState.dirty = true;
         this.renderIconStudio();
@@ -1105,6 +1206,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('iconBackgroundOffsetXOutput').textContent = `${this.iconStudioState.backgroundOffsetX}%`;
         document.getElementById('iconBackgroundOffsetYOutput').textContent = `${this.iconStudioState.backgroundOffsetY}%`;
         document.getElementById('splashScaleOutput').textContent = `${this.iconStudioState.splashScale}%`;
+        const splashUniformOutput = document.getElementById('splashUniformRadiusOutput');
+        if (splashUniformOutput) splashUniformOutput.textContent = `${this.iconStudioState.splashUniformRadius}%`;
 
         const advancedSummary = document.getElementById('iconAdvancedSummary');
         if (advancedSummary) {
@@ -1130,6 +1233,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
 
         const foreground = this.iconStudioState.foreground;
+        this.captureIconPreviewDeclaredSizes();
         const canRenderCanvas = !navigator.userAgent.toLowerCase().includes('jsdom');
         if (canRenderCanvas) {
             document.querySelectorAll('canvas[data-icon-preview]').forEach(canvas => {
@@ -1137,9 +1241,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             });
             const inspection = document.getElementById('iconInspectionCanvas');
             if (inspection) this.drawIconPreview(inspection, 'inspection', foreground);
-            document.querySelectorAll('canvas[data-splash-preview]').forEach(canvas => {
-                this.drawSplashPreview(canvas, canvas.dataset.splashPreview);
-            });
+            this.redrawSplashPreviews();
             const strip = document.getElementById('iconGradientStripCanvas');
             if (strip) this.drawGradientStrip(strip);
         }
@@ -1154,6 +1256,22 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             : this.iconStudioState.splash;
     }
 
+    /**
+     * The dedicated artwork row only means something when the splash stops
+     * reusing the app icon, so both the row and its hint follow that switch.
+     */
+    syncSplashSourceControls() {
+        const useAppIcon = this.iconStudioState?.splashUseAppIcon !== false;
+        const upload = document.getElementById('splashUploadRow');
+        if (upload) upload.hidden = useAppIcon;
+        const hint = document.getElementById('splashSourceHint');
+        if (hint) {
+            hint.textContent = useAppIcon
+                ? 'Uncheck to give the splash its own artwork, independent of the app icon.'
+                : 'Splash artwork is independent: the app icon keeps its own foreground.';
+        }
+    }
+
     updateSplashAvailability() {
         const source = this.getSplashSource();
         const button = document.getElementById('configNativeSplashBtn');
@@ -1166,6 +1284,37 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     ? 'Upload a valid app icon to use it as splash artwork.'
                     : 'Choose dedicated splash artwork.';
         }
+        this.updateSplashScaleWarning();
+    }
+
+    /**
+     * Android 12 clips the splash icon to a circle, so a scale above the
+     * inscribed square (≈70%) loses the corners on that platform only. The
+     * warning states what is lost and stops short of forcing a change.
+     */
+    updateSplashScaleWarning() {
+        const warning = document.getElementById('splashScaleWarning');
+        const button = document.getElementById('fitSplashScaleBtn');
+        if (!warning) return;
+        const overflowing = this.isSplashScaleOverflowing(this.iconStudioState.splashScale);
+        warning.hidden = !overflowing;
+        if (button) button.hidden = !overflowing;
+        if (overflowing) {
+            const ceiling = this.splashScaleCeiling('android12');
+            const clipDp = this.getSplashPreviewConfig('android12').iconBackgroundColor ? 160 : 192;
+            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${this.iconStudioState.splashScale}% the corners are clipped. Legacy Android and iOS keep the full artwork.`;
+            if (button) button.textContent = `Fit to ${ceiling}% for Android 12`;
+        }
+    }
+
+    /** Applies the Android 12 safe scale to both the state and the slider. */
+    fitSplashScaleToCircle() {
+        const ceiling = this.splashScaleCeiling('android12');
+        this.iconStudioState.splashScale = ceiling;
+        const slider = document.getElementById('splashScaleInput');
+        if (slider) slider.value = String(ceiling);
+        this.iconStudioState.dirty = true;
+        this.renderIconStudio();
     }
 
     /** Wires every field in the "All splash options" panel: colour pairing + live count. */
@@ -1180,12 +1329,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 this.splashTouched.add(key);
                 text.value = event.target.value.toUpperCase();
                 this.refreshSplashOptionsCount();
+                this.redrawSplashPreviews();
             });
             text?.addEventListener('input', event => {
                 this.splashTouched.add(key);
                 const raw = event.target.value.trim();
                 if (/^#[0-9a-f]{6}$/i.test(raw)) picker.value = raw;
                 this.refreshSplashOptionsCount();
+                this.redrawSplashPreviews();
             });
         });
         panel.querySelectorAll('[data-splash-key]').forEach(field => {
@@ -1195,6 +1346,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 if (field.dataset.splashKind === 'color' && field.type === 'color') return;
                 this.splashTouched.add(field.dataset.splashKey);
                 this.refreshSplashOptionsCount();
+                this.redrawSplashPreviews();
             });
         });
         this.refreshSplashOptionsCount();
@@ -1259,8 +1411,35 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const isPackages = mode === 'packages';
         const panel = document.getElementById('launcherIconsOptionsPanel');
         const pathRow = document.getElementById('launcherIconsAssetPathRow');
+        const targetChoice = document.getElementById('iconConfigTargetChoice');
         if (panel) panel.hidden = !isPackages;
         if (pathRow) pathRow.hidden = !isPackages;
+        if (targetChoice) targetChoice.hidden = !isPackages;
+    }
+
+    /** Selected destination for flutter_launcher_icons config in packages mode. */
+    getIconConfigTarget() {
+        return document.querySelector('input[name="iconConfigTarget"]:checked')?.value === 'file' ? 'file' : 'pubspec';
+    }
+
+    /** Selected destination for flutter_native_splash config. */
+    getSplashConfigTarget() {
+        return document.querySelector('input[name="splashConfigTarget"]:checked')?.value === 'file' ? 'file' : 'pubspec';
+    }
+
+    /** Human label for the config file the chosen target writes to. */
+    configTargetLabel(target, packageName) {
+        return target === 'file'
+            ? `${packageName}.yaml (separate file)`
+            : `${packageName} in pubspec.yaml`;
+    }
+
+    /** Mirrors the chosen splash config destination into the review checklist. */
+    syncSplashConfigTargetNote() {
+        const note = document.getElementById('splashReviewConfigNote');
+        if (note) {
+            note.textContent = `Configuration: ${this.configTargetLabel(this.getSplashConfigTarget(), 'flutter_native_splash')}`;
+        }
     }
 
     /** Wires every field in the "All launcher icon options" panel: colour pairing + live count. */
@@ -1298,6 +1477,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     collectLauncherIconsConfig() {
         const panel = document.getElementById('launcherIconsOptionsPanel');
         const touched = this.liconTouched || new Set();
+        // Paths the studio renders and writes itself. A value hydrated from an
+        // existing project config that the user never edited this session is
+        // omitted so the studio regenerates it consistently (fixes a stale
+        // adaptive_icon_foreground diverging from image_path_android).
+        const studioOwnedPaths = new Set([
+            'image_path', 'image_path_android', 'image_path_ios',
+            'adaptive_icon_foreground', 'adaptive_icon_background', 'adaptive_icon_monochrome'
+        ]);
         const config = {};
         if (!panel) return config;
         panel.querySelectorAll('[data-licon-key]').forEach(field => {
@@ -1313,6 +1500,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 const raw = field.value.trim();
                 if (raw === '') return; // omit blanks so pubspec stays minimal
                 if (kind === 'color' && field.type === 'color' && !touched.has(key)) return;
+                if (studioOwnedPaths.has(key) && !touched.has(key)) return;
                 if (kind === 'number') {
                     const num = Number(raw);
                     if (!Number.isFinite(num)) return;
@@ -1341,11 +1529,59 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         if (label) label.textContent = `${Object.keys(this.collectLauncherIconsConfig()).length} set`;
     }
 
-    /** Restores the "All launcher icon options" panel from a saved config object. */
-    populateLauncherIconsOptions(config) {
+    /**
+     * Project-relative paths of the live icon sources that came from the project
+     * itself. Only these are offered to the host for reuse; a source that was just
+     * uploaded (or a studio-rendered layer) has no project path and is regenerated.
+     */
+    collectIconReusePaths() {
+        const state = this.iconStudioState || {};
+        const paths = {};
+        const foreground = state.foreground?.projectPath;
+        const ios = state.ios?.projectPath;
+        const background = state.backgroundImage?.projectPath;
+        const monochrome = state.monochrome?.projectPath;
+        if (foreground) {
+            paths.androidLegacy = foreground;
+            paths.androidForeground = foreground;
+        }
+        if (ios) paths.ios = ios;
+        if (background) paths.androidBackground = background;
+        if (monochrome) paths.androidMonochrome = monochrome;
+        return paths;
+    }
+
+    /** Project-relative paths of the live splash sources that came from the project. */
+    collectSplashReusePaths() {
+        const state = this.iconStudioState || {};
+        const paths = {};
+        const artwork = state.splash?.projectPath
+            || (state.splashUseAppIcon ? state.foreground?.projectPath : undefined);
+        const background = state.splashBackgroundImage?.projectPath;
+        if (artwork) paths.artwork = artwork;
+        if (background) paths.background = background;
+        return paths;
+    }
+
+    /**
+     * Restores the "All launcher icon options" panel from a saved config object.
+     *
+     * `fromProject` marks configs hydrated from an existing flutter_launcher_icons
+     * block or yaml rather than from a studio record. Those files are rewritten
+     * wholesale by the studio each run, so their studio-owned image paths must not
+     * be treated as user edits: doing so pinned a stale adaptive_icon_foreground
+     * from a previous run and made it diverge from the freshly rendered master.
+     * Values the user types in this session are still locked by the input handlers.
+     */
+    populateLauncherIconsOptions(config, fromProject = false) {
         const panel = document.getElementById('launcherIconsOptionsPanel');
         if (!panel) return;
         this.liconTouched = this.liconTouched || new Set();
+        // Every path the studio renders and writes itself, keyed by config key.
+        const studioOwnedPaths = new Set([
+            'image_path', 'image_path_android', 'image_path_ios',
+            'adaptive_icon_foreground', 'adaptive_icon_background', 'adaptive_icon_monochrome'
+        ]);
         panel.querySelectorAll('[data-licon-key]').forEach(field => {
             const key = field.dataset.liconKey;
             const kind = field.dataset.liconKind;
@@ -1356,14 +1592,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             } else {
                 value = config?.[key];
             }
+            const keepUntouched = fromProject && studioOwnedPaths.has(key);
             if (kind === 'bool') {
                 field.checked = value === true;
-                if (value === true) this.liconTouched.add(key);
+                if (value === true && !keepUntouched) this.liconTouched.add(key);
             } else if (value === undefined || value === null) {
                 field.value = '';
+                if (keepUntouched) this.liconTouched.delete(key);
             } else {
                 field.value = String(value);
-                this.liconTouched.add(key);
+                if (keepUntouched) this.liconTouched.delete(key);
+                else this.liconTouched.add(key);
                 if (kind === 'color') {
                     const text = panel.querySelector(`[data-licon-for="${key}"]`);
                     if (text && /^#[0-9a-f]{6}$/i.test(String(value))) text.value = String(value).toUpperCase();
@@ -1373,40 +1612,545 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.refreshLauncherIconsCount();
     }
 
+    /* --- Native splash preview ------------------------------------------- */
+
+    /**
+     * Paints one platform's splash composition.
+     *
+     * All geometry is solved by `computeSplashLayout`, so the draw calls only
+     * place boxes that already respect the 360 × 780 dp reference viewport,
+     * the system-bar insets and the Android 12 circle mask.
+     *
+     * The backing store follows the CSS box times `devicePixelRatio`, which
+     * keeps artwork and guide hairlines sharp on HiDPI displays.
+     */
     drawSplashPreview(canvas, kind) {
         const context = canvas.getContext('2d');
         if (!context) return;
-        const width = canvas.width;
-        const height = canvas.height;
-        context.fillStyle = this.iconStudioState.splashBackgroundColor;
-        context.fillRect(0, 0, width, height);
-        // The background image applies to legacy Android and iOS only; Android 12+
-        // splashes are icon-on-color and have no background-image slot.
-        if (kind !== 'android12' && this.iconStudioState.splashBackgroundImage) {
-            context.drawImage(this.createSplashBackgroundCanvas(width), 0, 0, width, height);
-        }
+        const ratio = Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1));
+        const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+        const cssWidth = Math.max(1, Math.round(rect && rect.width ? rect.width : Number(canvas.getAttribute('width')) || 270));
+        const cssHeight = Math.max(1, Math.round(rect && rect.height ? rect.height : (cssWidth * 780) / 360));
+        const backingWidth = Math.max(1, Math.round(cssWidth * ratio));
+        const backingHeight = Math.max(1, Math.round(cssHeight * ratio));
+        if (canvas.width !== backingWidth) canvas.width = backingWidth;
+        if (canvas.height !== backingHeight) canvas.height = backingHeight;
+        // Assigning width/height resets the context, so the scale comes after it.
+        if (typeof context.setTransform === 'function') context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        context.clearRect(0, 0, cssWidth, cssHeight);
+
+        const config = this.getSplashPreviewConfig(kind);
         const source = this.getSplashSource();
-        if (!source) {
-            context.fillStyle = 'rgba(100,100,100,.28)';
-            context.fillRect(width * 0.38, height * 0.43, width * 0.24, width * 0.24);
-            return;
-        }
-        const ratio = kind === 'android12' ? 0.56 : kind === 'androidLegacy' ? 0.68 : 0.62;
-        const windowSize = width * ratio;
-        const x = (width - windowSize) / 2;
-        const y = (height - windowSize) / 2;
+        const artwork = source?.image ? this.getSplashPreviewAssetCanvas(source) : null;
+        const layout = this.computeSplashLayout({
+            canvasWidth: cssWidth,
+            canvasHeight: cssHeight,
+            kind,
+            fullscreen: config.fullscreen,
+            iconBackgroundColor: config.iconBackgroundColor,
+            artwork,
+            branding: config.brandingSize,
+            brandingPadding: config.brandingPadding,
+            brandingMode: config.brandingMode
+        });
+
+        // 1. Background: a solid colour, or one cover image on legacy/iOS.
+        //    Android 12+ has no background-image slot, so the colour only.
+        context.fillStyle = config.backgroundColor;
+        context.fillRect(0, 0, cssWidth, cssHeight);
+        if (kind !== 'android12') this.drawSplashBackgroundImage(context, cssWidth, cssHeight);
+
+        // 2. System bars. `fullscreen` removes them entirely.
+        this.drawSplashSystemBars(context, layout, config.theme);
+
+        // 3. Centre artwork. The circle fill and the mask share one
+        //    save/clip/restore envelope so the clip never leaks into the
+        //    branding layer or the guide overlay beneath it.
         context.save();
-        if (kind === 'android12') {
-            context.beginPath();
-            context.arc(width / 2, height / 2, windowSize / 2, 0, Math.PI * 2);
+        if (layout.iconBackgroundCircle) {
+            context.fillStyle = config.iconBackgroundColor;
+            this.traceSplashCircle(context, layout.iconBackgroundCircle);
+            context.fill();
+        }
+        if (layout.clipCircle) {
+            this.traceSplashCircle(context, layout.clipCircle);
             context.clip();
         }
-        context.drawImage(this.createSplashAssetCanvas(512), x, y, windowSize, windowSize);
-        context.restore();
-        if (kind === 'android12') {
-            context.fillStyle = 'rgba(0,0,0,.18)';
-            context.fillRect(0, height - 4, width, 4);
+        if (artwork) {
+            context.drawImage(artwork, layout.artwork.x, layout.artwork.y, layout.artwork.width, layout.artwork.height);
+        } else {
+            this.drawSplashPlaceholder(context, layout, config.theme);
         }
+        context.restore();
+
+        // 4. Branding sits outside the circle mask, pinned above the bottom.
+        this.drawSplashBranding(context, layout, config.theme);
+
+        // 5. Optional developer guide: what the mask actually keeps.
+        if (this.iconStudioState.splashPreviewSafeZone !== false && layout.safeZoneCircle) {
+            this.drawSplashSafeZoneGuide(context, layout, config);
+        }
+    }
+
+    /** Traces (but does not fill or clip) one circle on the current path. */
+    traceSplashCircle(context, circle) {
+        context.beginPath();
+        context.arc(circle.x, circle.y, Math.max(0.5, circle.radius), 0, Math.PI * 2);
+        context.closePath();
+    }
+
+    /**
+     * Pure geometry for one splash composition, all values in CSS pixels.
+     *
+     * Reference viewport: 360 × 780 dp (9:19.5). `scale = canvasWidth / 360`,
+     * so nothing depends on a fixed container size.
+     *
+     * Android 12+ (flutter_native_splash):
+     *   no icon background → 288 dp asset, 192 dp visible circle
+     *   icon background     → 240 dp asset, 160 dp visible circle
+     * Legacy Android / iOS: raster is authored at 4× (xxxhdpi), so the drawn
+     *   size is `naturalSize / 4`, aspect preserved, centred, never clipped.
+     */
+    computeSplashLayout(options = {}) {
+        const width = Math.max(1, Number(options.canvasWidth) || 270);
+        const height = Math.max(1, Number(options.canvasHeight) || (width * 780) / 360);
+        const kind = options.kind === 'android12'
+            ? 'android12'
+            : options.kind === 'iosSplash'
+                ? 'iosSplash'
+                : 'androidLegacy';
+        const fullscreen = options.fullscreen !== false;
+        const scale = width / 360;
+        const dp = amount => amount * scale;
+
+        const topBar = fullscreen ? 0 : dp(24);
+        const bottomBar = fullscreen ? 0 : dp(48);
+        const content = {
+            x: 0,
+            y: topBar,
+            width,
+            height: Math.max(0, height - topBar - bottomBar)
+        };
+        const centerX = width / 2;
+        const centerY = content.y + content.height / 2;
+
+        const iconBackground = typeof options.iconBackgroundColor === 'string'
+            && /^#[0-9a-f]{6}$/i.test(options.iconBackgroundColor);
+
+        let artwork;
+        let clipCircle = null;
+        let iconBackgroundCircle = null;
+        let safeZoneCircle = null;
+        if (kind === 'android12') {
+            const assetDp = iconBackground ? 240 : 288;
+            const clipDp = iconBackground ? 160 : 192;
+            const size = dp(assetDp);
+            artwork = {
+                x: centerX - size / 2,
+                y: centerY - size / 2,
+                width: size,
+                height: size
+            };
+            clipCircle = { x: centerX, y: centerY, radius: dp(clipDp) / 2 };
+            safeZoneCircle = { x: centerX, y: centerY, radius: dp(clipDp) / 2 };
+            iconBackgroundCircle = iconBackground
+                ? { x: centerX, y: centerY, radius: dp(160) / 2 }
+                : null;
+        } else {
+            const natural = this.normalizeSplashImageSize(options.artwork, { width: 1024, height: 1024 });
+            let boxWidth = (natural.width / 4) * scale;
+            let boxHeight = (natural.height / 4) * scale;
+            // A legacy asset is drawn at its 4× density size; only an asset
+            // larger than the visible content area is fitted down, and the
+            // aspect ratio is preserved while doing it.
+            const fit = Math.min(1, width / boxWidth, content.height / boxHeight);
+            boxWidth *= fit;
+            boxHeight *= fit;
+            artwork = {
+                x: centerX - boxWidth / 2,
+                y: centerY - boxHeight / 2,
+                width: boxWidth,
+                height: boxHeight
+            };
+        }
+
+        let branding = null;
+        const brandingSource = this.normalizeSplashImageSize(options.branding);
+        if (brandingSource) {
+            let boxWidth;
+            let boxHeight;
+            if (kind === 'android12') {
+                // Bounded by 200 × 80 dp, aspect preserved inside it.
+                boxWidth = dp(200);
+                boxHeight = (boxWidth * brandingSource.height) / brandingSource.width;
+                if (boxHeight > dp(80)) {
+                    boxHeight = dp(80);
+                    boxWidth = (boxHeight * brandingSource.width) / brandingSource.height;
+                }
+            } else {
+                boxWidth = (brandingSource.width / 4) * scale;
+                boxHeight = (brandingSource.height / 4) * scale;
+                if (boxWidth > width) {
+                    boxHeight *= width / boxWidth;
+                    boxWidth = width;
+                }
+            }
+            const bottomEdge = fullscreen ? height : height - bottomBar;
+            const padding = Math.max(0, Number(options.brandingPadding) || 0) * scale;
+            const mode = options.brandingMode === 'bottomRight'
+                ? 'bottomRight'
+                : options.brandingMode === 'bottomLeft'
+                    ? 'bottomLeft'
+                    : 'bottom';
+            const x = mode === 'bottomRight'
+                ? width - boxWidth
+                : mode === 'bottomLeft'
+                    ? 0
+                    : (width - boxWidth) / 2;
+            branding = {
+                x,
+                y: Math.max(content.y, bottomEdge - padding - boxHeight),
+                width: boxWidth,
+                height: boxHeight
+            };
+        }
+
+        return {
+            width,
+            height,
+            scale,
+            kind,
+            fullscreen,
+            bars: { top: topBar, bottom: bottomBar },
+            content,
+            center: { x: centerX, y: centerY },
+            artwork,
+            clipCircle,
+            iconBackgroundCircle,
+            safeZoneCircle,
+            branding
+        };
+    }
+
+    /** Natural pixel size of an image-like value, or `fallback` when unknown. */
+    normalizeSplashImageSize(value, fallback = null) {
+        const width = Number(value?.naturalWidth || value?.width);
+        const height = Number(value?.naturalHeight || value?.height);
+        if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+            return { width, height };
+        }
+        return fallback;
+    }
+
+    /**
+     * Every value the preview needs, resolved from the studio state plus the
+     * "All splash options" fields. Dark mode swaps colour / icon background /
+     * branding for their `_dark` counterparts, and falls back to the light
+     * value when a dark one is not configured (matching flutter_native_splash).
+     */
+    getSplashPreviewConfig(kind) {
+        const theme = this.iconStudioState.splashPreviewTheme === 'dark' ? 'dark' : 'light';
+        const color = key => {
+            // Colour pickers default to #FFFFFF/#000000 before the user touches
+            // them, so the paired text field (always mirrored by the handler) is
+            // the only trustworthy source for a configured colour.
+            const text = document.querySelector(`[data-splash-for="${key}"]`);
+            const value = String(text?.value || '').trim();
+            return /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : null;
+        };
+        const value = key => {
+            const field = document.querySelector(`[data-splash-key="${key}"]`);
+            return field ? String(field.value || '').trim() : '';
+        };
+        const number = key => {
+            const raw = value(key);
+            if (raw === '') return null;
+            const numeric = Number(raw);
+            return Number.isFinite(numeric) && numeric >= 0 ? numeric : null;
+        };
+
+        const baseColor = String(this.iconStudioState.splashBackgroundColor || '#FFFFFF').toUpperCase();
+        const darkColor = color('color_dark');
+        const windowColor = theme === 'dark'
+            ? color('android_12.color_dark') || color('android_12.color')
+            : color('android_12.color');
+        const backgroundColor = kind === 'android12'
+            ? windowColor || (theme === 'dark' ? darkColor : null) || baseColor
+            : (theme === 'dark' ? darkColor : null) || baseColor;
+        const iconBackgroundColor = theme === 'dark'
+            ? color('android_12.icon_background_color_dark') || color('android_12.icon_background_color')
+            : color('android_12.icon_background_color');
+
+        const brandingKey = kind === 'android12' ? 'android_12.branding' : 'branding';
+        const brandingPath = theme === 'dark'
+            ? value(`${brandingKey}_dark`) || value(brandingKey)
+            : value(brandingKey);
+        const paddingKey = kind === 'iosSplash' ? 'branding_bottom_padding_ios' : 'branding_bottom_padding_android';
+        const brandingPadding = number(kind === 'android12' ? 'branding_bottom_padding' : paddingKey)
+            ?? number('branding_bottom_padding')
+            ?? 24;
+
+        return {
+            theme,
+            backgroundColor,
+            iconBackgroundColor,
+            brandingPath,
+            // Only a path is available for branding until it is loaded, so the
+            // documented 800 × 320 (2.5:1) asset bounds are assumed.
+            brandingSize: brandingPath ? { width: 800, height: 320 } : null,
+            brandingPadding,
+            brandingMode: value('branding_mode') || 'bottom',
+            fullscreen: document.getElementById('splashFullscreenCheckbox')?.checked !== false
+        };
+    }
+
+    /**
+     * The 1024 px square PNG that would be shipped, cached per artwork and
+     * per corner configuration so three previews share one render.
+     */
+    getSplashPreviewAssetCanvas(source) {
+        if (!source?.image) return null;
+        const scale = this.iconStudioState.splashScale;
+        const cornerKey = JSON.stringify([
+            this.iconStudioState.splashCornerMode,
+            this.iconStudioState.splashUniformRadius,
+            this.iconStudioState.splashCornerRadii || {}
+        ]);
+        const cached = this.splashPreviewAssetCache;
+        if (cached && cached.image === source.image && cached.scale === scale && cached.cornerKey === cornerKey) {
+            return cached.canvas;
+        }
+        const canvas = this.createSplashAssetCanvas(1024);
+        this.splashPreviewAssetCache = { image: source.image, scale, cornerKey, canvas };
+        return canvas;
+    }
+
+    /**
+     * Paints the legacy / iOS launch background image over the true viewport
+     * aspect. `createSplashBackgroundCanvas` bakes a square (2560 × 2560) PNG,
+     * so reusing it here would stretch the artwork to 9:19.5; the fit is
+     * re-solved against the visible canvas instead.
+     */
+    drawSplashBackgroundImage(context, width, height) {
+        const image = this.iconStudioState.splashBackgroundImage?.image;
+        if (!image) return;
+        const fit = this.iconStudioState.splashBackgroundFit || 'cover';
+        const imageWidth = Number(image.width) || width;
+        const imageHeight = Number(image.height) || height;
+        if (fit === 'center') {
+            context.save();
+            context.beginPath();
+            context.rect(0, 0, width, height);
+            context.clip();
+            context.drawImage(image, (width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight);
+            context.restore();
+            return;
+        }
+        const factor = fit === 'contain'
+            ? Math.min(width / imageWidth, height / imageHeight)
+            : Math.max(width / imageWidth, height / imageHeight);
+        const drawWidth = imageWidth * factor;
+        const drawHeight = imageHeight * factor;
+        context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+
+    /** Status bar (24 dp) and navigation bar (48 dp), only when windowed. */
+    drawSplashSystemBars(context, layout, theme) {
+        if (!layout.bars.top && !layout.bars.bottom) return;
+        const fill = theme === 'dark' ? 'rgba(0, 0, 0, .45)' : 'rgba(0, 0, 0, .12)';
+        const rule = theme === 'dark' ? 'rgba(255, 255, 255, .18)' : 'rgba(0, 0, 0, .22)';
+        context.save();
+        context.fillStyle = fill;
+        context.strokeStyle = rule;
+        context.lineWidth = 1;
+        if (layout.bars.top > 0) {
+            context.fillRect(0, 0, layout.width, layout.bars.top);
+            context.beginPath();
+            context.moveTo(0, Math.round(layout.bars.top) + 0.5);
+            context.lineTo(layout.width, Math.round(layout.bars.top) + 0.5);
+            context.stroke();
+        }
+        if (layout.bars.bottom > 0) {
+            const top = layout.height - layout.bars.bottom;
+            context.fillRect(0, top, layout.width, layout.bars.bottom);
+            context.beginPath();
+            context.moveTo(0, Math.round(top) + 0.5);
+            context.lineTo(layout.width, Math.round(top) + 0.5);
+            context.stroke();
+        }
+        context.restore();
+    }
+
+    /** Dashed stand-in when no artwork has been uploaded yet. */
+    drawSplashPlaceholder(context, layout, theme) {
+        const box = layout.artwork;
+        const size = Math.min(box.width, box.height);
+        const pad = Math.max(2, size * 0.08);
+        context.save();
+        context.setLineDash([Math.max(3, size * 0.04), Math.max(3, size * 0.03)]);
+        context.lineWidth = Math.max(1, size * 0.012);
+        context.strokeStyle = theme === 'dark' ? 'rgba(255, 255, 255, .55)' : 'rgba(0, 0, 0, .45)';
+        context.fillStyle = theme === 'dark' ? 'rgba(255, 255, 255, .06)' : 'rgba(0, 0, 0, .05)';
+        context.fillRect(box.x + pad, box.y + pad, Math.max(0, box.width - pad * 2), Math.max(0, box.height - pad * 2));
+        context.strokeRect(box.x + pad, box.y + pad, Math.max(0, box.width - pad * 2), Math.max(0, box.height - pad * 2));
+        context.setLineDash([]);
+        const labelSize = Math.max(8, Math.min(12, box.width * 0.06));
+        context.fillStyle = theme === 'dark' ? 'rgba(255, 255, 255, .7)' : 'rgba(0, 0, 0, .55)';
+        context.font = `${labelSize}px "IBM Plex Mono", monospace`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText('no artwork', box.x + box.width / 2, box.y + box.height / 2);
+        context.restore();
+    }
+
+    /**
+     * Branding is configured by path only, so the preview draws its exact
+     * laid-out box (and uses a real bitmap when one is ever provided).
+     */
+    drawSplashBranding(context, layout, theme) {
+        if (!layout.branding) return;
+        const box = layout.branding;
+        const image = this.iconStudioState.brandingImage?.image;
+        context.save();
+        if (image) {
+            context.drawImage(image, box.x, box.y, box.width, box.height);
+        } else {
+            context.setLineDash([Math.max(3, box.height * 0.12), Math.max(3, box.height * 0.1)]);
+            context.lineWidth = Math.max(1, box.height * 0.04);
+            context.strokeStyle = theme === 'dark' ? 'rgba(255, 255, 255, .5)' : 'rgba(0, 0, 0, .4)';
+            context.strokeRect(box.x + 0.5, box.y + 0.5, Math.max(0, box.width - 1), Math.max(0, box.height - 1));
+            context.setLineDash([]);
+            const labelSize = Math.max(7, Math.min(10, box.height * 0.42));
+            context.fillStyle = theme === 'dark' ? 'rgba(255, 255, 255, .72)' : 'rgba(0, 0, 0, .55)';
+            context.font = `${labelSize}px "IBM Plex Mono", monospace`;
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText('branding', box.x + box.width / 2, box.y + box.height / 2);
+        }
+        context.restore();
+    }
+
+    /** Dashed asset bounds + visible circle, labelled in dp. */
+    drawSplashSafeZoneGuide(context, layout, config) {
+        const circle = layout.safeZoneCircle;
+        const stroke = config.theme === 'dark' ? 'rgba(255, 255, 255, .8)' : 'rgba(0, 0, 0, .6)';
+        const dash = Math.max(3, circle.radius * 0.09);
+        context.save();
+        context.setLineDash([dash, dash * 0.7]);
+        context.lineWidth = Math.max(1, circle.radius * 0.012);
+        context.strokeStyle = stroke;
+        this.traceSplashCircle(context, circle);
+        context.stroke();
+        // Asset bounds: how much artwork the circle removes.
+        context.globalAlpha = 0.5;
+        context.strokeRect(layout.artwork.x + 0.5, layout.artwork.y + 0.5, layout.artwork.width, layout.artwork.height);
+        context.globalAlpha = 1;
+        context.setLineDash([]);
+        const clipDp = config.iconBackgroundColor ? 160 : 192;
+        const labelSize = Math.max(8, Math.round(circle.radius * 0.16));
+        const label = `${clipDp} dp`;
+        const labelX = circle.x;
+        const labelY = circle.y + circle.radius + labelSize + 2;
+        context.font = `${labelSize}px "IBM Plex Mono", monospace`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        // A halo keeps the label readable over any background colour.
+        context.lineWidth = Math.max(2, labelSize * 0.35);
+        context.strokeStyle = config.theme === 'dark' ? 'rgba(0, 0, 0, .55)' : 'rgba(255, 255, 255, .85)';
+        context.strokeText(label, labelX, labelY);
+        context.fillStyle = stroke;
+        context.fillText(label, labelX, labelY);
+        context.restore();
+    }
+
+    /** Repaints the three splash previews without touching the icon canvases. */
+    redrawSplashPreviews() {
+        if (!this.iconStudioState) return;
+        this.syncSplashPreviewVisibility();
+        this.syncSplashPreviewTheme();
+        this.updateSplashPreviewCaption();
+        if (navigator.userAgent.toLowerCase().includes('jsdom')) return;
+        document.querySelectorAll('canvas[data-splash-preview]').forEach(canvas => {
+            this.drawSplashPreview(canvas, canvas.dataset.splashPreview);
+        });
+    }
+
+    /** Platform toggle: `all`, `android12`, or legacy Android + iOS. */
+    syncSplashPreviewVisibility() {
+        const platform = this.iconStudioState.splashPreviewPlatform || 'all';
+        const container = document.querySelector('.is-splash-previews');
+        let visible = 0;
+        document.querySelectorAll('.is-splash-preview-card').forEach(card => {
+            const kind = card.querySelector('canvas[data-splash-preview]')?.dataset.splashPreview;
+            const show = platform === 'all'
+                || (platform === 'android12' ? kind === 'android12' : kind !== 'android12');
+            card.hidden = !show;
+            if (show) visible += 1;
+        });
+        if (container) container.dataset.splashPreviewVisible = String(visible);
+    }
+
+    /** Mirrors the Light/Dark preview toggle onto the device frames. */
+    syncSplashPreviewTheme() {
+        const dark = this.iconStudioState.splashPreviewTheme === 'dark';
+        document.querySelectorAll('.is-splash-preview-card').forEach(card => {
+            card.querySelector('.is-phone-preview')?.classList.toggle('is-splash-preview-dark', dark);
+        });
+    }
+
+    /** States the dp math currently on screen, so the preview is self-explaining. */
+    updateSplashPreviewCaption() {
+        const caption = document.getElementById('splashPreviewCaption');
+        if (!caption) return;
+        const config = this.getSplashPreviewConfig('android12');
+        const assetDp = config.iconBackgroundColor ? 240 : 288;
+        const clipDp = config.iconBackgroundColor ? 160 : 192;
+        const bars = config.fullscreen ? 'fullscreen · no system bars' : 'status 24 dp + nav 48 dp';
+        caption.textContent = `360 × 780 dp · Android 12+ asset ${assetDp} dp, safe circle ${clipDp} dp · ${bars}`;
+    }
+
+    /** Wires the preview toolbar (platform, theme, guide) and the fullscreen flag. */
+    bindSplashPreviewControls() {
+        document.querySelectorAll('input[name="splashPreviewTheme"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.iconStudioState.splashPreviewTheme = event.target.value === 'dark' ? 'dark' : 'light';
+                this.redrawSplashPreviews();
+            });
+        });
+        document.querySelectorAll('input[name="splashPreviewPlatform"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.iconStudioState.splashPreviewPlatform = event.target.value || 'all';
+                this.redrawSplashPreviews();
+            });
+        });
+        document.getElementById('showSplashSafeZoneCheckbox')?.addEventListener('change', event => {
+            this.iconStudioState.splashPreviewSafeZone = event.target.checked;
+            this.redrawSplashPreviews();
+        });
+        document.getElementById('splashFullscreenCheckbox')?.addEventListener('change', () => {
+            this.iconStudioState.dirty = true;
+            this.redrawSplashPreviews();
+        });
+        // The backing store follows the CSS box, so a panel resize needs a
+        // repaint or the device screen would stay at the old pixel density.
+        let resizeFrame = null;
+        const repaint = () => {
+            if (typeof window.requestAnimationFrame !== 'function') {
+                this.redrawSplashPreviews();
+                return;
+            }
+            if (resizeFrame !== null) return;
+            resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = null;
+                this.redrawSplashPreviews();
+            });
+        };
+        window.addEventListener('resize', repaint);
+        this.syncSplashPreviewTheme();
+        this.syncSplashPreviewVisibility();
+        this.updateSplashPreviewCaption();
     }
 
     createSplashAssetCanvas(size) {
@@ -1416,10 +2160,114 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const context = canvas.getContext('2d');
         const source = this.getSplashSource();
         if (!source) return canvas;
-        const drawSize = size * this.iconStudioState.splashScale / 100;
-        const position = (size - drawSize) / 2;
-        context.drawImage(source.image, position, position, drawSize, drawSize);
+        // The exported asset uses the user's scale directly: it is a square PNG
+        // that the platform composes, so the circular-window ceiling only limits
+        // what the preview shows and what the UI warns about.
+        const drawSize = size * this.clampSplashScale(this.iconStudioState.splashScale) / 100;
+        const box = this.fitSplashArtworkBox(source.image, drawSize);
+        const x = (size - box.width) / 2;
+        const y = (size - box.height) / 2;
+        context.save();
+        this.clipSplashArtwork(context, x, y, box.width, box.height);
+        context.drawImage(source.image, x, y, box.width, box.height);
+        context.restore();
         return canvas;
+    }
+
+    /**
+     * Android 12 masks the centre icon into a 192 dp circle inside the 288 dp
+     * asset (160 dp inside 240 dp when `icon_background_color` is set). The
+     * largest square that survives that mask has a side of 192/√2 dp, which is
+     * 47% of the asset — so anything above 47% loses its corners on Android 12.
+     * Legacy Android and iOS never clip, so they keep the full range.
+     */
+    splashScaleCeiling(kind = 'android12') {
+        if (kind !== 'android12') return 100;
+        return Math.floor((100 * 192) / Math.SQRT2 / 288);
+    }
+
+    /** Clamps a scale to the slider range, then to the platform ceiling. */
+    clampSplashScale(value, kind) {
+        const numeric = Number(value);
+        const base = Number.isFinite(numeric) ? Math.round(numeric) : 45;
+        const ceiling = kind ? this.splashScaleCeiling(kind) : 100;
+        return Math.min(ceiling, Math.max(20, base));
+    }
+
+    /** True when the chosen scale would spill outside the circular window. */
+    isSplashScaleOverflowing(value, kind = 'android12') {
+        return Number(value) > this.splashScaleCeiling(kind);
+    }
+
+    /**
+     * Largest centered box that fits `image` inside a `max` square without
+     * changing its aspect ratio. A square source is returned unchanged, so the
+     * existing square-asset behavior is preserved exactly.
+     */
+    fitSplashArtworkBox(image, max) {
+        const width = Number(image?.naturalWidth || image?.width) || 0;
+        const height = Number(image?.naturalHeight || image?.height) || 0;
+        if (!width || !height) return { width: max, height: max };
+        const scale = Math.min(max / width, max / height);
+        return { width: width * scale, height: height * scale };
+    }
+
+    clampSplashCornerRadius(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return 0;
+        return Math.min(50, Math.max(0, Math.round(number)));
+    }
+
+    getSplashCornerPercentages() {
+        const mode = this.iconStudioState?.splashCornerMode || 'original';
+        if (mode === 'original') return { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
+        if (mode === 'uniform') {
+            const radius = this.clampSplashCornerRadius(this.iconStudioState.splashUniformRadius);
+            return { topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius };
+        }
+        const radii = this.iconStudioState.splashCornerRadii || {};
+        return {
+            topLeft: this.clampSplashCornerRadius(radii.topLeft),
+            topRight: this.clampSplashCornerRadius(radii.topRight),
+            bottomRight: this.clampSplashCornerRadius(radii.bottomRight),
+            bottomLeft: this.clampSplashCornerRadius(radii.bottomLeft)
+        };
+    }
+
+    syncSplashCornerControls() {
+        const mode = this.iconStudioState?.splashCornerMode || 'original';
+        const uniform = document.getElementById('splashUniformCornerControls');
+        const custom = document.getElementById('splashCustomCornerControls');
+        if (uniform) uniform.hidden = mode !== 'uniform';
+        if (custom) custom.hidden = mode !== 'custom';
+        const note = document.getElementById('splashReviewCornerNote');
+        if (note) {
+            const percentages = this.getSplashCornerPercentages();
+            note.textContent = mode === 'original'
+                ? 'Artwork corners: original, no clipping applied'
+                : mode === 'uniform'
+                    ? `Artwork corners: rounded at ${percentages.topLeft}% on every corner`
+                    : `Artwork corners: ${percentages.topLeft}% / ${percentages.topRight}% / ${percentages.bottomRight}% / ${percentages.bottomLeft}% (TL / TR / BR / BL)`;
+        }
+    }
+
+    clipSplashArtwork(context, x, y, width, height) {
+        if ((this.iconStudioState?.splashCornerMode || 'original') === 'original') return;
+        const percentages = this.getSplashCornerPercentages();
+        const radius = Math.min(width, height);
+        const radii = Object.fromEntries(Object.entries(percentages).map(([key, value]) => [key, radius * value / 100]));
+        context.beginPath();
+        context.moveTo(x + radii.topLeft, y);
+        context.lineTo(x + width - radii.topRight, y);
+        context.quadraticCurveTo(x + width, y, x + width, y + radii.topRight);
+        context.lineTo(x + width, y + height - radii.bottomRight);
+        context.quadraticCurveTo(x + width, y + height, x + width - radii.bottomRight, y + height);
+        context.lineTo(x + radii.bottomLeft, y + height);
+        context.quadraticCurveTo(x, y + height, x, y + height - radii.bottomLeft);
+        context.lineTo(x, y + radii.topLeft);
+        context.quadraticCurveTo(x, y, x + radii.topLeft, y);
+        context.closePath();
+        context.clip();
     }
 
     applySplashStudio() {
@@ -1442,9 +2290,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             backgroundImageBase64: background,
             backgroundFit: this.iconStudioState.splashBackgroundFit,
             config: this.collectSplashConfig(),
+            configTarget: this.getSplashConfigTarget(),
+            reusePaths: this.collectSplashReusePaths(),
             record: {
                 useAppIcon: this.iconStudioState.splashUseAppIcon,
                 splashScale: this.iconStudioState.splashScale,
+                splashCornerMode: this.iconStudioState.splashCornerMode,
+                splashUniformRadius: this.iconStudioState.splashUniformRadius,
+                splashCornerRadii: { ...this.iconStudioState.splashCornerRadii },
                 artworkBase64: this.iconStudioState.splashUseAppIcon ? undefined : this.iconStudioState.splash?.dataUrl
             }
         });
@@ -1483,37 +2336,354 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         return canvas;
     }
 
+    /**
+     * Records the logical size each preview canvas was authored at, read from
+     * the markup `width`/`height` attributes before any paint can overwrite
+     * them with the DPR backing store. Runs on every render but writes each
+     * canvas only once, so the declared size stays immutable.
+     */
+    captureIconPreviewDeclaredSizes() {
+        const remember = (canvas, fallback) => {
+            if (!canvas || canvas.dataset.iconPreviewDeclaredSize) return;
+            const declared = Number(canvas.getAttribute('width')) || fallback;
+            canvas.dataset.iconPreviewDeclaredSize = String(declared);
+        };
+        document.querySelectorAll('canvas[data-icon-preview]').forEach(canvas => remember(canvas, 144));
+        remember(document.getElementById('iconInspectionCanvas'), 320);
+    }
+
+    /**
+     * Resolves the CSS pixel size of a preview canvas.
+     *
+     * The canvas `width`/`height` **attributes** mirror the backing store we
+     * write (CSS px × devicePixelRatio), so reading them back would feed the
+     * scaled backing store into the next layout — the feedback loop that made
+     * the crop-inspection preview blank during zoom. Instead we prefer the live
+     * layout box and fall back to the declared logical size captured once from
+     * the markup (`data-icon-preview-size`), never from the mutated attribute.
+     */
+    resolveIconPreviewSize(canvas) {
+        const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+        if (rect && rect.width > 0) return rect.width;
+        const declared = Number(canvas.dataset.iconPreviewDeclaredSize);
+        if (Number.isFinite(declared) && declared > 0) return declared;
+        const cached = Number(canvas.dataset.iconPreviewSize);
+        if (Number.isFinite(cached) && cached > 0) return cached;
+        return 144;
+    }
+
+    /**
+     * Paints one launcher preview card.
+     *
+     * The backing store follows the CSS box times `devicePixelRatio` (capped at
+     * 3) so the mask curves and guide hairlines stay crisp on HiDPI displays.
+     * All geometry comes from the pure helpers below, so a card is a thin set
+     * of draw calls over `computeAdaptiveIconLayout` / `computePlatformIconLayout`.
+     *
+     * Android adaptive icons carry TWO coexisting grids:
+     *   - the 108 dp layer grid (100% of the asset, both layers authored here), and
+     *   - the 72 dp visible viewport (66.67%) the OEM mask shows.
+     * `computeAdaptiveIconLayout` models both: the `1.5×` zoom between them is
+     * why the foreground is drawn 1.5× the visible mask, never shrunk into it.
+     */
     drawIconPreview(canvas, mask, source) {
         const context = canvas.getContext('2d');
         if (!context) return;
-        const size = canvas.width;
+        const ratio = Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1));
+        const size = this.resolveIconPreviewSize(canvas);
+        const backing = Math.max(8, Math.round(size * ratio));
+        if (canvas.width !== backing) canvas.width = backing;
+        if (canvas.height !== backing) canvas.height = backing;
+        // Assigning width/height resets the context, so the DPR scale lands after it.
+        if (typeof context.setTransform === 'function') context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.clearRect(0, 0, size, size);
         if (!source) {
-            context.fillStyle = '#D5D0BF';
-            context.fillRect(size * 0.24, size * 0.24, size * 0.52, size * 0.52);
-            context.strokeStyle = '#8A887D';
-            context.lineWidth = Math.max(1, size * 0.015);
-            context.strokeRect(size * 0.24, size * 0.24, size * 0.52, size * 0.52);
+            this.drawIconPreviewPlaceholder(context, size, mask);
             return;
         }
 
-        context.save();
-        if (mask !== 'inspection' && mask !== 'legacy') {
-            this.traceIconMask(context, size, mask === 'themed' ? 'pixel' : mask);
-            context.clip();
-        }
         if (mask === 'themed') {
+            context.save();
+            this.traceIconMask(context, size, 'pixel');
+            context.clip();
             context.fillStyle = '#D9C7B7';
             context.fillRect(0, 0, size, size);
             this.drawMonochromeLayer(context, size, '#5D3427');
             context.restore();
+            this.drawIconSafeZoneGuide(context, size, mask);
             return;
         }
-        this.drawIconBackground(context, size);
+
+        const layout = this.computeIconPreviewLayout(mask, size);
         const iosSource = mask === 'ios' && this.iconStudioState.ios ? this.iconStudioState.ios : null;
-        if (iosSource) context.drawImage(iosSource.image, 0, 0, size, size);
-        else this.drawIconForeground(context, size, source.image);
+
+        context.save();
+        // macOS paints an inset body inside a transparent frame, so its mask is
+        // applied to the body only; every other platform clips to the full box.
+        this.traceIconMask(context, size, layout.mask, layout.body);
+        context.clip();
+        this.drawIconBackground(context, size, layout);
+        if (iosSource) context.drawImage(iosSource.image, layout.layer.x, layout.layer.y, layout.layer.width, layout.layer.height);
+        else this.drawIconForeground(context, size, source.image, layout);
         context.restore();
+
+        if (layout.shadow) this.drawIconDropShadow(context, size, layout);
+        this.drawIconSafeZoneGuide(context, size, mask);
+    }
+
+    /** Grey "no artwork yet" chip, centred inside the visible mask. */
+    drawIconPreviewPlaceholder(context, size, mask) {
+        const layout = this.computeIconPreviewLayout(mask, size);
+        context.fillStyle = '#D5D0BF';
+        context.fillRect(size * 0.24, size * 0.24, size * 0.52, size * 0.52);
+        context.strokeStyle = '#8A887D';
+        context.lineWidth = Math.max(1, size * 0.015);
+        context.strokeRect(size * 0.24, size * 0.24, size * 0.52, size * 0.52);
+        void layout;
+    }
+
+    /**
+     * Pure platform layout for one preview card, all values in CSS pixels of the
+     * `size × size` card. Returns the mask family, the body rect (where the mask
+     * curve applies), the layer rect the artwork is drawn into, and whether a
+     * drop shadow is warranted.
+     *
+     * The ratios are drawn straight from the platform specs, never hardcoded:
+     *   Android visible viewport  72 / 108  = 66.67%
+     *   macOS body                824 / 1024 = 80.47%
+     *   iOS squircle radius       22.37% of the icon width
+     *   Web maskable safe zone    80% diameter
+     */
+    computeIconPreviewLayout(mask, size) {
+        const px = size;
+        const full = { x: 0, y: 0, width: px, height: px };
+        if (mask === 'macos') {
+            const bodyRatio = 824 / 1024;
+            const bodySize = px * bodyRatio;
+            const body = { x: (px - bodySize) / 2, y: (px - bodySize) / 2, width: bodySize, height: bodySize };
+            return { mask: 'macos', body, layer: body, safeZone: null, shadow: true };
+        }
+        if (mask === 'windows') {
+            // .ico renders at 100% with no OS clipping; the box is the artwork.
+            return { mask: 'windows', body: full, layer: full, safeZone: null, shadow: false };
+        }
+        if (mask === 'web-maskable') {
+            return { mask: 'web-maskable', body: full, layer: full, safeZone: px * 0.8, shadow: false };
+        }
+        if (mask === 'web') {
+            return { mask: 'web', body: full, layer: full, safeZone: null, shadow: false };
+        }
+        if (mask === 'ios') {
+            return { mask: 'ios', body: full, layer: full, safeZone: null, shadow: false };
+        }
+        if (mask === 'legacy' || mask === 'inspection') {
+            return { mask: 'square', body: full, layer: full, safeZone: null, shadow: false };
+        }
+        // Android adaptive: the OEM mask shows 72 of the 108 dp layer grid.
+        const layout = this.computeAdaptiveIconLayout(px, this.adaptiveShapeForMask(mask));
+        return {
+            mask: layout.shape,
+            body: layout.viewport,
+            layer: layout.layer,
+            safeZone: layout.safeZone,
+            shadow: false
+        };
+    }
+
+    /**
+     * True Android Adaptive geometry for a `size × size` card.
+     *
+     * `grid` is the 108 dp layer grid (the whole card). `viewport` is the 72 dp
+     * visible mask (66.67% of the grid, centred). `layer` is the rect each
+     * adaptive layer is authored into: the 108 dp grid drawn at 1.5× the visible
+     * viewport, i.e. the layer spills past the mask edges exactly as Android
+     * crops it. `safeZone` is that same 72 dp diameter, exposed for the guide.
+     */
+    computeAdaptiveIconLayout(size, shape = 'circle') {
+        const gridDiameter = 108;
+        const viewportDiameter = 72;
+        const scale = size / gridDiameter;
+        const grid = { x: 0, y: 0, width: size, height: size };
+        const viewportSize = viewportDiameter * scale;
+        const viewport = {
+            x: (size - viewportSize) / 2,
+            y: (size - viewportSize) / 2,
+            width: viewportSize,
+            height: viewportSize
+        };
+        const bleed = 18 * scale;
+        return {
+            shape,
+            grid,
+            viewport,
+            safeZone: viewportSize,
+            bleed,
+            zoom: gridDiameter / viewportDiameter,
+            layer: { x: -bleed, y: -bleed, width: size + bleed * 2, height: size + bleed * 2 }
+        };
+    }
+
+    /** Maps a preview mask label onto its Android adaptive OEM shape family. */
+    adaptiveShapeForMask(mask) {
+        switch (mask) {
+            case 'samsung':
+            case 'generic-square':
+                return 'rounded-square';
+            case 'xiaomi':
+                return 'squircle';
+            case 'teardrop':
+                return 'teardrop';
+            default:
+                return 'circle';
+        }
+    }
+
+    /**
+     * Apple-style continuous "squircle". A pure superellipse (|x|^n + |y|^n = 1)
+     * for n ≈ 5 approximates Apple's curve far more faithfully than a quadratic
+     * rounded rectangle, which is what made the old preview read as a soft box.
+     */
+    traceSuperellipse(context, x, y, width, height, exponent = 5) {
+        const n = Math.max(2, Number(exponent) || 5);
+        const a = width / 2;
+        const b = height / 2;
+        const cx = x + a;
+        const cy = y + b;
+        const steps = 180;
+        context.beginPath();
+        for (let i = 0; i <= steps; i += 1) {
+            const theta = (i / steps) * Math.PI * 2;
+            const cos = Math.cos(theta);
+            const sin = Math.sin(theta);
+            const px = cx + a * Math.sign(cos) * Math.pow(Math.abs(cos), 2 / n);
+            const py = cy + b * Math.sign(sin) * Math.pow(Math.abs(sin), 2 / n);
+            if (i === 0) context.moveTo(px, py);
+            else context.lineTo(px, py);
+        }
+        context.closePath();
+    }
+
+    /** Rounded square with a uniform corner radius (Xiaomi / Oppo ≈ 22%). */
+    traceRoundedSquarePath(context, x, y, width, height, radiusRatio = 0.22) {
+        const radius = Math.min(width, height) * radiusRatio;
+        this.roundedRectPath(context, x, y, width, height, radius);
+    }
+
+    /** Apple iOS/macOS continuous squircle, radius ≈ 22.37% of the icon width. */
+    traceSquirclePath(context, x, y, width, height) {
+        this.traceSuperellipse(context, x, y, width, height, 5);
+    }
+
+    /**
+     * Android "teardrop" OEM mask: three rounded corners with the bottom-right
+     * corner square. Every coordinate is derived from the box, not hardcoded.
+     */
+    traceTeardropPath(context, x, y, width, height, radiusRatio = 0.5) {
+        const r = Math.min(width, height) * radiusRatio;
+        const right = x + width;
+        const bottom = y + height;
+        context.beginPath();
+        context.moveTo(x + r, y);
+        // Top-right rounds; the bottom-right corner stays sharp (draw straight
+        // into it), and the two left corners round again.
+        context.arcTo(right, y, right, bottom, r);
+        context.lineTo(right, bottom);
+        context.lineTo(x + r, bottom);
+        context.arcTo(x, bottom, x, y, r);
+        context.arcTo(x, y, right, y, r);
+        context.closePath();
+    }
+
+    /** Traces one platform mask on the current path, using `layout.body` bounds. */
+    traceIconMask(context, size, mask, body) {
+        const box = body || { x: 0, y: 0, width: size, height: size };
+        if (mask === 'circle') {
+            context.beginPath();
+            context.arc(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, 0, Math.PI * 2);
+            return;
+        }
+        if (mask === 'squircle') {
+            this.traceSquirclePath(context, box.x, box.y, box.width, box.height);
+            return;
+        }
+        if (mask === 'rounded-square') {
+            this.traceRoundedSquarePath(context, box.x, box.y, box.width, box.height, 0.22);
+            return;
+        }
+        if (mask === 'teardrop') {
+            this.traceTeardropPath(context, box.x, box.y, box.width, box.height, 0.5);
+            return;
+        }
+        if (mask === 'pixel') {
+            context.beginPath();
+            context.arc(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, 0, Math.PI * 2);
+            return;
+        }
+        if (mask === 'ios' || mask === 'macos') {
+            this.traceSquirclePath(context, box.x, box.y, box.width, box.height);
+            return;
+        }
+        // windows / web / legacy / inspection: no forced mask.
+        context.beginPath();
+        context.rect(box.x, box.y, box.width, box.height);
+    }
+
+    /** Dashed 72 dp / 66.67% safe-zone circle inside the visible viewport. */
+    drawIconSafeZoneGuide(context, size, mask) {
+        if (typeof document === 'undefined') return;
+        const checkbox = document.getElementById('showIconSafeZoneCheckbox');
+        if (checkbox && checkbox.checked === false) return;
+        const layout = this.computeIconPreviewLayout(mask, size);
+        if (!layout.safeZone) return;
+        const radius = layout.safeZone / 2;
+        const cx = size / 2;
+        const cy = size / 2;
+        context.save();
+        const dash = Math.max(3, radius * 0.09);
+        context.setLineDash([dash, dash * 0.7]);
+        context.lineWidth = Math.max(1, radius * 0.02);
+        context.strokeStyle = 'rgba(255, 255, 255, .85)';
+        context.beginPath();
+        context.arc(cx, cy, Math.max(0.5, radius), 0, Math.PI * 2);
+        context.stroke();
+        context.restore();
+    }
+
+    /** Subtle macOS drop shadow beneath the 824 px body. */
+    drawIconDropShadow(context, size, layout) {
+        if (!layout.shadow) return;
+        context.save();
+        context.shadowColor = 'rgba(0, 0, 0, .35)';
+        context.shadowBlur = size * 0.04;
+        context.shadowOffsetY = size * 0.015;
+        context.fillStyle = 'rgba(0, 0, 0, .001)';
+        this.traceSquirclePath(context, layout.body.x, layout.body.y, layout.body.width, layout.body.height);
+        context.fill();
+        context.restore();
+    }
+
+    /**
+     * Filters the launcher cards down to one platform, or shows them all.
+     * `all` keeps every card; `android` keeps the adaptive OEM shapes plus the
+     * legacy/themed cards; the rest map to their single platform tile. Cards
+     * that are hidden also skip their canvas repaint, so a filtered view stays
+     * cheap on every transform edit.
+     */
+    applyIconPreviewPlatform(platform) {
+        const value = platform || 'all';
+        this.iconStudioState.iconPreviewPlatform = value;
+        const grid = document.getElementById('iconPreviewGrid');
+        if (grid) grid.dataset.previewPlatform = value;
+        let visible = 0;
+        document.querySelectorAll('.is-launcher-card').forEach(card => {
+            const cardPlatform = card.dataset.launcherPlatform || 'android';
+            const show = value === 'all'
+                || (value === 'android' ? cardPlatform === 'android' : cardPlatform === value);
+            card.hidden = !show;
+            if (show) visible += 1;
+        });
+        if (grid) grid.dataset.previewPlatformVisible = String(visible);
+        this.renderIconStudio();
     }
 
     /* --- Gradient helpers (pure, canvas-free so they stay testable) --------- */
@@ -1824,27 +2994,34 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.fillRect(0, 0, size, size);
     }
 
-    drawIconBackground(context, size) {
+    drawIconBackground(context, size, layout) {
+        const box = layout?.layer || { x: 0, y: 0, width: size, height: size };
         const source = this.iconStudioState.backgroundMode === 'image'
             ? this.iconStudioState.backgroundImage
             : null;
+        context.save();
+        context.translate(box.x, box.y);
         if (this.iconStudioState.backgroundMode === 'gradient') {
-            this.drawGradientLayer(context, size);
+            this.drawGradientLayer(context, box.width, box.height);
         } else {
             context.fillStyle = this.iconStudioState.backgroundColor;
-            context.fillRect(0, 0, size, size);
+            context.fillRect(0, 0, box.width, box.height);
         }
-        if (!source) return;
-        const image = source.image;
-        const baseScale = this.iconStudioState.backgroundFit === 'contain'
-            ? Math.min(size / image.width, size / image.height)
-            : Math.max(size / image.width, size / image.height);
-        const scale = baseScale * this.iconStudioState.backgroundScale / 100;
-        const width = image.width * scale;
-        const height = image.height * scale;
-        const x = (size - width) / 2 + size * this.iconStudioState.backgroundOffsetX / 100;
-        const y = (size - height) / 2 + size * this.iconStudioState.backgroundOffsetY / 100;
-        context.drawImage(image, x, y, width, height);
+        if (source) {
+            const image = source.image;
+            if (image && image.width) {
+                const baseScale = this.iconStudioState.backgroundFit === 'contain'
+                    ? Math.min(box.width / image.width, box.height / image.height)
+                    : Math.max(box.width / image.width, box.height / image.height);
+                const scale = baseScale * this.iconStudioState.backgroundScale / 100;
+                const width = image.width * scale;
+                const height = image.height * scale;
+                const x = (box.width - width) / 2 + box.width * this.iconStudioState.backgroundOffsetX / 100;
+                const y = (box.height - height) / 2 + box.height * this.iconStudioState.backgroundOffsetY / 100;
+                context.drawImage(image, x, y, width, height);
+            }
+        }
+        context.restore();
     }
 
     drawMonochromeLayer(context, size, color) {
@@ -1861,26 +3038,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.drawImage(layer, 0, 0);
     }
 
-    traceIconMask(context, size, mask) {
-        context.beginPath();
-        if (mask === 'pixel') {
-            context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-            return;
-        }
-        if (mask === 'teardrop') {
-            context.moveTo(size * 0.5, 0);
-            context.bezierCurveTo(size * 0.82, 0, size, size * 0.18, size, size * 0.5);
-            context.bezierCurveTo(size, size * 0.86, size * 0.76, size, size * 0.5, size);
-            context.bezierCurveTo(size * 0.15, size, 0, size * 0.76, 0, size * 0.5);
-            context.bezierCurveTo(0, size * 0.23, size * 0.2, 0, size * 0.5, 0);
-            return;
-        }
-        const radiusRatio = mask === 'ios' ? 0.225 : mask === 'samsung' ? 0.26 : mask === 'xiaomi' ? 0.31 : 0.08;
-        this.roundedRectPath(context, 0, 0, size, size, size * radiusRatio);
-    }
-
     roundedRectPath(context, x, y, width, height, radius) {
         const r = Math.min(radius, width / 2, height / 2);
+        context.beginPath();
         context.moveTo(x + r, y);
         context.lineTo(x + width - r, y);
         context.quadraticCurveTo(x + width, y, x + width, y + r);
@@ -1893,11 +3053,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.closePath();
     }
 
-    drawIconForeground(context, size, image) {
+    drawIconForeground(context, size, image, layout) {
+        const box = layout?.layer || { x: 0, y: 0, width: size, height: size };
         const scale = this.iconStudioState.scale / 100;
-        const drawSize = size * scale;
-        const x = (size - drawSize) / 2 + size * this.iconStudioState.offsetX / 100;
-        const y = (size - drawSize) / 2 + size * this.iconStudioState.offsetY / 100;
+        const drawSize = box.width * scale;
+        const x = box.x + (box.width - drawSize) / 2 + box.width * this.iconStudioState.offsetX / 100;
+        const y = box.y + (box.height - drawSize) / 2 + box.height * this.iconStudioState.offsetY / 100;
         context.drawImage(image, x, y, drawSize, drawSize);
     }
 
@@ -1966,6 +3127,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             const extra = ['web', 'windows', 'macos']
                 .filter(platform => licon[platform]?.generate === true);
             if (extra.length) items.push(`Also generating: ${extra.map(name => name === 'macos' ? 'macOS' : name[0].toUpperCase() + name.slice(1)).join(', ')}`);
+            items.push(`Config: ${this.configTargetLabel(this.getIconConfigTarget(), 'flutter_launcher_icons')}`);
             items.push('Command: flutter pub add --dev flutter_launcher_icons && dart run flutter_launcher_icons');
         }
         items.push('Backup: .air-flutter/backups/icons/<timestamp> (latest 5 retained)');
@@ -2010,6 +3172,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 applyAndroid,
                 applyIos,
                 backgroundColorHex: fallbackColor,
+                configTarget: this.getIconConfigTarget(),
                 record: {
                     backgroundMode: this.iconStudioState.backgroundMode,
                     gradientStops: this.iconStudioState.gradientStops.map(stop => ({ color: stop.color, position: stop.position })),
@@ -2039,6 +3202,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             }
             if (mode === 'packages') {
                 payload.launcherIconsConfig = this.collectLauncherIconsConfig();
+                // Only paths the live sources carry are eligible for reuse. A source
+                // chosen from the project keeps its real file path; a fresh upload has
+                // none, so the studio regenerates its master instead of reusing a
+                // stale path an older config happened to mention.
+                payload.reusePaths = this.collectIconReusePaths();
             }
             this.sendMessage('applyIconStudio', payload);
         } catch (error) {
@@ -2157,7 +3325,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const hasAny = Boolean(icon || splash);
         section.hidden = !hasAny;
         if (empty) empty.hidden = hasAny;
-        if (deleteBoth) deleteBoth.hidden = !hasAny;
+        const hasManagedAsset = [icon, splash].some(record => record && record.source !== 'project');
+        if (deleteBoth) deleteBoth.hidden = !hasManagedAsset;
         grid.innerHTML = [
             icon ? this.currentAssetCardHtml('icon', icon) : '',
             splash ? this.currentAssetCardHtml('splash', splash) : ''
@@ -2175,15 +3344,16 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const thumb = thumbnail
             ? `<img src="${thumbnail}" alt="${title} preview" class="is-current-thumb-img">`
             : `<span class="is-current-thumb-fallback"><i class="fas fa-${isIcon ? 'icons' : 'image'}"></i></span>`;
+        const isProjectAsset = record.source === 'project';
         return [
             `<article class="is-current-card" data-asset="${asset}">`,
             `<div class="is-current-thumb">${thumb}</div>`,
             `<div class="is-current-body">`,
-            `<div class="is-current-head"><strong>${title}</strong><span class="is-current-swatch" style="background:${record.backgroundColorHex}"></span></div>`,
+            `<div class="is-current-head"><strong>${title}</strong><span class="is-current-origin">${isProjectAsset ? 'Existing project asset' : 'Air Flutter asset'}</span><span class="is-current-swatch" style="background:${record.backgroundColorHex}"></span></div>`,
             `<ul class="is-current-list">${choices.map(line => `<li>${this.escapeIconStudioHtml(line)}</li>`).join('')}</ul>`,
             `<div class="is-current-actions">`,
             `<button class="btn btn-quiet btn-xs" type="button" data-asset-action="edit" data-asset="${asset}"><i class="fas fa-pen"></i> Edit</button>`,
-            `<button class="btn btn-quiet btn-xs is-danger" type="button" data-asset-action="delete" data-asset="${asset}"><i class="fas fa-trash-can"></i> Delete</button>`,
+            isProjectAsset ? '' : `<button class="btn btn-quiet btn-xs is-danger" type="button" data-asset-action="delete" data-asset="${asset}"><i class="fas fa-trash-can"></i> Delete</button>`,
             `</div></div></article>`
         ].join('');
     }
@@ -2194,6 +3364,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     iconRecordChoices(record) {
+        if (record.source === 'project') {
+            return [
+                `Detected from ${record.detectedFrom || 'project files'}`,
+                record.foregroundImagePath || 'Native launcher assets',
+                `${record.applyAndroid && record.applyIos ? 'Android + iOS' : record.applyAndroid ? 'Android' : 'iOS'} · Modified ${this.formatAssetTimestamp(record.generatedAt)}`
+            ];
+        }
         const lines = [
             `${record.mode === 'packages' ? 'Flutter package' : 'Direct native'} · ${record.applyAndroid && record.applyIos ? 'Android + iOS' : record.applyAndroid ? 'Android' : 'iOS'}`,
             record.backgroundMode === 'gradient'
@@ -2207,8 +3384,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     splashRecordChoices(record) {
+        if (record.source === 'project') {
+            return [
+                `Detected from ${record.detectedFrom || 'project files'}`,
+                record.artworkImagePath || 'Native launch assets',
+                `${record.fullscreen ? 'Fullscreen' : 'Windowed'} · Modified ${this.formatAssetTimestamp(record.generatedAt)}`
+            ];
+        }
         const lines = [
             record.useAppIcon ? 'Artwork: app icon foreground' : 'Artwork: dedicated splash image',
+            record.splashCornerMode === 'custom'
+                ? `Corners: ${Object.values(record.splashCornerRadii || {}).join('% / ')}%`
+                : record.splashCornerMode === 'uniform'
+                    ? `Corners: ${record.splashUniformRadius || 0}% uniform`
+                    : 'Corners: original',
             record.backgroundImagePath ? `Background image (${record.backgroundFit || 'cover'})` : `Solid ${record.backgroundColorHex}`,
             `${record.fullscreen ? 'Fullscreen' : 'Windowed'} · Generated ${this.formatAssetTimestamp(record.generatedAt)}`
         ];
@@ -2236,6 +3425,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     /** Repaints the live icon studio from a persisted record so it can be tweaked. */
     hydrateIconFromRecord(record) {
         if (!record) return;
+        // A record discovered from the project knows the file's real path, so the
+        // studio can reuse that file in place. A record the studio itself generated
+        // has no such path (the source is a rendered canvas), so reuse is off.
+        const projectForegroundPath = record.source === 'project' ? record.foregroundImagePath : undefined;
         this.decodeDataUrlImage(record.foregroundDataUrl).then(image => {
             if (image) {
                 this.commitIconStudioSource('foreground', {
@@ -2243,6 +3436,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     displayName: 'Saved icon foreground',
                     dataUrl: record.foregroundDataUrl,
                     image,
+                    projectPath: projectForegroundPath,
                     analysis: this.analyzeIconPixels(image)
                 });
             }
@@ -2282,7 +3476,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             if (text) text.value = record.backgroundColorHex;
             this.iconStudioState.backgroundColor = record.backgroundColorHex;
         }
-        this.populateLauncherIconsOptions(record.config);
+        this.populateLauncherIconsOptions(record.config, record.source === 'project');
         // Restore the generation mode so package-only chrome matches the saved record.
         const modeRadio = document.querySelector(`input[name="iconDeploymentMode"][value="${record.mode === 'packages' ? 'packages' : 'native'}"]`);
         if (modeRadio) {
@@ -2292,18 +3486,39 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             });
         }
         this.syncLauncherIconsVisibility();
+        this.hydrateIconConfigTarget(record.configTarget);
         this.iconStudioState.dirty = true;
         this.renderIconStudio();
         this.setIconStatus('Loaded saved icon settings. Adjust and generate again.');
     }
 
+    /** Restores the chosen flutter_launcher_icons config destination radio. */
+    hydrateIconConfigTarget(target) {
+        const value = target === 'file' ? 'file' : 'pubspec';
+        const radio = document.querySelector(`input[name="iconConfigTarget"][value="${value}"]`);
+        if (radio) radio.checked = true;
+    }
+
+    /** Restores the chosen flutter_native_splash config destination radio. */
+    hydrateSplashConfigTarget(target) {
+        const value = target === 'file' ? 'file' : 'pubspec';
+        const radio = document.querySelector(`input[name="splashConfigTarget"][value="${value}"]`);
+        if (radio) radio.checked = true;
+        this.syncSplashConfigTargetNote();
+    }
+
     /** Repaints the live splash studio from a persisted record. */
     hydrateSplashFromRecord(record) {
         if (!record) return;
+        // A project-discovered record knows the real file path; a studio record does not.
+        const isProject = record.source === 'project';
+        const projectArtworkPath = isProject ? record.artworkImagePath : undefined;
+        const projectBackgroundPath = isProject ? record.backgroundImagePath : undefined;
         const useAppIcon = document.getElementById('useAppIconForSplashCheckbox');
         if (useAppIcon) {
             useAppIcon.checked = record.useAppIcon !== false;
-            useAppIcon.dispatchEvent(new Event('change', { bubbles: true }));
+            this.iconStudioState.splashUseAppIcon = useAppIcon.checked;
+            this.syncSplashSourceControls();
         }
         if (record.artworkDataUrl && record.useAppIcon === false) {
             this.decodeDataUrlImage(record.artworkDataUrl).then(image => {
@@ -2312,6 +3527,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     displayName: 'Saved splash artwork',
                     dataUrl: record.artworkDataUrl,
                     image,
+                    projectPath: projectArtworkPath,
                     analysis: this.analyzeIconPixels(image)
                 });
             });
@@ -2321,6 +3537,32 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             scale.value = String(record.splashScale);
             this.iconStudioState.splashScale = record.splashScale;
         }
+        this.iconStudioState.splashCornerMode = ['uniform', 'custom'].includes(record.splashCornerMode)
+            ? record.splashCornerMode
+            : 'original';
+        this.iconStudioState.splashUniformRadius = this.clampSplashCornerRadius(record.splashUniformRadius ?? 16);
+        const savedRadii = record.splashCornerRadii || {};
+        this.iconStudioState.splashCornerRadii = {
+            topLeft: this.clampSplashCornerRadius(savedRadii.topLeft ?? 16),
+            topRight: this.clampSplashCornerRadius(savedRadii.topRight ?? 16),
+            bottomRight: this.clampSplashCornerRadius(savedRadii.bottomRight ?? 16),
+            bottomLeft: this.clampSplashCornerRadius(savedRadii.bottomLeft ?? 16)
+        };
+        const cornerMode = document.querySelector(`input[name="splashCornerMode"][value="${this.iconStudioState.splashCornerMode}"]`);
+        if (cornerMode) cornerMode.checked = true;
+        const uniformRadius = document.getElementById('splashUniformRadiusInput');
+        if (uniformRadius) uniformRadius.value = String(this.iconStudioState.splashUniformRadius);
+        const cornerFields = {
+            splashCornerTopLeftInput: 'topLeft',
+            splashCornerTopRightInput: 'topRight',
+            splashCornerBottomRightInput: 'bottomRight',
+            splashCornerBottomLeftInput: 'bottomLeft'
+        };
+        Object.entries(cornerFields).forEach(([id, key]) => {
+            const field = document.getElementById(id);
+            if (field) field.value = String(this.iconStudioState.splashCornerRadii[key]);
+        });
+        this.syncSplashCornerControls();
         const color = document.getElementById('splashBgColorInput');
         const colorText = document.getElementById('splashBgColorText');
         if (color && record.backgroundColorHex) color.value = record.backgroundColorHex;
@@ -2333,6 +3575,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     displayName: 'Saved splash background',
                     dataUrl: record.backgroundDataUrl,
                     image,
+                    projectPath: projectBackgroundPath,
                     analysis: this.analyzeIconPixels(image)
                 });
                 const fit = document.getElementById('splashBackgroundFitSelect');
@@ -2343,6 +3586,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const fullscreen = document.getElementById('splashFullscreenCheckbox');
         if (fullscreen) fullscreen.checked = record.fullscreen !== false;
         this.populateSplashOptions(record.config);
+        this.hydrateSplashConfigTarget(record.configTarget);
         this.iconStudioState.dirty = true;
         this.renderIconStudio();
         this.setIconStatus('Loaded saved splash settings. Adjust and generate again.');
@@ -2381,6 +3625,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             }
         });
         this.refreshSplashOptionsCount();
+        this.redrawSplashPreviews();
     }
 
     decodeDataUrlImage(dataUrl) {

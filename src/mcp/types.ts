@@ -22,6 +22,18 @@ export interface McpAgentCapabilities {
   integrationMode: McpIntegrationMode;
   supportedScopes: McpScope[];
   note?: string;
+  /**
+   * How this adapter delivers the servers: a plain MCP config file (`mcp`) or
+   * a bundled plugin (`plugin`). Defaults to `mcp`. Plugin adapters are kept
+   * out of the agent picker and offered as an optional delivery format.
+   */
+  outputKind?: 'mcp' | 'plugin';
+  /**
+   * For plugin adapters only: the agent id(s) this plugin bundles for, e.g. the
+   * `antigravity-plugin` adapter sets `bundlesFor: ['antigravity']`. Lets the UI
+   * pair a plugin bundle with the agent(s) the user picked.
+   */
+  bundlesFor?: string[];
 }
 
 /**
@@ -31,7 +43,7 @@ export interface McpAgentCapabilities {
 export type McpTransport = 'stdio' | 'sse' | 'http';
 
 /** How the server process is launched. Drives prerequisite checks. */
-export type McpRuntime = 'node' | 'python' | 'dart' | 'binary' | 'remote' | 'docker';
+export type McpRuntime = 'node' | 'python' | 'dart' | 'dart-bridge' | 'binary' | 'remote' | 'docker';
 
 /** A single configurable parameter (secret or setting) for a server. */
 export interface McpParameter {
@@ -100,6 +112,20 @@ export interface McpInstructionTemplate {
   value: string;
 }
 
+/**
+ * Who publishes and maintains an MCP server. Drives the trust badge shown in
+ * the UI and lets the hub warn about deprecated packages.
+ *
+ *  - `official`   : shipped by the platform/SDK vendor itself (Dart SDK, Firebase, Supabase, …)
+ *  - `vendor`     : published by the vendor of the product it integrates with, but not part of its core SDK
+ *  - `community`  : third party, actively maintained
+ *  - `archived`   : the canonical implementation was archived/deprecated upstream
+ */
+export type McpServerSource = 'official' | 'vendor' | 'community' | 'archived';
+
+/** Upstream maintenance state, independent of who publishes the package. */
+export type McpMaintenance = 'active' | 'deprecated' | 'archived';
+
 /** A single MCP server definition in the catalog. */
 export interface McpServerDefinition {
   /** Stable unique id, e.g. `flutter-dart-mcp`. */
@@ -112,6 +138,17 @@ export interface McpServerDefinition {
   description: string;
   /** Star rating style hint rendered in description, e.g. "Official". */
   badge?: string;
+  /** Who publishes/maintains this server. Defaults to `community` when absent. */
+  source?: McpServerSource;
+  /** Upstream maintenance state. Defaults to `active` when absent. */
+  maintenance?: McpMaintenance;
+  /** Canonical documentation / repository URL used to verify the definition. */
+  sourceUrl?: string;
+  /**
+   * True when the vendor recommends connecting to a hosted remote endpoint
+   * rather than launching a local process. Set alongside `transport: 'http'`.
+   */
+  recommendedRemote?: boolean;
   /** Transport used when written into an agent config. */
   transport: McpTransport;
   /** Runtime required to execute the server. */
@@ -250,6 +287,15 @@ export interface McpAgentAdapter {
     servers: McpServerDefinition[],
     values: Record<string, McpServerValues>
   ) => string;
+  /**
+   * Extra files that must sit alongside the primary target (e.g. an Antigravity
+   * plugin's `plugin.json` next to its `mcp_config.json`). Each entry is written
+   * relative to the directory that contains the primary target.
+   */
+  companionFiles?: (
+    servers: McpServerDefinition[],
+    values: Record<string, McpServerValues>
+  ) => Array<{ relativePath: string; format: 'json' | 'yaml' | 'toml' | 'text'; contents: string }>;
 }
 
 /** Locale-independent OS family used for install guidance. */

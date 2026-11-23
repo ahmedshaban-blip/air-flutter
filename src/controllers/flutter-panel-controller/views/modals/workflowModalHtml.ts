@@ -20,6 +20,24 @@ export function getWorkflowModalHtml(): string {
                         <span class="field-desc">Must contain a pubspec.yaml file</span>
                     </div>
 
+                    <!-- Existing workflow import -->
+                    <div class="workflow-import" id="workflowImportField" data-state="idle">
+                        <div class="workflow-import-head">
+                            <span class="workflow-import-title">Existing workflow</span>
+                            <span class="workflow-import-badge" id="workflowImportBadge">Checking…</span>
+                        </div>
+                        <div class="modal-field" id="workflowImportPickerField" hidden>
+                            <div class="path-picker-row">
+                                <select id="workflowImportFileSelect" aria-label="Workflow file to import settings from"></select>
+                                <button class="btn btn-quiet" id="workflowImportReloadBtn" type="button" aria-label="Reload workflow settings">
+                                    <i class="fas fa-rotate"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="workflow-import-source" id="workflowImportStatus">No workflow checked yet.</p>
+                        <ul class="workflow-import-warnings" id="workflowImportWarnings" hidden></ul>
+                    </div>
+
                     <!-- Target Branch & Triggers -->
                     <div class="modal-field">
                         <label>Target Branch</label>
@@ -121,6 +139,54 @@ export function getWorkflowModalHtml(): string {
                                 <span>Debug (Testing)</span>
                             </label>
                         </div>
+                    </div>
+
+                    <!-- Toolchain -->
+                    <div class="modal-options-grid">
+                        <div class="modal-field">
+                            <label for="workflowFlutterVersion">Flutter SDK Version</label>
+                            <select id="workflowFlutterVersion">
+                                <option value="stable" selected>stable — latest stable release (recommended)</option>
+                                <option value="beta">beta — preview release</option>
+                                <option value="dev">dev — early preview</option>
+                                <option value="master">master — bleeding edge</option>
+                                <option value="custom">Specific version…</option>
+                            </select>
+                            <input type="text" id="workflowFlutterVersionCustom" placeholder="e.g. 3.24.0" hidden />
+                            <span class="field-desc">Track a channel or pin an exact release. Defaults to <code>stable</code>.</span>
+                        </div>
+                        <div class="modal-field">
+                            <label for="workflowJavaVersion">Java Version</label>
+                            <select id="workflowJavaVersion">
+                                <option value="17" selected>17 — AGP 8.x default</option>
+                                <option value="21">21 — current LTS</option>
+                                <option value="custom">Specific version…</option>
+                            </select>
+                            <input type="text" id="workflowJavaVersionCustom" placeholder="e.g. 17" hidden />
+                            <span class="field-desc">Must satisfy your Gradle and Android Gradle Plugin requirements.</span>
+                        </div>
+                    </div>
+
+                    <!-- Local machine reference -->
+                    <div class="local-toolchain" id="localToolchainField">
+                        <div class="local-toolchain-items">
+                            <span class="local-toolchain-label">Local machine</span>
+                            <span class="local-toolchain-item" id="localFlutterItem">
+                                <span class="local-toolchain-name">Flutter</span>
+                                <span class="local-toolchain-value" id="localFlutterValue">Checking…</span>
+                                <button class="btn btn-quiet btn-sm" id="localFlutterChannelBtn" type="button" hidden>Use stable</button>
+                                <button class="btn btn-quiet btn-sm" id="localFlutterVersionBtn" type="button" hidden>Use version</button>
+                            </span>
+                            <span class="local-toolchain-item" id="localJavaItem">
+                                <span class="local-toolchain-name">JDK</span>
+                                <span class="local-toolchain-value" id="localJavaValue">Checking…</span>
+                                <button class="btn btn-quiet btn-sm" id="localJavaBtn" type="button" hidden>Use</button>
+                            </span>
+                        </div>
+                        <button class="btn btn-quiet btn-sm local-toolchain-refresh" id="localToolchainRefreshBtn" type="button" aria-label="Re-read the versions installed on this machine" title="Re-read local versions">
+                            <i class="fas fa-rotate"></i>
+                        </button>
+                        <p class="local-toolchain-note" id="localToolchainNote" hidden></p>
                     </div>
 
                     <details class="workflow-troubleshooting" id="workflowTroubleshootingSection">

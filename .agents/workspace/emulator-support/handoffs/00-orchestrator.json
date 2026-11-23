@@ -1,0 +1,47 @@
+{
+  "agent": "orchestrator",
+  "feature": "emulator-support",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Emulator parity implemented for Air Flutter device tools and accepted by the human at Final Acceptance. Added a shared device-kind utility, made device-info/heal emulator-aware, and added emulator badges + hidden phone-only fields across the panel and sidebar. Verified by a new test suite plus the full MCP and regression suites (compile clean). All changes remain uncommitted for human inspection.",
+  "artifacts": [
+    ".agents/workspace/emulator-support/state.json",
+    ".agents/workspace/emulator-support/context-pack.md",
+    ".agents/workspace/emulator-support/requirements.md",
+    ".agents/workspace/emulator-support/architecture.md",
+    ".agents/workspace/emulator-support/tasks.json",
+    ".agents/workspace/emulator-support/feature-files.json",
+    ".agents/workspace/emulator-support/qa-report.md",
+    ".agents/workspace/emulator-support/security-report.md",
+    ".agents/workspace/emulator-support/performance-report.md",
+    ".agents/workspace/emulator-support/review.md",
+    ".agents/workspace/emulator-support/final-qa-report.md"
+  ],
+  "files_changed": [
+    "src/domain/device-kind/index.ts",
+    "src/domain/device-tools/index.ts",
+    "src/domain/network-manager/index.ts",
+    "src/domain/mock-gps/index.ts",
+    "src/controllers/sidebar-controller/index.ts",
+    "src/controllers/sidebar-controller/sidebarHtml.ts",
+    "media/sidebar.js",
+    "media/air-flutter.js",
+    "media/css/sidebar/base.css",
+    "media/css/sidebar/device-card.css",
+    "media/css/components.css",
+    "media/sidebar.css",
+    "test/test-emulator-support.js",
+    "package.json"
+  ],
+  "commands_run": [
+    { "cmd": "npm run build:sidebar-css", "result": "pass", "summary": "Built media\\sidebar.css from 6 modules." },
+    { "cmd": "npm run compile", "result": "pass", "summary": "tsc -p ./ — 0 errors" },
+    { "cmd": "node test/test-emulator-support.js", "result": "pass", "summary": "all assertions passed" },
+    { "cmd": "npm run test:mcp", "result": "pass", "summary": "80+103+34+19+65+11 checks passed" },
+    { "cmd": "node test/*regression suites*", "result": "pass", "summary": "11/11 suites passed" }
+  ],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "No Git write commands executed. Refactor stage intentionally skipped. Live AVD run NOT MEASURED. Working tree also contains unrelated pre-existing uncommitted work not touched by this feature."
+}

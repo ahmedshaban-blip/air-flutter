@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Air Flutter — Signal Deck preview</title>
+<style>
+/* ==========================================================================
+   PREVIEW ONLY — "Signal Deck" candidate tokens + component styles.
+   Mirrors the values intended for media/css/theme.css + components.css.
+   ========================================================================== */
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Barlow','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.5;background:#20262b}
+
+.T{
+  --font-sans:'Barlow','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-cond:'Barlow Semi Condensed','Barlow','Segoe UI',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono','Cascadia Mono',Consolas,monospace;
+  --ease:cubic-bezier(0.16,1,0.3,1);
+}
+/* Light — Platinum Deck */
+.T.light{
+  color-scheme:light;
+  --paper:#E9EDF1; --surface:#F6F8FA; --surface-2:#DCE2E8;
+  --ink:#0C141A; --ink-soft:#33424C; --muted:#5B6B76;
+  --rule:#CDD6DE; --rule-strong:#A9B7C0;
+  --accent:#0A7C8A; --accent-ink:#EAFBFD;
+  --ok:#1B7F55; --warn:#90650A; --err:#BC3528;
+  --well:#070C0E; --well-ink:#DCE7EA; --well-muted:#7F9299; --well-rule:#1A252A;
+  --well-info:#6EC6D8; --well-success:#79D3A0; --well-warn:#E0BC6A; --well-err:#EE8B78;
+}
+/* Dark — Rack Face */
+.T.dark{
+  color-scheme:dark;
+  --paper:#0A1013; --surface:#10181C; --surface-2:#172226;
+  --ink:#E4EDF0; --ink-soft:#B9C8CE; --muted:#8698A0;
+  --rule:#1E2A2F; --rule-strong:#2C3B42;
+  --accent:#37D2DF; --accent-ink:#03181B;
+  --ok:#48CE8B; --warn:#DDB257; --err:#F07A69;
+  --well:#070C0E; --well-ink:#DCE7EA; --well-muted:#7F9299; --well-rule:#1A252A;
+  --well-info:#6EC6D8; --well-success:#79D3A0; --well-warn:#E0BC6A; --well-err:#EE8B78;
+}
+.T{background:var(--paper);color:var(--ink);font-family:var(--font-sans);padding:20px 26px 34px}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* masthead */
+.masthead{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 0 16px;border-bottom:1px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:34px;height:34px;border-radius:3px;border:1px solid var(--rule-strong);display:grid;place-items:center;color:var(--accent);font:600 15px var(--font-mono)}
+.wordmark{font-family:var(--font-cond);font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1}
+.tagline{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.02em;color:var(--muted);margin-top:3px}
+.tagline b{color:var(--accent);font-weight:500}
+.actions{display:flex;align-items:center;gap:10px}
+.version{font-family:var(--font-mono);font-size:11px;color:var(--muted);border:1px solid var(--rule);border-radius:1px;padding:4px 7px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid var(--ink);border-radius:1px;background:transparent;color:var(--ink);font:500 12px var(--font-sans);cursor:pointer;transition:background-color .13s linear,color .13s linear,border-color .13s linear}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn-primary:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn-quiet{border-color:var(--rule-strong);color:var(--ink-soft);font-weight:400}
+.btn-quiet:hover{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+
+/* nav */
+.nav{margin-top:16px;border-bottom:2px solid var(--ink)}
+.navbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.jump{flex:1;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface);border:1px solid var(--rule-strong);border-radius:1px}
+.jump input{flex:1;border:0;background:none;outline:none;color:var(--ink);font:400 12px var(--font-mono)}
+.jump .kbd{border:1px solid var(--rule-strong);border-bottom-width:2px;border-radius:1px;padding:2px 6px;font:500 10.5px var(--font-mono);color:var(--ink-soft);background:var(--surface-2)}
+.tabs{display:flex;gap:26px;flex-wrap:wrap}
+.tabgroup{display:flex;align-items:center;gap:4px}
+.tabgroup-label{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:6px}
+.tab{border:0;background:none;color:var(--ink-soft);font:500 12.5px var(--font-sans);padding:9px 4px;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* grid */
+.grid{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(210px,240px);align-items:start;margin-top:22px}
+.col{padding-right:22px;min-width:0}
+.col+.col{border-left:1px solid var(--rule);padding-left:22px}
+.col:last-child{padding-right:0}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}
+.sechead h2{font-family:var(--font-cond);font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0}
+.sechead .note{font-family:var(--font-mono);font-size:10.5px;color:var(--muted)}
+.subhead{display:flex;justify-content:space-between;padding-bottom:6px;border-bottom:1px dashed var(--rule-strong)}
+.subhead h3{font-family:var(--font-mono);font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--ink-soft);margin:0}
+
+/* device card w/ status rail */
+.device{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:12px 0 12px 12px;border-top:1px solid var(--rule)}
+.device:first-of-type{border-top:0}
+.device::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:2px;background:var(--muted)}
+.device.online::before{background:var(--ok)}
+.device.offline::before{background:var(--warn)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);margin-top:6px}
+.dot.online{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dot.offline{background:var(--warn)}
+.dname{font-weight:600;font-size:13.5px}
+.dserial{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-top:2px}
+.dstate{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px;color:var(--muted)}
+.dstate.online{color:var(--ok)}
+.dstate.offline{color:var(--warn)}
+.iconbtn{width:28px;height:28px;border:1px solid var(--rule-strong);border-radius:1px;background:transparent;color:var(--ink-soft);font:400 11px var(--font-mono);cursor:pointer}
+.iconbtn:hover{border-color:var(--ink);color:var(--ink)}
+.mirror{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;padding-left:0}
+.mirror button{border:1px solid var(--rule-strong);border-radius:2px;background:transparent;padding:7px 6px;text-align:center;cursor:pointer;color:var(--ink-soft)}
+.mirror button:hover{border-color:var(--accent);color:var(--accent)}
+.mirror b{display:block;font-family:var(--font-mono);font-size:10.5px;font-weight:500}
+.mirror span{font-size:9.5px;color:var(--muted)}
+
+/* command rows */
+.cmds{border-bottom:1px solid var(--rule)}
+.cmd{display:grid;grid-template-columns:26px 1fr 16px;gap:12px;align-items:center;width:100%;padding:11px 0;border:0;border-top:1px solid var(--rule);background:none;text-align:left;cursor:pointer;color:var(--ink)}
+.cmd:first-child{border-top:0}
+.cmd .idx{font-family:var(--font-mono);font-size:10.5px;color:var(--rule-strong)}
+.cmd .lbl{font-size:13.5px;font-weight:500}
+.cmd .run{display:block;font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-top:2px}
+.cmd .go{justify-self:end;color:var(--rule-strong);font-size:10px}
+.cmd:hover .lbl,.cmd:hover .idx,.cmd:hover .go{color:var(--accent)}
+
+/* status chip + rail */
+.chip{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--rule-strong);border-radius:999px;padding:1px 7px;color:var(--ink-soft)}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--rule-strong))}
+
+/* log well */
+.well{background:var(--well);border:1px solid var(--well-rule);border-radius:2px;padding:10px 12px;height:210px;overflow:auto;color:var(--well-ink);position:relative}
+.well::before{content:'';position:absolute;inset:0 0 auto 0;height:1px;background:rgba(255,255,255,.06)}
+.logline{display:grid;grid-template-columns:62px 46px 1fr;gap:10px;font-family:var(--font-mono);font-size:11px;line-height:1.5;padding:3px 0}
+.logtime{color:var(--well-muted)}
+.logtag{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase}
+.i .logtag{color:var(--well-info)} .s .logtag{color:var(--well-success)}
+.w .logtag{color:var(--well-warn)} .e .logtag{color:var(--well-err)}
+.logtext{color:var(--well-ink);overflow-wrap:anywhere}
+.logtext em{color:var(--well-success);font-style:normal}
+
+/* readout key/value */
+.dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:1px 12px;font-size:11.5px}
+.dl dt{font-family:var(--font-mono);font-size:10px;letter-spacing:.02em;color:var(--muted);padding:6px 0;border-bottom:1px solid var(--rule)}
+.dl dd{margin:0;font-family:var(--font-mono);font-variant-numeric:tabular-nums;text-align:right;padding:6px 0;border-bottom:1px solid var(--rule);color:var(--ink-soft)}
+
+/* modal fragment */
+.modal{margin-top:26px;background:var(--paper);border:1px solid var(--rule-strong);border-top:2px solid var(--accent);border-radius:3px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,.35);max-width:560px}
+.modal .mhead{background:var(--surface);padding:12px 16px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center}
+.modal .mhead h3{margin:0;font-family:var(--font-cond);font-size:16px;font-weight:600}
+.modal .mbody{padding:16px}
+.modal .mfoot{background:var(--surface);padding:12px 16px;border-top:1px solid var(--rule);display:flex;justify-content:flex-end;gap:8px}
+.field{margin-top:10px}
+.field label{display:block;font-family:var(--font-mono);font-size:10px;letter-spacing:.02em;color:var(--ink-soft);margin-bottom:5px}
+.field input,.field select{width:100%;background:var(--surface);border:1px solid var(--rule-strong);border-radius:3px;padding:8px 10px;color:var(--ink);font:400 12px var(--font-mono);outline:none}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.callout{margin-top:12px;background:var(--surface);border-left:3px solid var(--accent);border-radius:1px;padding:10px 12px;font-size:12px;color:var(--ink-soft)}
+
+.label{font-family:var(--font-mono);font-size:10px;color:var(--muted)}
+.caption{padding:12px 0 4px;font-family:var(--font-cond);font-size:15px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:#ffffff}
+</style>
+</head>
+<body>
+
+<div class="T light">
+<div class="wrap">
+  <div class="caption">Light — “Platinum Deck”</div>
+  <div class="masthead">
+    <div class="brand">
+      <div class="mark">&gt;_</div>
+      <div><div class="wordmark">Air Flutter</div><div class="tagline">wireless-debug<b>:</b>run</div></div>
+    </div>
+    <div class="actions"><span class="version mono">v3.3.0</span><button class="btn btn-quiet">◐ Theme</button></div>
+  </div>
+
+  <div class="nav">
+    <div class="navbar">
+      <div class="jump"><span class="mono" style="color:var(--muted)">⌕</span><input value="" placeholder="jump to a tool — devices, icon, localization, ssl…"><span class="kbd mono">/</span></div>
+      <button class="btn btn-quiet">⟳ Refresh</button>
+    </div>
+    <div class="tabs">
+      <div class="tabgroup"><span class="tabgroup-label">Device</span><button class="tab active">Workspace</button><button class="tab">Device Sandbox</button><button class="tab">SSL &amp; Proxy</button></div>
+      <div class="tabgroup"><span class="tabgroup-label">Build</span><button class="tab">Build Runner</button><button class="tab">Icon &amp; Splash</button></div>
+      <div class="tabgroup"><span class="tabgroup-label">Ship</span><button class="tab">Assets</button><button class="tab">Permissions</button></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="sechead"><h2>Devices</h2><span class="note mono">2 found</span></div>
+      <div class="device online">
+        <span class="dot online"></span>
+        <div><div class="dname">Pixel 7 Pro</div><div class="dserial">44201FDH2009KQ · 192.168.1.24:5555</div><div class="dstate online">online · android 14</div>
+          <div class="mirror"><button><b>Mirror</b><span>normal</span></button><button><b>Off</b><span>screen off</span></button><button><b>VD</b><span>phone off</span></button></div>
+        </div>
+        <button class="iconbtn">⋯</button>
+      </div>
+      <div class="device offline">
+        <span class="dot offline"></span>
+        <div><div class="dname">SM-A536B</div><div class="dserial">R58NA0XYZ7P · 192.168.1.51:5555</div><div class="dstate offline">unauthorized</div></div>
+        <button class="iconbtn">⋯</button>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="sechead"><h2>Flutter commands</h2><span class="note mono">26 available</span></div>
+      <div class="subhead"><h3>Run &amp; debug</h3><span class="label mono">3</span></div>
+      <div class="cmds">
+        <button class="cmd"><span class="idx">01</span><span><span class="lbl">Run app on device</span><span class="run">flutter run -d 44201FDH2009KQ</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">02</span><span><span class="lbl">Hot reload</span><span class="run">flutter run · r</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">03</span><span><span class="lbl">Flutter doctor</span><span class="run">flutter doctor -v</span></span><span class="go">→</span></button>
+      </div>
+      <div class="subhead" style="margin-top:22px"><h3>Build &amp; ship</h3><span class="label mono">4</span></div>
+      <div class="cmds">
+        <button class="cmd"><span class="idx">04</span><span><span class="lbl">Build APK (release)</span><span class="run">flutter build apk --release</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">05</span><span><span class="lbl">Build App Bundle</span><span class="run">flutter build appbundle</span></span><span class="go">→</span></button>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="sechead"><h2>Device log</h2><span class="chip ok">live</span></div>
+      <div class="well">
+        <div class="logline i"><span class="logtime">12:04:01.12</span><span class="logtag">INFO</span><span class="logtext">Attaching to device <em>44201FDH2009KQ</em></span></div>
+        <div class="logline i"><span class="logtime">12:04:01.40</span><span class="logtag">INFO</span><span class="logtext">Launching lib/main.dart on Pixel 7 Pro…</span></div>
+        <div class="logline s"><span class="logtime">12:04:03.88</span><span class="logtag">BUILD</span><span class="logtext">Running Gradle task 'assembleDebug'… <em>done 18.4s</em></span></div>
+        <div class="logline w"><span class="logtime">12:04:04.02</span><span class="logtag">WARN</span><span class="logtext">Impeller disabled — falling back to Skia</span></div>
+        <div class="logline e"><span class="logtime">12:04:04.55</span><span class="logtag">ERROR</span><span class="logtext">SocketException: connection reset by peer</span></div>
+        <div class="logline i"><span class="logtime">12:04:05.10</span><span class="logtag">INFO</span><span class="logtext">Flutter run key commands: r hot reload</span></div>
+      </div>
+      <div class="subhead" style="margin-top:22px"><h3>Health</h3></div>
+      <dl class="dl" style="margin-top:8px">
+        <dt>BATTERY</dt><dd>86%</dd>
+        <dt>TEMP</dt><dd>31.4 °C</dd>
+        <dt>WI-FI</dt><dd>HomeNet-5G</dd>
+        <dt>API LEVEL</dt><dd>34</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="modal">
+    <div class="mhead"><h3>Create Android signing key</h3><button class="iconbtn">✕</button></div>
+    <div class="mbody">
+      <div class="field"><label>KEYSTORE PATH</label><input value="android/app/upload-keystore.jks"></div>
+      <div class="field"><label>KEY ALIAS</label><input value="upload"></div>
+      <div class="field"><label>VALIDITY (DAYS)</label><input value="10000"></div>
+      <div class="callout">The password is passed to <b class="mono">keytool</b> through a temporary environment variable and is never written to the activity log.</div>
+    </div>
+    <div class="mfoot"><button class="btn btn-quiet">Cancel</button><button class="btn btn-primary">Create key</button></div>
+  </div>
+</div>
+</div>
+
+<div class="T dark">
+<div class="wrap">
+  <div class="caption">Dark — “Rack Face”</div>
+  <div class="masthead">
+    <div class="brand">
+      <div class="mark">&gt;_</div>
+      <div><div class="wordmark">Air Flutter</div><div class="tagline">wireless-debug<b>:</b>run</div></div>
+    </div>
+    <div class="actions"><span class="version mono">v3.3.0</span><button class="btn btn-quiet">☀ Theme</button></div>
+  </div>
+
+  <div class="nav">
+    <div class="navbar">
+      <div class="jump"><span class="mono" style="color:var(--muted)">⌕</span><input placeholder="jump to a tool — devices, icon, localization, ssl…"><span class="kbd mono">/</span></div>
+      <button class="btn btn-quiet">⟳ Refresh</button>
+    </div>
+    <div class="tabs">
+      <div class="tabgroup"><span class="tabgroup-label">Device</span><button class="tab active">Workspace</button><button class="tab">Device Sandbox</button><button class="tab">SSL &amp; Proxy</button></div>
+      <div class="tabgroup"><span class="tabgroup-label">Build</span><button class="tab">Build Runner</button><button class="tab">Icon &amp; Splash</button></div>
+      <div class="tabgroup"><span class="tabgroup-label">Ship</span><button class="tab">Assets</button><button class="tab">Permissions</button></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="sechead"><h2>Devices</h2><span class="note mono">2 found</span></div>
+      <div class="device online">
+        <span class="dot online"></span>
+        <div><div class="dname">Pixel 7 Pro</div><div class="dserial">44201FDH2009KQ · 192.168.1.24:5555</div><div class="dstate online">online · android 14</div>
+          <div class="mirror"><button><b>Mirror</b><span>normal</span></button><button><b>Off</b><span>screen off</span></button><button><b>VD</b><span>phone off</span></button></div>
+        </div>
+        <button class="iconbtn">⋯</button>
+      </div>
+      <div class="device offline">
+        <span class="dot offline"></span>
+        <div><div class="dname">SM-A536B</div><div class="dserial">R58NA0XYZ7P · 192.168.1.51:5555</div><div class="dstate offline">unauthorized</div></div>
+        <button class="iconbtn">⋯</button>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="sechead"><h2>Flutter commands</h2><span class="note mono">26 available</span></div>
+      <div class="subhead"><h3>Run &amp; debug</h3><span class="label mono">3</span></div>
+      <div class="cmds">
+        <button class="cmd"><span class="idx">01</span><span><span class="lbl">Run app on device</span><span class="run">flutter run -d 44201FDH2009KQ</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">02</span><span><span class="lbl">Hot reload</span><span class="run">flutter run · r</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">03</span><span><span class="lbl">Flutter doctor</span><span class="run">flutter doctor -v</span></span><span class="go">→</span></button>
+      </div>
+      <div class="subhead" style="margin-top:22px"><h3>Build &amp; ship</h3><span class="label mono">4</span></div>
+      <div class="cmds">
+        <button class="cmd"><span class="idx">04</span><span><span class="lbl">Build APK (release)</span><span class="run">flutter build apk --release</span></span><span class="go">→</span></button>
+        <button class="cmd"><span class="idx">05</span><span><span class="lbl">Build App Bundle</span><span class="run">flutter build appbundle</span></span><span class="go">→</span></button>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="sechead"><h2>Device log</h2><span class="chip ok">live</span></div>
+      <div class="well">
+        <div class="logline i"><span class="logtime">12:04:01.12</span><span class="logtag">INFO</span><span class="logtext">Attaching to device <em>44201FDH2009KQ</em></span></div>
+        <div class="logline i"><span class="logtime">12:04:01.40</span><span class="logtag">INFO</span><span class="logtext">Launching lib/main.dart on Pixel 7 Pro…</span></div>
+        <div class="logline s"><span class="logtime">12:04:03.88</span><span class="logtag">BUILD</span><span class="logtext">Running Gradle task 'assembleDebug'… <em>done 18.4s</em></span></div>
+        <div class="logline w"><span class="logtime">12:04:04.02</span><span class="logtag">WARN</span><span class="logtext">Impeller disabled — falling back to Skia</span></div>
+        <div class="logline e"><span class="logtime">12:04:04.55</span><span class="logtag">ERROR</span><span class="logtext">SocketException: connection reset by peer</span></div>
+        <div class="logline i"><span class="logtime">12:04:05.10</span><span class="logtag">INFO</span><span class="logtext">Flutter run key commands: r hot reload</span></div>
+      </div>
+      <div class="subhead" style="margin-top:22px"><h3>Health</h3></div>
+      <dl class="dl" style="margin-top:8px">
+        <dt>BATTERY</dt><dd>86%</dd>
+        <dt>TEMP</dt><dd>31.4 °C</dd>
+        <dt>WI-FI</dt><dd>HomeNet-5G</dd>
+        <dt>API LEVEL</dt><dd>34</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="modal">
+    <div class="mhead"><h3>Create Android signing key</h3><button class="iconbtn">✕</button></div>
+    <div class="mbody">
+      <div class="field"><label>KEYSTORE PATH</label><input value="android/app/upload-keystore.jks"></div>
+      <div class="field"><label>KEY ALIAS</label><input value="upload"></div>
+      <div class="field"><label>VALIDITY (DAYS)</label><input value="10000"></div>
+      <div class="callout">The password is passed to <b class="mono">keytool</b> through a temporary environment variable and is never written to the activity log.</div>
+    </div>
+    <div class="mfoot"><button class="btn btn-quiet">Cancel</button><button class="btn btn-primary">Create key</button></div>
+  </div>
+</div>
+</div>
+
+<!-- ============================ SIDEBAR MOCK ============================ -->
+<style>
+.sbrow{display:flex;gap:22px;align-items:flex-start;padding:20px 26px 34px;background:#20262b;flex-wrap:wrap}
+.sbwrap{width:340px;background:var(--paper);color:var(--ink);padding:18px 16px 16px;border:1px solid var(--rule);font-family:var(--font-sans);font-size:13px;line-height:1.5}
+.sbwrap .masthead2{display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:2px solid var(--ink)}
+.sbwrap .mark2{width:26px;height:26px;flex:none;border:1px solid var(--rule-strong);border-radius:3px;display:grid;place-items:center;color:var(--accent);font:600 12px var(--font-mono)}
+.sbwrap .brand2{min-width:0;flex:1}
+.sbwrap .brand2 h1{margin:0;font-family:var(--font-cond);font-size:16px;font-weight:600;letter-spacing:-.01em}
+.sbwrap .brand2 p{margin:2px 0 0;font-family:var(--font-mono);font-size:9.5px;color:var(--muted)}
+.sbwrap .ver{flex:none;font-family:var(--font-mono);font-size:9.5px;color:var(--muted);border:1px solid var(--rule);border-radius:1px;padding:2px 5px}
+.sbwrap .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.sbwrap .ghost{height:30px;padding:0 10px;border:1px solid var(--rule-strong);border-radius:1px;background:transparent;color:var(--ink-soft);font-size:12px;cursor:pointer;text-align:left}
+.sbwrap .primary{display:flex;align-items:center;justify-content:space-between;width:100%;height:34px;padding:0 12px;border:1px solid var(--accent);border-radius:1px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:500;cursor:pointer}
+.sbwrap section{margin-top:20px}
+.sbwrap section h2{margin:0;font-family:var(--font-cond);font-size:12.5px;font-weight:600;color:var(--muted);padding-bottom:6px;border-bottom:1px dashed var(--rule-strong)}
+.sbwrap .cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px dashed var(--rule-strong)}
+.sbwrap .lbl{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.02em;color:var(--muted)}
+.sbwrap .iconb{width:20px;height:20px;border:1px solid var(--rule-strong);border-radius:1px;background:transparent;color:var(--muted);font-size:11px;cursor:pointer}
+.sbwrap .dev{padding-top:10px}
+.sbwrap .model{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.sbwrap .serial{margin-top:2px;font-family:var(--font-mono);font-size:10px;color:var(--muted)}
+.sbwrap .kind{display:inline-block;margin-left:6px;padding:1px 6px;font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);border:1px solid var(--rule-strong);border-radius:999px}
+.sbwrap .gauge{display:flex;align-items:center;gap:9px;margin-top:12px}
+.sbwrap .track{position:relative;flex:1;height:6px;background:var(--surface-2);border-radius:999px;overflow:hidden}
+.sbwrap .fill{position:absolute;inset:0 auto 0 0;width:86%;background:var(--accent);border-radius:999px}
+.sbwrap .gval{flex:none;font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums}
+.sbwrap .meta{margin-top:4px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.sbwrap .rows{margin:12px 0 0;padding:0}
+.sbwrap .rows > div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--rule)}
+.sbwrap .rows > div:first-child{border-top:0}
+.sbwrap .rows dt{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.02em;color:var(--muted)}
+.sbwrap .rows dd{margin:0;font-size:11.5px;text-align:right}
+.sbwrap .filter input{width:100%;min-height:30px;padding:6px 9px;border:1px solid var(--rule-strong);border-radius:1px;background:transparent;color:var(--ink);font-family:var(--font-mono);font-size:10.5px}
+.sbwrap .groups{margin-top:9px;border-top:1px solid var(--rule-strong)}
+.sbwrap .group{border-bottom:1px dashed var(--rule-strong)}
+.sbwrap .group > summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:7px 2px;cursor:pointer;list-style:none;color:var(--accent)}
+.sbwrap .gtitle{font-size:12.5px;font-weight:600;color:var(--ink)}
+.sbwrap .gmeta{font-family:var(--font-mono);font-size:9.5px;color:var(--muted)}
+.sbwrap .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:2px 0 10px}
+.sbwrap .tool{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border:1px solid var(--rule-strong);border-radius:1px;background:transparent;text-align:left;cursor:pointer;color:var(--ink)}
+.sbwrap .tool:hover{border-color:var(--accent);color:var(--accent)}
+.sbwrap .wide{grid-column:1/-1}
+.sbwrap .tname{font-size:12.5px;font-weight:500}
+.sbwrap .tnote{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em;color:var(--muted)}
+.sbwrap .tabs{display:flex;gap:4px;margin-top:8px}
+.sbwrap .tab{flex:1;padding:4px 2px;border:1px solid var(--rule);border-radius:1px;background:transparent;font-family:var(--font-mono);font-size:9.5px;color:var(--muted);cursor:pointer}
+.sbwrap .tab.on{border-color:var(--accent);color:var(--accent)}
+.sbwrap .log{margin-top:6px;height:150px;overflow:auto;border:1px solid var(--rule);border-radius:1px;background:var(--surface-2);padding:5px 6px;font-family:var(--font-mono);font-size:10px;line-height:1.5}
+.sbwrap .logline{display:grid;grid-template-columns:60px 12px 62px 1fr;column-gap:6px;padding:2px 0}
+.sbwrap .lt{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbwrap .ll{text-align:center;font-weight:500}
+.sbwrap .ltag{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbwrap .i .ll{color:var(--ok)} .sbwrap .d .ll{color:var(--level-debug)} .sbwrap .e .ll{color:var(--err)}
+.sbwrap .foot{margin-top:22px;padding-top:10px;border-top:2px solid var(--ink);font-family:var(--font-mono);font-size:9.5px;color:var(--muted)}
+.sbcap{padding:12px 26px 4px;font-family:var(--font-cond);font-size:15px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:#fff}
+</style>
+
+<div class="sbcap">Sidebar launcher — Light</div>
+<div class="sbrow">
+  <div class="T light sbwrap">
+    <div class="masthead2">
+      <div class="mark2">&gt;_</div>
+      <div class="brand2"><h1>Air Flutter</h1><p>wireless adb · mirror</p></div>
+      <span class="ver">v3.3.0</span>
+    </div>
+    <div class="acts">
+      <button class="ghost">Open full panel</button>
+      <button class="primary">Connect device <span>→</span></button>
+      <button class="ghost">Flutter doctor</button>
+    </div>
+    <section>
+      <div class="cardhead"><span class="lbl">Live device</span><button class="iconb">⟳</button></div>
+      <div class="dev">
+        <div class="model">Pixel 7 Pro<span class="kind">wifi</span></div>
+        <div class="serial">44201FDH2009KQ · 192.168.1.24:5555</div>
+        <div class="gauge"><span class="track"><span class="fill"></span></span><span class="gval">86%</span></div>
+        <div class="meta">online · android 14 · api 34</div>
+        <div class="rows">
+          <div><dt>temp</dt><dd>31.4 °C</dd></div>
+          <div><dt>wi-fi</dt><dd>HomeNet-5G</dd></div>
+          <div><dt>resolution</dt><dd>1080 × 2400</dd></div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="cardhead"><span class="lbl">Tools</span><span class="lbl">28</span></div>
+      <div class="filter"><input placeholder="filter tools…"></div>
+      <div class="groups">
+        <details class="group" open><summary><span class="gtitle">Mirroring</span><span class="gmeta">4</span></summary>
+          <div class="grid">
+            <button class="tool"><span class="tname">Mirror</span><span class="tnote">standard</span></button>
+            <button class="tool"><span class="tname">Screen off</span><span class="tnote">mirror</span></button>
+            <button class="tool wide"><span class="tname">Virtual display</span><span class="tnote">phone stays off</span></button>
+          </div>
+        </details>
+        <details class="group"><summary><span class="gtitle">Diagnostics</span><span class="gmeta">6</span></summary></details>
+      </div>
+    </section>
+    <section>
+      <div class="cardhead"><span class="lbl">Device log</span><span class="lbl">live</span></div>
+      <div class="tabs"><button class="tab on">verbose</button><button class="tab">debug</button><button class="tab">info</button><button class="tab">error</button></div>
+      <div class="log">
+        <div class="logline i"><span class="lt">12:04:01</span><span class="ll">I</span><span class="ltag">flutter</span><span>Attaching to device 44201FDH</span></div>
+        <div class="logline d"><span class="lt">12:04:02</span><span class="ll">D</span><span class="ltag">adb</span><span>device ready</span></div>
+        <div class="logline i"><span class="lt">12:04:03</span><span class="ll">I</span><span class="ltag">gradle</span><span>assembleDebug done 18.4s</span></div>
+        <div class="logline e"><span class="lt">12:04:04</span><span class="ll">E</span><span class="ltag">socket</span><span>connection reset by peer</span></div>
+      </div>
+    </section>
+    <div class="foot">Air Flutter · MIT</div>
+  </div>
+
+  <div class="T dark sbwrap">
+    <div class="masthead2">
+      <div class="mark2">&gt;_</div>
+      <div class="brand2"><h1>Air Flutter</h1><p>wireless adb · mirror</p></div>
+      <span class="ver">v3.3.0</span>
+    </div>
+    <div class="acts">
+      <button class="ghost">Open full panel</button>
+      <button class="primary">Connect device <span>→</span></button>
+      <button class="ghost">Flutter doctor</button>
+    </div>
+    <section>
+      <div class="cardhead"><span class="lbl">Live device</span><button class="iconb">⟳</button></div>
+      <div class="dev">
+        <div class="model">Pixel 7 Pro<span class="kind">wifi</span></div>
+        <div class="serial">44201FDH2009KQ · 192.168.1.24:5555</div>
+        <div class="gauge"><span class="track"><span class="fill"></span></span><span class="gval">86%</span></div>
+        <div class="meta">online · android 14 · api 34</div>
+        <div class="rows">
+          <div><dt>temp</dt><dd>31.4 °C</dd></div>
+          <div><dt>wi-fi</dt><dd>HomeNet-5G</dd></div>
+          <div><dt>resolution</dt><dd>1080 × 2400</dd></div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="cardhead"><span class="lbl">Tools</span><span class="lbl">28</span></div>
+      <div class="filter"><input placeholder="filter tools…"></div>
+      <div class="groups">
+        <details class="group" open><summary><span class="gtitle">Mirroring</span><span class="gmeta">4</span></summary>
+          <div class="grid">
+            <button class="tool"><span class="tname">Mirror</span><span class="tnote">standard</span></button>
+            <button class="tool"><span class="tname">Screen off</span><span class="tnote">mirror</span></button>
+            <button class="tool wide"><span class="tname">Virtual display</span><span class="tnote">phone stays off</span></button>
+          </div>
+        </details>
+        <details class="group"><summary><span class="gtitle">Diagnostics</span><span class="gmeta">6</span></summary></details>
+      </div>
+    </section>
+    <section>
+      <div class="cardhead"><span class="lbl">Device log</span><span class="lbl">live</span></div>
+      <div class="tabs"><button class="tab on">verbose</button><button class="tab">debug</button><button class="tab">info</button><button class="tab">error</button></div>
+      <div class="log">
+        <div class="logline i"><span class="lt">12:04:01</span><span class="ll">I</span><span class="ltag">flutter</span><span>Attaching to device 44201FDH</span></div>
+        <div class="logline d"><span class="lt">12:04:02</span><span class="ll">D</span><span class="ltag">adb</span><span>device ready</span></div>
+        <div class="logline i"><span class="lt">12:04:03</span><span class="ll">I</span><span class="ltag">gradle</span><span>assembleDebug done 18.4s</span></div>
+        <div class="logline e"><span class="lt">12:04:04</span><span class="ll">E</span><span class="ltag">socket</span><span>connection reset by peer</span></div>
+      </div>
+    </section>
+    <div class="foot">Air Flutter · MIT</div>
+  </div>
+</div>
+
+</body>
+</html>

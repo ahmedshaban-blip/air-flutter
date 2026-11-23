@@ -33,6 +33,15 @@ export function getProxyModalHtml(): string {
                         </div>
                     </div>
 
+                    <!-- State-aware restore control -->
+                    <div class="state-lab-restore" id="networkRestoreBar" data-state="idle">
+                        <span class="state-lab-restore-dot" id="networkRestoreDot" aria-hidden="true"></span>
+                        <span class="state-lab-restore-text" id="networkRestoreText">Network at defaults</span>
+                        <button class="btn btn-quiet" id="networkRestoreBtn" type="button" disabled>
+                            <i class="fas fa-arrow-rotate-left"></i> Restore defaults
+                        </button>
+                    </div>
+
                     <!-- Flutter Dev Proxy Routing Notice -->
                     <div class="state-lab-notice">
                         <div class="state-lab-notice-head">
@@ -55,9 +64,6 @@ export function getProxyModalHtml(): string {
                             <h3 class="state-lab-card-title">
                                 <i class="fas fa-flask"></i> Screen State Testing
                             </h3>
-                            <button class="btn btn-quiet btn-sm" id="resetNetworkSimulationBtn" type="button" title="Restore network to normal">
-                                <i class="fas fa-arrow-rotate-left"></i> Reset to Normal
-                            </button>
                         </div>
 
                         <!-- A. Offline State Testing -->

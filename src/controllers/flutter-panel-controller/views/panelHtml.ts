@@ -150,13 +150,13 @@ export function getPanelWebviewContent(
         <style id="air-flutter-bundled-css">
             /* Anti-FOUC critical styling: match editor theme immediately */
             html {
-                background: var(--vscode-editor-background, #0F110E);
-                color: var(--vscode-editor-foreground, #E9E5D8);
+                background: var(--vscode-editor-background, #0A1013);
+                color: var(--vscode-editor-foreground, #E4EDF0);
             }
             body {
-                background: var(--paper, var(--vscode-editor-background, #0F110E));
-                color: var(--ink, var(--vscode-editor-foreground, #E9E5D8));
-                font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+                background: var(--paper, var(--vscode-editor-background, #0A1013));
+                color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
+                font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
             }
             ${embeddedPanelCss}
         </style>
@@ -188,15 +188,23 @@ export function getPanelWebviewContent(
         <link href="${airFlutterCssUri}" rel="stylesheet">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
         <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
         <noscript>
-            <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+            <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
             <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
         </noscript>
     </head>
-    <body>
-        <div class="ff-shell">
+    <body aria-busy="true">
+        <div id="panelInitialLoading" class="panel-initial-loading" role="status" aria-live="polite" aria-label="Loading Air Flutter">
+            <div class="panel-initial-loading-mark" aria-hidden="true">
+                <span class="panel-initial-loading-spinner"></span>
+                <span class="panel-initial-loading-prompt">&gt;_</span>
+            </div>
+            <strong>Loading Air Flutter</strong>
+            <span>Reading workspace and device state…</span>
+        </div>
+        <div class="ff-shell" inert>
             <header class="ff-masthead">
                 <div class="ff-brand">
                     <svg class="ff-mark" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
@@ -226,8 +234,12 @@ export function getPanelWebviewContent(
                             aria-expanded="false" aria-controls="panelJumpResults" role="combobox"
                             aria-autocomplete="list" aria-activedescendant="">
                         <kbd class="ff-jump-kbd" aria-hidden="true">/</kbd>
+                        <div id="panelJumpResults" class="ff-jump-results" role="listbox" aria-label="Matching tools" hidden></div>
                     </div>
-                    <div id="panelJumpResults" class="ff-jump-results" role="listbox" aria-label="Matching tools" hidden></div>
+                    <button class="ff-refresh-btn" id="panelRefreshBtn" type="button" aria-label="Refresh Workspace" title="Refresh Workspace">
+                        <i class="fas fa-rotate" aria-hidden="true"></i>
+                        <span class="ff-refresh-label">Refresh</span>
+                    </button>
                 </div>
 
                 <div class="ff-tabs" role="tablist" aria-label="Air Flutter tools">
@@ -245,10 +257,10 @@ export function getPanelWebviewContent(
                     </div>
                     <div class="ff-tab-group" role="presentation">
                         <span class="ff-tab-group-label" aria-hidden="true">Ship</span>
-                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="assets">Assets &amp; Media</button>
-                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="deep-links">Deep Links</button>
-                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="permissions">Permissions</button>
                         <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="cleanup">Code Cleanup</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="assets">Assets &amp; Media</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="permissions">Permissions</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="deep-links">Deep Links</button>
                     </div>
                 </div>
             </nav>
@@ -332,30 +344,6 @@ export function getPanelWebviewContent(
                         </div>
                         <div id="localhostBridgeRules" class="localhost-rules" aria-live="polite"><p class="empty">No active forwards</p></div>
                     </div>
-
-                    <div class="ff-section" aria-label="Reset app state">
-                        <div class="ff-section-head">
-                            <h2>Reset app state</h2>
-                            <button class="link-btn" id="pickAppPackageBtn" type="button">Package</button>
-                        </div>
-                        <p class="app-state-pkg" id="appStatePackage" data-state="empty">detecting package…</p>
-                        <div class="app-state-actions">
-                            <button class="btn btn-primary btn-block" id="inspectAppStorageBtn" type="button" onclick="airFlutter.openStorageInspectorModal()">
-                                <i class="fas fa-folder-tree"></i> Explore &amp; Edit Storage
-                            </button>
-                            <button class="btn btn-quiet btn-block" id="clearAppCacheBtn" type="button">
-                                <i class="fas fa-broom"></i> Clear cache
-                            </button>
-                            <button class="btn btn-quiet btn-block" id="resetAppDatabasesBtn" type="button">
-                                <i class="fas fa-database"></i> Reset database
-                            </button>
-                            <button class="btn btn-danger btn-block" id="factoryResetAppBtn" type="button">
-                                <i class="fas fa-triangle-exclamation"></i> Factory reset (pm clear)
-                            </button>
-                        </div>
-                        <p class="app-state-help">Wipes cache, databases or the whole sandbox over ADB — no reinstall needed. A confirmation is required before anything is erased.</p>
-                        <p class="app-state-status" id="appStateStatus" role="status" hidden></p>
-                    </div>
                 </section>
 
                 <!-- Commands and activity -->
@@ -403,48 +391,14 @@ export function getPanelWebviewContent(
                                         <span><span class="cmd-label">Build app bundle</span><span class="cmd-run">flutter build appbundle</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="cleanProject" onclick="airFlutter.executeFlutterCommand('cleanProject')">
-                                        <i class="cmd-icon fas fa-broom"></i>
-                                        <span><span class="cmd-label">Clean project</span><span class="cmd-run">flutter clean</span></span>
-                                        <i class="cmd-go fas fa-arrow-right"></i>
-                                    </button>
                                     <button class="cmd" type="button" data-command="installApk" onclick="airFlutter.executeFlutterCommand('installApk')">
                                         <i class="cmd-icon fas fa-file-arrow-up"></i>
                                         <span><span class="cmd-label">Install APK</span><span class="cmd-run">adb install -r</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                </div>
-                            </details>
-
-                            <details class="ff-group cmd-group-disclosure">
-                                <summary class="ff-subhead">
-                                    <h3>Release</h3>
-                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
-                                </summary>
-                                <div class="cmd-list">
-                                    <button class="cmd" type="button" data-command="generateWorkflow" onclick="airFlutter.openWorkflowModal()">
-                                        <i class="cmd-icon fab fa-github"></i>
-                                        <span><span class="cmd-label">GitHub Workflow</span><span class="cmd-run">CI/CD APK Builder</span></span>
-                                        <i class="cmd-go fas fa-arrow-right"></i>
-                                    </button>
-                                    <button class="cmd" type="button" data-command="signingKey" onclick="airFlutter.openSigningKeyModal()">
-                                        <i class="cmd-icon fas fa-key"></i>
-                                        <span><span class="cmd-label">Signing Key Studio</span><span class="cmd-run">create Android upload key</span></span>
-                                        <i class="cmd-go fas fa-arrow-right"></i>
-                                    </button>
-                                    <button class="cmd" type="button" data-command="flavorsModal" onclick="airFlutter.openFlavorsModal()">
-                                        <i class="cmd-icon fas fa-layer-group"></i>
-                                        <span><span class="cmd-label">Flutter Flavors</span><span class="cmd-run">manage, run &amp; build</span></span>
-                                        <i class="cmd-go fas fa-arrow-right"></i>
-                                    </button>
-                                    <button class="cmd" type="button" data-command="apkSizeModal" onclick="airFlutter.openApkSizeModal()">
-                                        <i class="cmd-icon fas fa-boxes-packing"></i>
-                                        <span><span class="cmd-label">Size Analyzer</span><span class="cmd-run">APK/AAB binary composition</span></span>
-                                        <i class="cmd-go fas fa-arrow-right"></i>
-                                    </button>
-                                    <button class="cmd" type="button" data-command="pubHealthModal" onclick="airFlutter.openPubHealthModal()">
-                                        <i class="cmd-icon fas fa-stethoscope"></i>
-                                        <span><span class="cmd-label">Pub Health</span><span class="cmd-run">dependencies &amp; outdated check</span></span>
+                                    <button class="cmd" type="button" data-command="cleanProject" onclick="airFlutter.executeFlutterCommand('cleanProject')">
+                                        <i class="cmd-icon fas fa-broom"></i>
+                                        <span><span class="cmd-label">Clean project</span><span class="cmd-run">flutter clean</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
                                 </div>
@@ -512,7 +466,65 @@ export function getPanelWebviewContent(
                                     </button>
                                 </div>
                             </details>
+
+                            <details class="ff-group cmd-group-disclosure">
+                                <summary class="ff-subhead">
+                                    <h3>Release &amp; ship</h3>
+                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
+                                </summary>
+                                <div class="cmd-list">
+                                    <button class="cmd" type="button" data-command="generateWorkflow" onclick="airFlutter.openWorkflowModal()">
+                                        <i class="cmd-icon fab fa-github"></i>
+                                        <span><span class="cmd-label">GitHub Workflow</span><span class="cmd-run">CI/CD APK Builder</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="signingKey" onclick="airFlutter.openSigningKeyModal()">
+                                        <i class="cmd-icon fas fa-key"></i>
+                                        <span><span class="cmd-label">Signing Key Studio</span><span class="cmd-run">create Android upload key</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="flavorsModal" onclick="airFlutter.openFlavorsModal()">
+                                        <i class="cmd-icon fas fa-layer-group"></i>
+                                        <span><span class="cmd-label">Flutter Flavors</span><span class="cmd-run">manage, run &amp; build</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="apkSizeModal" onclick="airFlutter.openApkSizeModal()">
+                                        <i class="cmd-icon fas fa-boxes-packing"></i>
+                                        <span><span class="cmd-label">Size Analyzer</span><span class="cmd-run">APK/AAB binary composition</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="pubHealthModal" onclick="airFlutter.openPubHealthModal()">
+                                        <i class="cmd-icon fas fa-stethoscope"></i>
+                                        <span><span class="cmd-label">Pub Health</span><span class="cmd-run">dependencies &amp; outdated check</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+                            </details>
                         </div>
+                    </div>
+
+                    <div class="ff-section" aria-label="Reset app state">
+                        <div class="ff-section-head">
+                            <h2>Reset app state</h2>
+                            <button class="link-btn" id="pickAppPackageBtn" type="button">Package</button>
+                        </div>
+                        <p class="app-state-pkg" id="appStatePackage" data-state="empty">detecting package…</p>
+                        <div class="app-state-actions">
+                            <button class="btn btn-primary btn-block" id="inspectAppStorageBtn" type="button" onclick="airFlutter.openStorageInspectorModal()">
+                                <i class="fas fa-folder-tree"></i> Explore &amp; Edit Storage
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="clearAppCacheBtn" type="button">
+                                <i class="fas fa-broom"></i> Clear cache
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="resetAppDatabasesBtn" type="button">
+                                <i class="fas fa-database"></i> Reset database
+                            </button>
+                            <button class="btn btn-danger btn-block" id="factoryResetAppBtn" type="button">
+                                <i class="fas fa-triangle-exclamation"></i> Factory reset (pm clear)
+                            </button>
+                        </div>
+                        <p class="app-state-help">Wipes cache, databases or the whole sandbox over ADB — no reinstall needed. A confirmation is required before anything is erased.</p>
+                        <p class="app-state-status" id="appStateStatus" role="status" hidden></p>
                     </div>
 
                     <div class="ff-section">
@@ -1030,14 +1042,15 @@ ${getPubHealthModalHtml()}
                 }
             };
 
+            // Feature modules send hydration requests during construction, before DOMContentLoaded.
+            if (typeof acquireVsCodeApi !== 'undefined') {
+                window.vscode = acquireVsCodeApi();
+            } else {
+                document.body.classList.add('no-vscode-api');
+            }
+
             window.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('js-loaded');
-
-                if (typeof acquireVsCodeApi !== 'undefined') {
-                    window.vscode = acquireVsCodeApi();
-                } else {
-                    document.body.classList.add('no-vscode-api');
-                }
 
                 const darkModeToggle = document.getElementById('darkModeToggle');
                 const isDarkMode = localStorage.getItem('airFlutterDarkMode') === 'true';

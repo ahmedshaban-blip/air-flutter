@@ -106,7 +106,7 @@
     border: 1px dashed var(--rule);
     border-radius: 4px;
     padding: 4px 8px;
-    color: var(--primary, #007acc);
+    color: var(--primary, #0A7C8A);
     display: flex;
     align-items: center;
     gap: 6px;

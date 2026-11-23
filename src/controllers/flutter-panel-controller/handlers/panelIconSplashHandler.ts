@@ -9,7 +9,11 @@ import {
   SplashConfig,
   IconAssetRecord,
   SplashAssetRecord,
-  SplashBackgroundFit
+  SplashBackgroundFit,
+  SplashCornerMode,
+  SplashCornerRadii,
+  ConfigTarget,
+  ConfigConflict
 } from '../../../domain/icon-splash-studio';
 import { PanelHandlerContext } from './panelCompatHandler';
 import { runVisibleTask } from '../../../infra/vscode/run-visible-task';
@@ -19,6 +23,47 @@ export class PanelIconSplashHandler {
 
   constructor(private readonly ctx: PanelHandlerContext) {
     this.service = new IconSplashStudioService();
+  }
+
+  /**
+   * Explains a `flutter_launcher_icons` / `flutter_native_splash` source clash in a
+   * modal and offers to remove the shadowed block for the user. Returns true when
+   * the caller should retry the write with `replaceConflictingBlock`.
+   *
+   * The `removable-block` clash (a pubspec block shadowing the standalone file the
+   * user asked for) is auto-fixable and reversible: the apply already restored its
+   * backup before reaching here, and removal only touches the pubspec block. The
+   * `shadowing-file` clash is not touched: the user is told exactly what to move.
+   */
+  private async promptConfigConflict(cwd: string, conflict: ConfigConflict, asset: 'icon' | 'splash'): Promise<boolean> {
+    const autoFixable = conflict.kind === 'removable-block' && conflict.sourceFile === 'pubspec.yaml';
+    if (!autoFixable) {
+      await vscode.window.showWarningMessage(
+        `Air Flutter found a conflicting ${conflict.packageName} configuration.\n\n`
+        + `${conflict.sourceFile} already exists and takes precedence over ${conflict.targetFile}, so the requested file would be ignored.\n`
+        + `Move or delete ${conflict.sourceFile}, then generate again.`,
+        { modal: true },
+        'OK'
+      );
+      return false;
+    }
+    const noun = asset === 'splash' ? 'splash' : 'icon';
+    const choice = await vscode.window.showWarningMessage(
+      `Air Flutter found a conflicting ${conflict.packageName} configuration while generating ${noun} assets.\n\n`
+      + `pubspec.yaml already contains a ${conflict.packageName} block. `
+      + `The package prefers ${conflict.targetFile}, so that block would be ignored and the two sources would contradict each other.`,
+      { modal: true },
+      'Remove the pubspec block automatically',
+      'I will remove it myself'
+    );
+    if (choice !== 'Remove the pubspec block automatically') return false;
+    const removal = this.service.removeConflictingBlock(cwd, conflict);
+    if (!removal.ok) {
+      this.ctx.showErrorMessage(removal.message);
+      return false;
+    }
+    this.ctx.postStatus(removal.message, 'info');
+    return true;
   }
 
   /** Validates a PNG produced by the webview conversion step. */
@@ -66,6 +111,7 @@ export class PanelIconSplashHandler {
    */
   private buildSavedAssetsPayload(cwd: string): { savedIcon?: unknown; savedSplash?: unknown } {
     const state = this.service.readState(cwd);
+    const discovered = this.service.discoverProjectAssets(cwd);
     const toDataUrl = (relativePath?: string): string | undefined => {
       const image = this.service.readStateImage(cwd, relativePath);
       return image.base64 ? `data:image/png;base64,${image.base64}` : undefined;
@@ -77,14 +123,46 @@ export class PanelIconSplashHandler {
           backgroundDataUrl: toDataUrl(state.icon.backgroundImagePath),
           monochromeDataUrl: toDataUrl(state.icon.monochromeImagePath)
         }
-      : undefined;
+      : discovered.icon
+        ? {
+            source: 'project',
+            mode: 'packages',
+            applyAndroid: discovered.icon.applyAndroid,
+            applyIos: discovered.icon.applyIos,
+            backgroundMode: 'color',
+            backgroundColorHex: discovered.icon.backgroundColorHex,
+            gradientStops: [],
+            gradientAngle: 180,
+            foregroundImagePath: discovered.icon.imagePath,
+            foregroundDataUrl: discovered.icon.dataUrl,
+            config: discovered.icon.config,
+            detectedFrom: discovered.icon.detectedFrom,
+            generatedAt: discovered.icon.modifiedAt
+          }
+        : undefined;
     const savedSplash = state.splash
       ? {
           ...state.splash,
           artworkDataUrl: toDataUrl(state.splash.artworkImagePath),
           backgroundDataUrl: toDataUrl(state.splash.backgroundImagePath)
         }
-      : undefined;
+      : discovered.splash
+        ? {
+            source: 'project',
+            backgroundColorHex: discovered.splash.backgroundColorHex,
+            fullscreen: discovered.splash.fullscreen,
+            useAppIcon: false,
+            splashScale: 45,
+            backgroundFit: 'cover',
+            artworkImagePath: discovered.splash.imagePath,
+            artworkDataUrl: discovered.splash.dataUrl,
+            backgroundImagePath: discovered.splash.backgroundImagePath,
+            backgroundDataUrl: discovered.splash.backgroundDataUrl,
+            config: discovered.splash.config,
+            detectedFrom: discovered.splash.detectedFrom,
+            generatedAt: discovered.splash.modifiedAt
+          }
+        : undefined;
     return { savedIcon, savedSplash };
   }
 
@@ -105,6 +183,16 @@ export class PanelIconSplashHandler {
     iosMasterBase64?: string;
     /** Full flutter_launcher_icons option set. Written verbatim in packages mode. */
     launcherIconsConfig?: LauncherIconsConfig;
+    /** Live source images the panel selected that already exist in the project. */
+    reusePaths?: {
+      androidLegacy?: string;
+      androidForeground?: string;
+      androidBackground?: string;
+      androidMonochrome?: string;
+      ios?: string;
+    };
+    /** Where package config is written: pubspec (default) or a standalone flutter_launcher_icons.yaml. */
+    configTarget?: ConfigTarget;
     /** Re-editable record persisted after a successful apply. */
     record?: {
       backgroundMode?: 'color' | 'gradient' | 'image';
@@ -156,11 +244,21 @@ export class PanelIconSplashHandler {
       androidBackgroundMasterBase64: payload.androidBackgroundMasterBase64,
       androidMonochromeMasterBase64: payload.androidMonochromeMasterBase64,
       iosMasterBase64: payload.iosMasterBase64,
-      launcherIconsConfig: payload.launcherIconsConfig
+      launcherIconsConfig: payload.launcherIconsConfig,
+      reusePaths: payload.reusePaths,
+      configTarget: payload.configTarget === 'file' ? 'file' : 'pubspec'
     };
 
     this.ctx.postStatus('Creating icon backup and applying generated assets...', 'info');
-    const result = this.service.applyIconStudio(options);
+    let result = this.service.applyIconStudio(options);
+    if (!result.ok && result.conflict) {
+      const resolved = await this.promptConfigConflict(cwd, result.conflict, 'icon');
+      if (!resolved) {
+        this.ctx.getPanel()?.webview.postMessage({ command: 'iconStudioApplyCancelled' });
+        return;
+      }
+      result = this.service.applyIconStudio({ ...options, replaceConflictingBlock: true });
+    }
     if (!result.ok) {
       this.ctx.showErrorMessage(`App Icon Studio: ${result.message}`);
       this.ctx.getPanel()?.webview.postMessage({ command: 'iconStudioApplied', success: false, message: result.message });
@@ -224,7 +322,8 @@ export class PanelIconSplashHandler {
         foregroundImagePath: undefined,
         backgroundImagePath: undefined,
         monochromeImagePath: undefined,
-        config: options.launcherIconsConfig
+        config: options.launcherIconsConfig,
+        configTarget: options.configTarget ?? 'pubspec'
       };
       this.service.saveIconRecord(cwd, assetRecord, {
         foregroundBase64: record?.foregroundBase64,
@@ -239,7 +338,14 @@ export class PanelIconSplashHandler {
   private persistSplashRecord(
     cwd: string,
     options: SplashStudioApplyOptions,
-    record?: { useAppIcon?: boolean; splashScale?: number; artworkBase64?: string }
+    record?: {
+      useAppIcon?: boolean;
+      splashScale?: number;
+      splashCornerMode?: SplashCornerMode;
+      splashUniformRadius?: number;
+      splashCornerRadii?: SplashCornerRadii;
+      artworkBase64?: string;
+    }
   ): void {
     try {
       const assetRecord: Omit<SplashAssetRecord, 'generatedAt'> = {
@@ -247,8 +353,12 @@ export class PanelIconSplashHandler {
         fullscreen: options.fullscreen === true,
         useAppIcon: record?.useAppIcon !== false,
         splashScale: record?.splashScale ?? 45,
+        splashCornerMode: record?.splashCornerMode ?? 'original',
+        splashUniformRadius: record?.splashUniformRadius ?? 16,
+        splashCornerRadii: record?.splashCornerRadii ?? { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },
         backgroundFit: options.backgroundFit ?? 'cover',
         config: options.config,
+        configTarget: options.configTarget ?? 'pubspec',
         artworkImagePath: undefined,
         backgroundImagePath: undefined
       };
@@ -319,9 +429,19 @@ export class PanelIconSplashHandler {
     backgroundImageBase64?: string;
     backgroundFit?: SplashBackgroundFit;
     config?: SplashConfig;
+    /** Live splash source images the panel selected that already exist in the project. */
+    reusePaths?: {
+      artwork?: string;
+      background?: string;
+    };
+    /** Where splash config is written: pubspec (default) or a standalone flutter_native_splash.yaml. */
+    configTarget?: ConfigTarget;
     record?: {
       useAppIcon?: boolean;
       splashScale?: number;
+      splashCornerMode?: SplashCornerMode;
+      splashUniformRadius?: number;
+      splashCornerRadii?: SplashCornerRadii;
       artworkBase64?: string;
     };
   }): Promise<void> {
@@ -353,10 +473,20 @@ export class PanelIconSplashHandler {
       fullscreen: payload.fullscreen !== false,
       backgroundImageBase64: payload.backgroundImageBase64,
       backgroundFit: payload.backgroundFit,
-      config: payload.config
+      config: payload.config,
+      reusePaths: payload.reusePaths,
+      configTarget: payload.configTarget === 'file' ? 'file' : 'pubspec'
     };
     this.ctx.postStatus('Creating splash snapshot and preparing flutter_native_splash...', 'info');
-    const result = this.service.prepareSplashStudio(options);
+    let result = this.service.prepareSplashStudio(options);
+    if (!result.ok && result.conflict) {
+      const resolved = await this.promptConfigConflict(cwd, result.conflict, 'splash');
+      if (!resolved) {
+        this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplyCancelled' });
+        return;
+      }
+      result = this.service.prepareSplashStudio({ ...options, replaceConflictingBlock: true });
+    }
     if (!result.ok) {
       this.ctx.showErrorMessage(result.message);
       this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplied', success: false, message: result.message });
