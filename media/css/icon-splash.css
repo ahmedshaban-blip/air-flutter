@@ -361,6 +361,13 @@
 }
 .is-transform-scope button { margin-left: auto; }
 
+.is-transform-scope-hint {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.45;
+}
+
 .is-range-control { display: grid; gap: 6px; }
 .is-range-control > span {
     display: flex;

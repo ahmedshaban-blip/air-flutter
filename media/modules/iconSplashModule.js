@@ -1441,30 +1441,37 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
-     * Android 12 clips the splash icon to a circle, so a scale above the
-     * inscribed square (≈70%) loses the corners on that platform only. The
-     * warning states what is lost and stops short of forcing a change.
+     * Android 12 clips the splash icon to a circle, so artwork whose opaque
+     * corners reach past the circle loses those corners on that platform only.
+     *
+     * The test is content-aware: it measures the artwork's own opaque bounds
+     * against the circle instead of comparing the scalar scale to a fixed ratio,
+     * so a crest or round mark that is empty at its corners is not flagged. The
+     * warning names the platform and the real numbers, and stops short of forcing
+     * a change.
      */
     updateSplashScaleWarning() {
         const warning = document.getElementById('splashScaleWarning');
         const button = document.getElementById('fitSplashScaleBtn');
         if (!warning) return;
         const android12Scale = this.resolveSplashTransform('android12').scale;
-        const overflowing = this.isSplashScaleOverflowing(android12Scale);
-        warning.hidden = !overflowing;
-        if (button) button.hidden = !overflowing;
-        if (overflowing) {
-            const ceiling = this.splashScaleCeiling('android12');
+        const overflow = this.splashArtworkOverflow(android12Scale, 'android12');
+        warning.hidden = !overflow.overflowing;
+        if (button) button.hidden = !overflow.overflowing;
+        if (overflow.overflowing) {
             const clipDp = this.getSplashPreviewConfig('android12').iconBackgroundColor ? 160 : 192;
-            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${android12Scale}% the corners are clipped. Legacy Android and iOS keep the full artwork.`;
-            if (button) button.textContent = `Fit to ${ceiling}% for Android 12`;
+            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${android12Scale}% the artwork reaches ${Math.round(overflow.cornerRadius * 100)}% of the circle, so its outer corners are clipped. Legacy Android and iOS keep the full artwork.`;
+            if (button) button.textContent = `Fit to ${overflow.safeScale}% for Android 12`;
         }
     }
 
     /** Applies the Android 12 safe scale to the Android 12 platform. */
     fitSplashScaleToCircle() {
-        const ceiling = this.splashScaleCeiling('android12');
-        this.setSplashTransform({ scale: ceiling }, 'android12');
+        const overflow = this.splashArtworkOverflow(
+            this.resolveSplashTransform('android12').scale,
+            'android12'
+        );
+        this.setSplashTransform({ scale: overflow.safeScale }, 'android12');
         this.updateSplashScaleWarning();
     }
 
@@ -2492,16 +2499,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
-     * Android 12 masks the centre icon into a 192 dp circle inside the 288 dp
-     * asset (160 dp inside 240 dp when `icon_background_color` is set). Because
-     * `Artwork scale` is now a percentage of the visible window, 100% fills that
-     * window exactly; anything above 100% would spill outside it, and the largest
-     * square that survives the circular mask is 1/√2 of the window (≈ 70.7%).
-     * Legacy Android and iOS never clip, so they keep the full range.
+     * The hard outer bound for the scale slider.
+     *
+     * Android 12 used to cap at the inscribed square of the circle (100/√2),
+     * but that is a full-square worst case: a crest or round mark can be larger
+     * and still never be clipped. The real limit is content-aware and surfaced
+     * through `splashArtworkOverflow` / the warning, so the slider itself keeps
+     * the full range on every platform.
      */
     splashScaleCeiling(kind = 'android12') {
-        if (kind !== 'android12') return 100;
-        return Math.floor(100 / Math.SQRT2);
+        void kind;
+        return 100;
     }
 
     /** Clamps a scale to the slider range, then to the platform ceiling. */
@@ -2732,6 +2740,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             badge.textContent = overridden ? 'Custom' : 'Linked to All';
             badge.classList.toggle('is-custom', overridden);
         }
+        const hint = document.getElementById('splashTransformScopeHint');
+        if (hint) {
+            hint.textContent = platform === 'all'
+                ? 'Editing All: this scale applies to every platform that is still linked.'
+                : `Editing ${platform === 'android12' ? 'Android 12+' : 'Legacy / iOS'} only${overridden ? '' : ' (still linked to All)'}. The other platforms keep their own scale.`;
+        }
         const syncBtn = document.getElementById('syncSplashTransformBtn');
         if (syncBtn) {
             syncBtn.hidden = !isPlatform;
@@ -2739,9 +2753,71 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
     }
 
-    /** True when the chosen scale would spill outside the circular window. */
+    /**
+     * Whether the artwork's *visible* content spills outside the Android 12+
+     * circular window, using the same geometry the preview draws.
+     *
+     * A circle of diameter `D` only clips a square's corners; a logo that is
+     * empty at its corners (a crest, a round mark, a wordmark) can therefore be
+     * much larger than the full-square inscribed-square bound (D/√2 ≈ 70%) and
+     * still never be cut. So instead of comparing the scalar scale to a fixed
+     * ratio, this measures the artwork's own opaque bounds, scaled by the
+     * platform's draw size, and checks whether they cross the circle.
+     *
+     * Returns `{ overflowing, drawnDiameter, circleDiameter, opaqueScale,
+     * ratio, safeScale }` where `safeScale` is the scale at which the artwork's
+     * opaque bounds exactly touch the circle.
+     */
+    splashArtworkOverflow(scale, kind = 'android12') {
+        const window = this.splashVisibleFrame(kind);
+        const circleDiameter = 100 * window; // as a percentage of the asset frame
+        const numeric = Number(scale);
+        const value = Number.isFinite(numeric) ? numeric : 0;
+        const bounds = this.getSplashArtworkBounds();
+        const wide = bounds.width;
+        const tall = bounds.height;
+        const opaqueScale = Math.max(wide, tall);
+        // Half-extents of the artwork's opaque box, measured against the circle's
+        // diameter (100% of the visible window). The box stays inside the circle
+        // when its circumscribed radius (the distance to its corner) is within the
+        // circle's radius.
+        const halfW = (value / 100) * wide / 2;
+        const halfH = (value / 100) * tall / 2;
+        const boxRadius = Math.hypot(halfW, halfH); // fraction of the circle diameter
+        const overflowing = boxRadius > 0.5 + 1e-9;
+        const safeScale = boxRadius > 0 ? Math.floor((0.5 / boxRadius) * value) : 100;
+        return {
+            overflowing,
+            circleDiameter,
+            opaqueScale,
+            drawnDiameter: value,
+            cornerRadius: boxRadius * 2,
+            safeScale: Math.max(20, Math.min(100, safeScale)),
+            fullSquareOnly: opaqueScale >= 0.98 && Math.abs(wide - tall) < 0.02
+        };
+    }
+
+    /**
+     * The artwork's opaque bounding box as fractions of its square frame
+     * (0..1). Falls back to the full square when no alpha analysis is available,
+     * which is the conservative assumption.
+     */
+    getSplashArtworkBounds() {
+        const source = this.getSplashSource();
+        const bounds = source?.analysis?.bounds;
+        if (bounds && Number.isFinite(bounds.left) && Number.isFinite(bounds.right)
+            && Number.isFinite(bounds.top) && Number.isFinite(bounds.bottom)) {
+            const width = Math.max(0.02, Math.min(1, bounds.right - bounds.left));
+            const height = Math.max(0.02, Math.min(1, bounds.bottom - bounds.top));
+            return { width, height };
+        }
+        return { width: 1, height: 1 };
+    }
+
+    /** True when the chosen scale would spill the artwork outside the circle. */
     isSplashScaleOverflowing(value, kind = 'android12') {
-        return Number(value) > this.splashScaleCeiling(kind);
+        if (kind !== 'android12') return false;
+        return this.splashArtworkOverflow(value, kind).overflowing;
     }
 
     /**

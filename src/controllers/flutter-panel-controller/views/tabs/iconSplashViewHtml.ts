@@ -540,6 +540,7 @@ export function getIconSplashViewHtml(): string {
                             <span class="is-transform-scope-badge mono" id="splashTransformScopeBadge" hidden>Linked to All</span>
                             <button class="btn btn-quiet btn-xs" id="syncSplashTransformBtn" type="button" hidden disabled>Sync with All</button>
                         </div>
+                        <p class="is-transform-scope-hint" id="splashTransformScopeHint">All edits every platform. Pick Android 12+ or Legacy / iOS to give that platform its own artwork scale.</p>
                         <label class="is-range-control">
                             <span>Artwork scale <output id="splashScaleOutput" class="mono">45%</output></span>
                             <input type="range" id="splashScaleInput" min="20" max="100" value="45" step="1">
@@ -606,9 +607,9 @@ export function getIconSplashViewHtml(): string {
                         <div class="is-splash-preview-toolbar">
                             <fieldset class="is-layer-choice is-splash-preview-choice">
                                 <legend>Preview platform</legend>
-                                <label><input type="radio" name="splashPreviewPlatform" value="all" checked> All</label>
-                                <label><input type="radio" name="splashPreviewPlatform" value="android12"> Android 12+</label>
-                                <label><input type="radio" name="splashPreviewPlatform" value="legacy"> Legacy / iOS</label>
+                                <label title="Show and edit one artwork scale shared by every platform"><input type="radio" name="splashPreviewPlatform" value="all" checked> All</label>
+                                <label title="Edit only the Android 12+ artwork scale (192 dp circle inside the 288 dp asset)"><input type="radio" name="splashPreviewPlatform" value="android12"> Android 12+</label>
+                                <label title="Edit only the Legacy Android and iOS artwork scale (full 4x asset, never clipped)"><input type="radio" name="splashPreviewPlatform" value="legacy"> Legacy / iOS</label>
                             </fieldset>
                             <fieldset class="is-layer-choice is-splash-preview-choice">
                                 <legend>Preview theme</legend>

@@ -184,15 +184,10 @@ const near = (actual, expected, label, tolerance = 0.01) => {
   assert.strictEqual(layout.branding, null, 'branding is omitted when it is not configured');
 }
 
-// 7. `Artwork scale` is a percentage of the visible window, so the Android 12
-// ceiling is the inscribed square of that circular window (1/√2 ≈ 70.7%), not an
-// asset-frame ratio.
-assert.strictEqual(
-  moduleInstance.splashScaleCeiling('android12'),
-  Math.floor(100 / Math.SQRT2),
-  'ceiling is the inscribed square of the visible circular window'
-);
-assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 70);
+// 7. `Artwork scale` is a percentage of the visible window. The slider keeps the
+// full range on every platform; the real Android 12 limit is content-aware and
+// surfaced through the warning, not a fixed scalar ceiling.
+assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 100, 'the slider keeps the full range');
 assert.strictEqual(moduleInstance.splashScaleCeiling('androidLegacy'), 100);
 assert.strictEqual(
   moduleInstance.splashVisibleFrame('android12'),
@@ -203,6 +198,23 @@ assert.strictEqual(moduleInstance.splashVisibleFrame('legacyIos'), 1, 'legacy ne
 // A 100% Android 12 logo fills the 192 dp window, i.e. 2/3 of the 288 dp asset.
 near(moduleInstance.splashDrawSize(288, 100, 'android12'), 192, '100% fills the visible 192 dp window');
 near(moduleInstance.splashDrawSize(1024, 100, 'legacyIos'), 1024, '100% fills the full legacy asset');
+
+// 7b. The overflow check is content-aware: a crest that is empty at its corners
+// can exceed the full-square bound (70%) and still never be clipped.
+{
+  const crest = { analysis: { hasTransparency: true, bounds: { left: 0.12, top: 0.1, right: 0.88, bottom: 0.9 } } };
+  const square = { analysis: { bounds: { left: 0, top: 0, right: 1, bottom: 1 } } };
+  moduleInstance.iconStudioState.splash = crest;
+  moduleInstance.iconStudioState.splashUseAppIcon = false;
+  moduleInstance.iconStudioState.platformTransforms = moduleInstance.iconStudioState.platformTransforms || {};
+  moduleInstance.iconStudioState.splashPlatformTransforms = moduleInstance.iconStudioState.splashPlatformTransforms || {};
+  assert.strictEqual(moduleInstance.isSplashScaleOverflowing(80), false, 'a crest at 80% stays inside the circle');
+  moduleInstance.iconStudioState.splash = square;
+  assert.strictEqual(moduleInstance.isSplashScaleOverflowing(80), true, 'a full square at 80% does clip its corners');
+  assert.strictEqual(moduleInstance.isSplashScaleOverflowing(60), false, 'a full square at 60% fits');
+  moduleInstance.iconStudioState.splash = null;
+  moduleInstance.iconStudioState.splashUseAppIcon = true;
+}
 
 // 8. The toolbar controls ship and drive the state, theme and guide toggles.
 const platformRadio = window.document.querySelector('input[name="splashPreviewPlatform"][value="android12"]');

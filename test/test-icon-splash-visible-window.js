@@ -44,7 +44,7 @@ const near = (actual, expected, label, tolerance = 1e-9) => assert.ok(
     'a 100% Android 12 artifact never exceeds the visible circle'
   );
 
-  near(moduleInstance.splashScaleCeiling('android12'), Math.floor(100 / Math.SQRT2), 'the ceiling is the window inscribed square');
+  assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 100, 'the slider keeps the full range; the limit is content-aware');
   assert.strictEqual(moduleInstance.splashScaleCeiling('legacyIos'), 100, 'legacy keeps the full range');
 }
 
