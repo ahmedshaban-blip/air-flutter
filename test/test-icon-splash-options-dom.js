@@ -65,11 +65,24 @@ try {
   console.error(`  ✗ field coverage: ${error.message}`);
 }
 
-// 3. collectSplashConfig omits untouched blanks; only default-on platform toggles remain.
+// 3. collectSplashConfig omits untouched blanks and injects the per-platform
+// baked master paths, keeping only the default-on platform toggles.
 try {
   const empty = moduleInstance.collectSplashConfig();
-  assert.strictEqual(JSON.stringify(empty), JSON.stringify({ android: true, ios: true }), 'only default-on platform toggles are present');
-  console.log('  ✓ untouched panel collects only the default platform toggles');
+  assert.strictEqual(empty.android, true, 'the Android platform toggle stays');
+  assert.strictEqual(empty.ios, true, 'the iOS platform toggle stays');
+  assert.strictEqual(
+    empty.image,
+    'assets/air_flutter_icon/splash_legacy_ios.png',
+    'the top-level image points at the Legacy / iOS master'
+  );
+  assert.strictEqual(
+    empty.android_12.image,
+    'assets/air_flutter_icon/splash_android12.png',
+    'android_12.image points at the Android 12+ master'
+  );
+  assert.notStrictEqual(empty.image, empty.android_12.image, 'the two masters are distinct files');
+  console.log('  ✓ untouched panel collects the toggles plus the per-platform splash masters');
 } catch (error) {
   failed = true;
   console.error(`  ✗ empty collect: ${error.message}`);

@@ -535,6 +535,11 @@ export function getIconSplashViewHtml(): string {
                                 <span>Choose splash image</span>
                             </label>
                         </div>
+                        <div class="is-transform-scope" id="splashTransformScope">
+                            <span class="is-transform-scope-label">Artwork transform</span>
+                            <span class="is-transform-scope-badge mono" id="splashTransformScopeBadge" hidden>Linked to All</span>
+                            <button class="btn btn-quiet btn-xs" id="syncSplashTransformBtn" type="button" hidden disabled>Sync with All</button>
+                        </div>
                         <label class="is-range-control">
                             <span>Artwork scale <output id="splashScaleOutput" class="mono">45%</output></span>
                             <input type="range" id="splashScaleInput" min="20" max="100" value="45" step="1">

@@ -283,6 +283,10 @@ interface BackupManifest {
 export interface SplashStudioApplyOptions {
   projectRoot: string;
   imageBase64: string;
+  /** Dedicated Android 12+ master, baked with its own per-platform scale. */
+  android12ImageBase64?: string;
+  /** Native square size of the Android 12+ master (1152, or 960 with an icon background). */
+  android12ImageSize?: number;
   backgroundColorHex: string;
   fullscreen?: boolean;
   /** Optional background-image layer, distinct from the centered splash artwork. */
@@ -1515,6 +1519,7 @@ export class IconSplashStudioService {
       backgroundColorHex: string;
       fullscreen?: boolean;
       backgroundImagePath?: string;
+      android12ImagePath?: string;
     }
   ): SplashConfig {
     const merged: SplashConfig = { ...config };
@@ -1527,7 +1532,9 @@ export class IconSplashStudioService {
     merged.fullscreen = managed.fullscreen === true;
     merged.android_12 = {
       ...(merged.android_12 || {}),
-      image: merged.android_12?.image || managed.imagePath,
+      // Android 12+ has its own baked master (1152 / 960 px) so its scale never
+      // affects the Legacy / iOS artwork, and vice versa.
+      image: managed.android12ImagePath || merged.android_12?.image || managed.imagePath,
       // Android 12+ uses the window color for its background. Prefer an explicit
       // android_12.color, then the studio color, so the layer never diverges from
       // android_12.icon_background_color.
@@ -1556,6 +1563,7 @@ export class IconSplashStudioService {
     backgroundColorHex: string;
     fullscreen?: boolean;
     backgroundImagePath?: string;
+    android12ImagePath?: string;
   }): SplashConfig {
     return this.mergeManagedSplashConfig({ web: false }, managed);
   }
@@ -1568,6 +1576,9 @@ export class IconSplashStudioService {
         return { ok: false, message: 'pubspec.yaml not found', writtenFiles };
       }
       IconSplashStudioService.assertPngSize(options.imageBase64, 1024);
+      if (options.android12ImageBase64) {
+        IconSplashStudioService.assertPngSize(options.android12ImageBase64, options.android12ImageSize || 1152);
+      }
       if (options.backgroundImageBase64) {
         IconSplashStudioService.assertPngSize(options.backgroundImageBase64, 1024);
       }
@@ -1578,6 +1589,8 @@ export class IconSplashStudioService {
           'pubspec.lock',
           '.gitignore',
           `${PACKAGE_ASSET_DIR}/splash.png`,
+          `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
+          `${PACKAGE_ASSET_DIR}/splash_android12.png`,
           `${PACKAGE_ASSET_DIR}/splash_background.png`,
           'flutter_native_splash.yaml',
           'ios/Runner/Base.lproj/LaunchScreen.storyboard',
@@ -1604,6 +1617,23 @@ export class IconSplashStudioService {
           options.imageBase64
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash.png`);
+        // The per-platform masters the config references. The Legacy / iOS bake is
+        // the same 1024 px square as the shared master; the Android 12+ bake is
+        // its own square authored at the platform's dp size.
+        IconSplashStudioService.writeBase64File(
+          options.projectRoot,
+          `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
+          options.imageBase64
+        );
+        writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`);
+        if (options.android12ImageBase64) {
+          IconSplashStudioService.writeBase64File(
+            options.projectRoot,
+            `${PACKAGE_ASSET_DIR}/splash_android12.png`,
+            options.android12ImageBase64
+          );
+          writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_android12.png`);
+        }
       }
       if (options.backgroundImageBase64 && !existingBackground) {
         IconSplashStudioService.writeBase64File(
@@ -1613,7 +1643,12 @@ export class IconSplashStudioService {
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_background.png`);
       }
-      const imagePath = existingArtwork || `${PACKAGE_ASSET_DIR}/splash.png`;
+      const imagePath = existingArtwork || (options.android12ImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`
+        : `${PACKAGE_ASSET_DIR}/splash.png`);
+      const android12ImagePath = options.android12ImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_android12.png`
+        : undefined;
       const backgroundImagePath = options.backgroundImageBase64
         ? (existingBackground || `${PACKAGE_ASSET_DIR}/splash_background.png`)
         : undefined;
@@ -1622,13 +1657,15 @@ export class IconSplashStudioService {
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
-            backgroundImagePath
+            backgroundImagePath,
+            android12ImagePath
           })
         : this.buildDefaultSplashConfig({
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
-            backgroundImagePath
+            backgroundImagePath,
+            android12ImagePath
           });
       const target: ConfigTarget = options.configTarget === 'file' ? 'file' : 'pubspec';
       const configResult = this.configureSplashConfig(

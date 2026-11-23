@@ -184,14 +184,25 @@ const near = (actual, expected, label, tolerance = 0.01) => {
   assert.strictEqual(layout.branding, null, 'branding is omitted when it is not configured');
 }
 
-// 7. The Android 12 scale ceiling follows the 192/288 mask, not an arbitrary 70%.
+// 7. `Artwork scale` is a percentage of the visible window, so the Android 12
+// ceiling is the inscribed square of that circular window (1/√2 ≈ 70.7%), not an
+// asset-frame ratio.
 assert.strictEqual(
   moduleInstance.splashScaleCeiling('android12'),
-  Math.floor(100 * 192 / Math.SQRT2 / 288),
-  'ceiling is the inscribed square of the 192 dp circle inside the 288 dp asset'
+  Math.floor(100 / Math.SQRT2),
+  'ceiling is the inscribed square of the visible circular window'
 );
-assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 47);
+assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 70);
 assert.strictEqual(moduleInstance.splashScaleCeiling('androidLegacy'), 100);
+assert.strictEqual(
+  moduleInstance.splashVisibleFrame('android12'),
+  192 / 288,
+  'the visible window is 192 of the 288 dp asset'
+);
+assert.strictEqual(moduleInstance.splashVisibleFrame('legacyIos'), 1, 'legacy never crops');
+// A 100% Android 12 logo fills the 192 dp window, i.e. 2/3 of the 288 dp asset.
+near(moduleInstance.splashDrawSize(288, 100, 'android12'), 192, '100% fills the visible 192 dp window');
+near(moduleInstance.splashDrawSize(1024, 100, 'legacyIos'), 1024, '100% fills the full legacy asset');
 
 // 8. The toolbar controls ship and drive the state, theme and guide toggles.
 const platformRadio = window.document.querySelector('input[name="splashPreviewPlatform"][value="android12"]');

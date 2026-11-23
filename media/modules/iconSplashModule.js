@@ -41,6 +41,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             splashCornerMode: 'original',
             splashUniformRadius: 16,
             splashCornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },
+            // Per-platform splash transforms. `all` mirrors the global scale and
+            // corner settings; the platform slots start linked so a fresh project
+            // behaves exactly like the old single-transform UI.
+            splashPlatformTransforms: {
+                all: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
+                android12: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
+                legacyIos: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } }
+            },
             splashBackgroundColor: '#FFFFFF',
             splashBackgroundImage: null,
             splashBackgroundFit: 'cover',
@@ -275,26 +283,23 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.renderIconStudio();
         });
         document.getElementById('splashScaleInput')?.addEventListener('input', event => {
-            this.iconStudioState.splashScale = Number(event.target.value);
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
+            this.setSplashTransform({ scale: Number(event.target.value) });
         });
         document.getElementById('fitSplashScaleBtn')?.addEventListener('click', () => this.fitSplashScaleToCircle());
         document.querySelectorAll('input[name="splashCornerMode"]').forEach(input => {
             input.addEventListener('change', event => {
                 if (!event.target.checked) return;
-                this.iconStudioState.splashCornerMode = event.target.value;
+                this.setSplashTransform({ cornerMode: event.target.value });
                 this.syncSplashCornerControls();
-                this.iconStudioState.dirty = true;
-                this.renderIconStudio();
             });
+        });
+        document.getElementById('syncSplashTransformBtn')?.addEventListener('click', () => {
+            this.syncSplashTransformWithAll();
         });
         document.getElementById('splashUniformRadiusInput')?.addEventListener('input', event => {
             const value = this.clampSplashCornerRadius(event.target.value);
-            this.iconStudioState.splashUniformRadius = value;
             event.target.value = String(value);
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
+            this.setSplashTransform({ cornerRadius: value });
         });
         const splashCornerInputs = {
             splashCornerTopLeftInput: 'topLeft',
@@ -305,12 +310,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         Object.entries(splashCornerInputs).forEach(([id, key]) => {
             document.getElementById(id)?.addEventListener('input', event => {
                 const value = this.clampSplashCornerRadius(event.target.value);
-                this.iconStudioState.splashCornerRadii[key] = value;
                 event.target.value = String(value);
-                this.iconStudioState.dirty = true;
-                this.renderIconStudio();
+                const current = this.resolveSplashTransform();
+                this.setSplashTransform({ cornerMode: 'custom', cornerRadii: { ...current.cornerRadii, [key]: value } });
             });
         });
+        this.syncSplashTransformControls();
         this.syncSplashCornerControls();
         const splashBgInput = document.getElementById('splashBgColorInput');
         const splashBgText = document.getElementById('splashBgColorText');
@@ -1352,9 +1357,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('iconBackgroundScaleOutput').textContent = `${this.iconStudioState.backgroundScale}%`;
         document.getElementById('iconBackgroundOffsetXOutput').textContent = `${this.iconStudioState.backgroundOffsetX}%`;
         document.getElementById('iconBackgroundOffsetYOutput').textContent = `${this.iconStudioState.backgroundOffsetY}%`;
-        document.getElementById('splashScaleOutput').textContent = `${this.iconStudioState.splashScale}%`;
+        const activeSplash = this.resolveSplashTransform(this.getActiveSplashTransformPlatform());
+        document.getElementById('splashScaleOutput').textContent = `${activeSplash.scale}%`;
         const splashUniformOutput = document.getElementById('splashUniformRadiusOutput');
-        if (splashUniformOutput) splashUniformOutput.textContent = `${this.iconStudioState.splashUniformRadius}%`;
+        if (splashUniformOutput) splashUniformOutput.textContent = `${activeSplash.cornerRadius}%`;
 
         const advancedSummary = document.getElementById('iconAdvancedSummary');
         if (advancedSummary) {
@@ -1443,25 +1449,23 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const warning = document.getElementById('splashScaleWarning');
         const button = document.getElementById('fitSplashScaleBtn');
         if (!warning) return;
-        const overflowing = this.isSplashScaleOverflowing(this.iconStudioState.splashScale);
+        const android12Scale = this.resolveSplashTransform('android12').scale;
+        const overflowing = this.isSplashScaleOverflowing(android12Scale);
         warning.hidden = !overflowing;
         if (button) button.hidden = !overflowing;
         if (overflowing) {
             const ceiling = this.splashScaleCeiling('android12');
             const clipDp = this.getSplashPreviewConfig('android12').iconBackgroundColor ? 160 : 192;
-            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${this.iconStudioState.splashScale}% the corners are clipped. Legacy Android and iOS keep the full artwork.`;
+            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${android12Scale}% the corners are clipped. Legacy Android and iOS keep the full artwork.`;
             if (button) button.textContent = `Fit to ${ceiling}% for Android 12`;
         }
     }
 
-    /** Applies the Android 12 safe scale to both the state and the slider. */
+    /** Applies the Android 12 safe scale to the Android 12 platform. */
     fitSplashScaleToCircle() {
         const ceiling = this.splashScaleCeiling('android12');
-        this.iconStudioState.splashScale = ceiling;
-        const slider = document.getElementById('splashScaleInput');
-        if (slider) slider.value = String(ceiling);
-        this.iconStudioState.dirty = true;
-        this.renderIconStudio();
+        this.setSplashTransform({ scale: ceiling }, 'android12');
+        this.updateSplashScaleWarning();
     }
 
     /** Wires every field in the "All splash options" panel: colour pairing + live count. */
@@ -1540,6 +1544,39 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 config[key] = value;
             }
         });
+        return this.mergePlatformSplashPaths(config);
+    }
+
+    /**
+     * Injects the per-platform baked splash master paths into the config.
+     *
+     * The top-level `image` (and the explicit Android / iOS overrides) reference
+     * the Legacy / iOS 1024 px master, while `android_12.image` references the
+     * dedicated 1152 / 960 px Android 12+ master. A path the user pinned by hand
+     * is respected.
+     */
+    mergePlatformSplashPaths(config = {}) {
+        const touched = this.splashTouched || new Set();
+        const assetDir = 'assets/air_flutter_icon';
+        const assign = (key, value) => {
+            if (value === undefined || value === null) return;
+            if (touched.has(key)) return; // an explicit user override wins
+            if (key.includes('.')) {
+                const [group, leaf] = key.split('.');
+                config[group] = config[group] || {};
+                config[group][leaf] = value;
+            } else {
+                config[key] = value;
+            }
+        };
+        this.splashBakePaths = {
+            legacyIos: `${assetDir}/splash_legacy_ios.png`,
+            android12: `${assetDir}/splash_android12.png`
+        };
+        assign('image', this.splashBakePaths.legacyIos);
+        assign('image_android', this.splashBakePaths.legacyIos);
+        assign('image_ios', this.splashBakePaths.legacyIos);
+        assign('android_12.image', this.splashBakePaths.android12);
         return config;
     }
 
@@ -1842,7 +1879,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
         const config = this.getSplashPreviewConfig(kind);
         const source = this.getSplashSource();
-        const artwork = source?.image ? this.getSplashPreviewAssetCanvas(source) : null;
+        const assetPlatform = this.splashTransformPlatformForKey(kind);
+        const artwork = source?.image ? this.getSplashPreviewAssetCanvas(source, assetPlatform) : null;
         const layout = this.computeSplashLayout({
             canvasWidth: cssWidth,
             canvasHeight: cssHeight,
@@ -2106,24 +2144,27 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
-     * The 1024 px square PNG that would be shipped, cached per artwork and
-     * per corner configuration so three previews share one render.
+     * The square PNG that would be shipped for a platform, cached per artwork,
+     * platform and corner configuration so the three phone previews share one
+     * render each.
      */
-    getSplashPreviewAssetCanvas(source) {
+    getSplashPreviewAssetCanvas(source, platform = 'legacyIos') {
         if (!source?.image) return null;
-        const scale = this.iconStudioState.splashScale;
-        const cornerKey = JSON.stringify([
-            this.iconStudioState.splashCornerMode,
-            this.iconStudioState.splashUniformRadius,
-            this.iconStudioState.splashCornerRadii || {}
-        ]);
+        const transform = this.resolveSplashTransform(platform);
+        const cornerKey = JSON.stringify([platform, transform.scale, transform.cornerMode, transform.cornerRadius, transform.cornerRadii]);
         const cached = this.splashPreviewAssetCache;
-        if (cached && cached.image === source.image && cached.scale === scale && cached.cornerKey === cornerKey) {
+        if (cached && cached.image === source.image && cached.cornerKey === cornerKey) {
             return cached.canvas;
         }
-        const canvas = this.createSplashAssetCanvas(1024);
-        this.splashPreviewAssetCache = { image: source.image, scale, cornerKey, canvas };
+        const canvas = this.bakeSplashAsset(this.splashAssetSize(platform), platform, transform);
+        this.splashPreviewAssetCache = { image: source.image, cornerKey, canvas };
         return canvas;
+    }
+
+    /** Native square size of a platform's authored asset (px). */
+    splashAssetSize(platform) {
+        if (platform !== 'android12') return 1024;
+        return this.getSplashPreviewConfig('android12').iconBackgroundColor ? 960 : 1152;
     }
 
     /**
@@ -2323,6 +2364,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             input.addEventListener('change', event => {
                 if (!event.target.checked) return;
                 this.iconStudioState.splashPreviewPlatform = event.target.value || 'all';
+                // The sliders and corner controls now edit the newly active platform.
+                this.syncSplashTransformControls();
+                this.syncSplashCornerControls();
+                this.updateSplashScaleWarning();
                 this.redrawSplashPreviews();
             });
         });
@@ -2354,37 +2399,109 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.updateSplashPreviewCaption();
     }
 
-    createSplashAssetCanvas(size) {
+    /**
+     * Bakes one platform's square splash asset with an explicit transform.
+     *
+     * This is the exported twin of the live phone preview: it uses the same
+     * `fitSplashArtworkBox` + `clipSplashArtwork` math, so the baked PNG and the
+     * on-screen mockup are 1:1 by construction. `size` is the asset's native
+     * square (`1152` for Android 12+, `1024` for Legacy / iOS).
+     */
+    bakeSplashAsset(size, platform, transform) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const context = canvas.getContext('2d');
         const source = this.getSplashSource();
-        if (!source) return canvas;
-        // The exported asset uses the user's scale directly: it is a square PNG
-        // that the platform composes, so the circular-window ceiling only limits
-        // what the preview shows and what the UI warns about.
-        const drawSize = size * this.clampSplashScale(this.iconStudioState.splashScale) / 100;
+        if (!context || !source?.image) return canvas;
+        const t = transform || this.resolveSplashTransform(platform);
+        // `scale` is a percentage of the platform's visible window, so the drawn
+        // size is derived through the shared helper rather than against the raw
+        // asset frame. This is what keeps the preview and the PNG 1:1.
+        const kind = platform === 'legacyIos' ? 'legacyIos' : 'android12';
+        const drawSize = this.splashDrawSize(size, t.scale, kind);
         const box = this.fitSplashArtworkBox(source.image, drawSize);
         const x = (size - box.width) / 2;
         const y = (size - box.height) / 2;
         context.save();
-        this.clipSplashArtwork(context, x, y, box.width, box.height);
+        this.clipSplashArtwork(context, x, y, box.width, box.height, t);
         context.drawImage(source.image, x, y, box.width, box.height);
         context.restore();
         return canvas;
     }
 
     /**
+     * The per-platform baked splash masters.
+     *
+     * Android 12+ masks the icon into a 192 dp circle inside a 288 dp frame
+     * (160 dp inside 240 dp when `icon_background_color` is set), so its asset is
+     * authored square at that dp size × 4 (1152 or 960 px). Legacy Android / iOS
+     * render an unclipped 4× raster, so theirs is a 1024 px square.
+     */
+    collectSplashBakedAssets() {
+        const source = this.getSplashSource();
+        if (!source?.image) return {};
+        const android12Size = this.splashAssetSize('android12');
+        return {
+            android12: {
+                filename: 'splash_android12.png',
+                size: android12Size,
+                base64Png: this.bakeSplashAsset(android12Size, 'android12').toDataURL('image/png'),
+                transform: this.resolveSplashTransform('android12')
+            },
+            legacyIos: {
+                filename: 'splash_legacy_ios.png',
+                size: 1024,
+                base64Png: this.bakeSplashAsset(1024, 'legacyIos').toDataURL('image/png'),
+                transform: this.resolveSplashTransform('legacyIos')
+            }
+        };
+    }
+
+    createSplashAssetCanvas(size) {
+        // Retained for callers that just want the Legacy / iOS master.
+        return this.bakeSplashAsset(size, 'legacyIos');
+    }
+
+    /**
+     * The visible safe window as a fraction of the authored asset frame, per
+     * splash platform.
+     *
+     * Android 12+ is drawn into a 288 dp asset but the OS crops it to the central
+     * 192 dp circle (160/240 with an icon background) — so only 192/288 = 0.6667
+     * of the asset is ever visible. Legacy Android and iOS compose the whole 4×
+     * raster, so their window is the full frame (1.0).
+     *
+     * `Artwork scale` is defined as a percentage of THIS window on every
+     * platform, which is what makes a logo that fills the circle look the same
+     * size as one that fills a legacy asset.
+     */
+    splashVisibleFrame(kind = 'android12') {
+        if (kind !== 'android12') return 1;
+        const iconBackground = Boolean(this.getSplashPreviewConfig('android12').iconBackgroundColor);
+        return iconBackground ? 160 / 240 : 192 / 288;
+    }
+
+    /**
+     * Converts a "% of the visible window" scale into the draw size against the
+     * authored asset frame. Both the live preview and the baked PNG go through
+     * this one helper, so they can never diverge.
+     */
+    splashDrawSize(frameSize, scale, kind = 'android12') {
+        return frameSize * (this.clampSplashScale(scale) / 100) * this.splashVisibleFrame(kind);
+    }
+
+    /**
      * Android 12 masks the centre icon into a 192 dp circle inside the 288 dp
-     * asset (160 dp inside 240 dp when `icon_background_color` is set). The
-     * largest square that survives that mask has a side of 192/√2 dp, which is
-     * 47% of the asset — so anything above 47% loses its corners on Android 12.
+     * asset (160 dp inside 240 dp when `icon_background_color` is set). Because
+     * `Artwork scale` is now a percentage of the visible window, 100% fills that
+     * window exactly; anything above 100% would spill outside it, and the largest
+     * square that survives the circular mask is 1/√2 of the window (≈ 70.7%).
      * Legacy Android and iOS never clip, so they keep the full range.
      */
     splashScaleCeiling(kind = 'android12') {
         if (kind !== 'android12') return 100;
-        return Math.floor((100 * 192) / Math.SQRT2 / 288);
+        return Math.floor(100 / Math.SQRT2);
     }
 
     /** Clamps a scale to the slider range, then to the platform ceiling. */
@@ -2393,6 +2510,233 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const base = Number.isFinite(numeric) ? Math.round(numeric) : 45;
         const ceiling = kind ? this.splashScaleCeiling(kind) : 100;
         return Math.min(ceiling, Math.max(20, base));
+    }
+
+    /** The canonical platform keys a splash transform can be stored under. */
+    static get SPLASH_TRANSFORM_PLATFORMS() {
+        return ['all', 'android12', 'legacyIos'];
+    }
+
+    /** Normalizes a preview tab / phone kind onto a splash transform key. */
+    normalizeSplashTransformPlatform(platform) {
+        const value = String(platform || 'all').toLowerCase();
+        if (value === 'all' || value === 'default') return 'all';
+        if (value === 'android12' || value === 'android') return 'android12';
+        if (value === 'legacy' || value === 'legacyios' || value === 'ios' || value === 'androidlegacy') return 'legacyIos';
+        return 'all';
+    }
+
+    /** The platform the splash sliders currently edit, following the active tab. */
+    getActiveSplashTransformPlatform() {
+        return this.normalizeSplashTransformPlatform(this.iconStudioState?.splashPreviewPlatform || 'all');
+    }
+
+    /** The platform a given phone preview kind renders with. */
+    splashTransformPlatformForKey(kind) {
+        return kind === 'android12' ? 'android12' : 'legacyIos';
+    }
+
+    /**
+     * The effective splash transform (scale + corners) for a platform.
+     *
+     * A linked platform tracks `all` live; an unlinked one keeps its own values.
+     * `all` always reads the global sliders so the shared transform stays the
+     * single source of truth for linked platforms.
+     */
+    resolveSplashTransform(platform) {
+        const state = this.iconStudioState;
+        const key = this.normalizeSplashTransformPlatform(
+            platform === undefined ? this.getActiveSplashTransformPlatform() : platform
+        );
+        const transforms = state?.splashPlatformTransforms || {};
+        // `all` reads the flat fields directly, so legacy writes to splashScale /
+        // splashCornerMode keep flowing through the platform model.
+        const all = {
+            scale: state?.splashScale ?? 45,
+            cornerMode: state?.splashCornerMode || 'original',
+            cornerRadius: state?.splashUniformRadius ?? 16,
+            cornerRadii: state?.splashCornerRadii || {}
+        };
+        const snapshot = source => ({
+            scale: source.scale,
+            cornerMode: source.cornerMode || 'original',
+            cornerRadius: source.cornerRadius ?? 16,
+            cornerRadii: { ...(source.cornerRadii || {}) }
+        });
+        if (key === 'all') return snapshot(all);
+        const own = transforms[key];
+        if (!own || own.linked !== false) return snapshot(all);
+        return snapshot(own);
+    }
+
+    /**
+     * Writes a splash transform patch through the platform model.
+     *
+     * On `all` the global sliders move and every linked platform follows. On a
+     * specific platform the platform becomes unlinked and only its own values
+     * change, so an Android 12+ tweak never disturbs Legacy / iOS.
+     */
+    setSplashTransform(patch = {}, platform = this.getActiveSplashTransformPlatform()) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = this.normalizeSplashTransformPlatform(platform);
+        const transforms = state.splashPlatformTransforms;
+        const write = target => {
+            if (typeof patch.scale === 'number') {
+                // The Android 12 clip ceiling is advisory (it drives the warning and
+                // the "Fit" action), not a hard limit: a developer may deliberately
+                // author a larger asset and accept the crop, so the slider range is
+                // the only clamp here.
+                const numeric = Number(patch.scale);
+                target.scale = Math.min(100, Math.max(20, Number.isFinite(numeric) ? Math.round(numeric) : target.scale));
+            }
+            if (typeof patch.cornerMode === 'string') target.cornerMode = patch.cornerMode;
+            if (typeof patch.cornerRadius === 'number') target.cornerRadius = this.clampSplashCornerRadius(patch.cornerRadius);
+            if (patch.cornerRadii) {
+                target.cornerRadii = {
+                    topLeft: this.clampSplashCornerRadius(patch.cornerRadii.topLeft),
+                    topRight: this.clampSplashCornerRadius(patch.cornerRadii.topRight),
+                    bottomRight: this.clampSplashCornerRadius(patch.cornerRadii.bottomRight),
+                    bottomLeft: this.clampSplashCornerRadius(patch.cornerRadii.bottomLeft)
+                };
+            }
+        };
+        if (key === 'all') {
+            const target = {
+                scale: state.splashScale,
+                cornerMode: state.splashCornerMode,
+                cornerRadius: state.splashUniformRadius,
+                cornerRadii: state.splashCornerRadii
+            };
+            write(target);
+            transforms.all = {
+                scale: target.scale,
+                linked: true,
+                cornerMode: target.cornerMode,
+                cornerRadius: target.cornerRadius,
+                cornerRadii: { ...target.cornerRadii }
+            };
+            // Mirror onto the legacy flat fields so the rest of the studio and
+            // the persisted record keep working unchanged.
+            state.splashScale = target.scale;
+            state.splashCornerMode = target.cornerMode;
+            state.splashUniformRadius = target.cornerRadius;
+            state.splashCornerRadii = { ...target.cornerRadii };
+        } else {
+            write(transforms[key]);
+            transforms[key].linked = false;
+        }
+        state.dirty = true;
+        this.splashPreviewAssetCache = null;
+        this.syncSplashTransformControls();
+        this.renderIconStudio();
+    }
+
+    /** Re-links a platform to `all` and copies the shared transform into it. */
+    syncSplashTransformWithAll(platform = this.getActiveSplashTransformPlatform()) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = this.normalizeSplashTransformPlatform(platform);
+        if (key === 'all') return;
+        const all = this.resolveSplashTransform('all');
+        const own = state.splashPlatformTransforms[key];
+        own.scale = all.scale;
+        own.cornerMode = all.cornerMode;
+        own.cornerRadius = all.cornerRadius;
+        own.cornerRadii = { ...all.cornerRadii };
+        own.linked = true;
+        state.dirty = true;
+        this.splashPreviewAssetCache = null;
+        this.syncSplashTransformControls();
+        this.renderIconStudio();
+    }
+
+    /** True when a platform currently carries its own, un-linked transform. */
+    isSplashTransformOverridden(platform) {
+        const key = this.normalizeSplashTransformPlatform(platform);
+        if (key === 'all') return false;
+        return this.iconStudioState?.splashPlatformTransforms?.[key]?.linked === false;
+    }
+
+    /**
+     * Rebuilds the per-platform transform map from a persisted record.
+     *
+     * The flat `splashScale` / corner fields feed `all` (so older records keep
+     * working), then any saved per-platform overrides are layered on top.
+     */
+    hydrateSplashPlatformTransforms(record = {}) {
+        const clampRadius = value => this.clampSplashCornerRadius(value ?? 16);
+        const readRadii = source => ({
+            topLeft: clampRadius(source?.topLeft),
+            topRight: clampRadius(source?.topRight),
+            bottomRight: clampRadius(source?.bottomRight),
+            bottomLeft: clampRadius(source?.bottomLeft)
+        });
+        const all = {
+            scale: this.clampSplashScale(record.splashScale ?? this.iconStudioState.splashScale ?? 45),
+            linked: true,
+            cornerMode: this.iconStudioState.splashCornerMode,
+            cornerRadius: this.iconStudioState.splashUniformRadius,
+            cornerRadii: { ...this.iconStudioState.splashCornerRadii }
+        };
+        const transforms = { all, android12: { ...all, cornerRadii: { ...all.cornerRadii }, linked: true }, legacyIos: { ...all, cornerRadii: { ...all.cornerRadii }, linked: true } };
+        const saved = record.splashPlatformTransforms || {};
+        for (const key of ['android12', 'legacyIos']) {
+            const entry = saved[key];
+            if (!entry) continue;
+            transforms[key] = {
+                scale: Math.min(100, Math.max(20, Math.round(Number(entry.scale) || all.scale))),
+                linked: entry.linked !== false,
+                cornerMode: ['uniform', 'custom', 'original'].includes(entry.cornerMode) ? entry.cornerMode : all.cornerMode,
+                cornerRadius: clampRadius(entry.cornerRadius ?? all.cornerRadius),
+                cornerRadii: entry.cornerRadii ? readRadii(entry.cornerRadii) : { ...all.cornerRadii }
+            };
+        }
+        this.iconStudioState.splashPlatformTransforms = transforms;
+    }
+
+    /**
+     * Pushes the active platform's resolved transform onto the scale slider,
+     * corner controls and the "custom override" badge.
+     */
+    syncSplashTransformControls() {
+        const platform = this.getActiveSplashTransformPlatform();
+        const transform = this.resolveSplashTransform(platform);
+        const scaleInput = document.getElementById('splashScaleInput');
+        if (scaleInput && document.activeElement !== scaleInput) scaleInput.value = String(transform.scale);
+        const scaleOutput = document.getElementById('splashScaleOutput');
+        if (scaleOutput) scaleOutput.textContent = `${transform.scale}%`;
+
+        const uniformInput = document.getElementById('splashUniformRadiusInput');
+        if (uniformInput && document.activeElement !== uniformInput) uniformInput.value = String(transform.cornerRadius);
+        const uniformOutput = document.getElementById('splashUniformRadiusOutput');
+        if (uniformOutput) uniformOutput.textContent = `${transform.cornerRadius}%`;
+
+        const mode = document.querySelector(`input[name="splashCornerMode"][value="${transform.cornerMode}"]`);
+        if (mode && !mode.checked) mode.checked = true;
+        const radii = transform.cornerRadii || {};
+        const setRadiusField = (id, value) => {
+            const field = document.getElementById(id);
+            if (field && document.activeElement !== field) field.value = String(value ?? 0);
+        };
+        setRadiusField('splashCornerTopLeftInput', radii.topLeft);
+        setRadiusField('splashCornerTopRightInput', radii.topRight);
+        setRadiusField('splashCornerBottomRightInput', radii.bottomRight);
+        setRadiusField('splashCornerBottomLeftInput', radii.bottomLeft);
+
+        const isPlatform = platform !== 'all';
+        const overridden = this.isSplashTransformOverridden(platform);
+        const badge = document.getElementById('splashTransformScopeBadge');
+        if (badge) {
+            badge.hidden = !isPlatform;
+            badge.textContent = overridden ? 'Custom' : 'Linked to All';
+            badge.classList.toggle('is-custom', overridden);
+        }
+        const syncBtn = document.getElementById('syncSplashTransformBtn');
+        if (syncBtn) {
+            syncBtn.hidden = !isPlatform;
+            syncBtn.disabled = !overridden;
+        }
     }
 
     /** True when the chosen scale would spill outside the circular window. */
@@ -2419,14 +2763,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         return Math.min(50, Math.max(0, Math.round(number)));
     }
 
-    getSplashCornerPercentages() {
-        const mode = this.iconStudioState?.splashCornerMode || 'original';
+    getSplashCornerPercentages(transform) {
+        const source = transform || this.resolveSplashTransform();
+        const mode = source.cornerMode || 'original';
         if (mode === 'original') return { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
         if (mode === 'uniform') {
-            const radius = this.clampSplashCornerRadius(this.iconStudioState.splashUniformRadius);
+            const radius = this.clampSplashCornerRadius(source.cornerRadius);
             return { topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius };
         }
-        const radii = this.iconStudioState.splashCornerRadii || {};
+        const radii = source.cornerRadii || {};
         return {
             topLeft: this.clampSplashCornerRadius(radii.topLeft),
             topRight: this.clampSplashCornerRadius(radii.topRight),
@@ -2452,9 +2797,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
     }
 
-    clipSplashArtwork(context, x, y, width, height) {
-        if ((this.iconStudioState?.splashCornerMode || 'original') === 'original') return;
-        const percentages = this.getSplashCornerPercentages();
+    clipSplashArtwork(context, x, y, width, height, transform) {
+        const source = transform || this.resolveSplashTransform();
+        if ((source.cornerMode || 'original') === 'original') return;
+        const percentages = this.getSplashCornerPercentages(source);
         const radius = Math.min(width, height);
         const radii = Object.fromEntries(Object.entries(percentages).map(([key, value]) => [key, radius * value / 100]));
         context.beginPath();
@@ -2481,11 +2827,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             button.disabled = true;
             button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Preparing splash…';
         }
-        const asset = this.createSplashAssetCanvas(1024).toDataURL('image/png');
+        const baked = this.collectSplashBakedAssets();
+        const legacy = baked.legacyIos || { base64Png: this.bakeSplashAsset(1024, 'legacyIos').toDataURL('image/png') };
+        const android12 = baked.android12;
         const backgroundImage = this.iconStudioState.splashBackgroundImage;
         const background = backgroundImage ? this.createSplashBackgroundCanvas(1024).toDataURL('image/png') : undefined;
         this.sendMessage('applySplashStudio', {
-            imageBase64: asset,
+            imageBase64: legacy.base64Png,
+            android12ImageBase64: android12?.base64Png,
+            android12ImageSize: android12?.size,
             backgroundColorHex: this.iconStudioState.splashBackgroundColor,
             fullscreen: document.getElementById('splashFullscreenCheckbox')?.checked !== false,
             backgroundImageBase64: background,
@@ -2499,6 +2849,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 splashCornerMode: this.iconStudioState.splashCornerMode,
                 splashUniformRadius: this.iconStudioState.splashUniformRadius,
                 splashCornerRadii: { ...this.iconStudioState.splashCornerRadii },
+                splashPlatformTransforms: JSON.parse(JSON.stringify(this.iconStudioState.splashPlatformTransforms)),
                 artworkBase64: this.iconStudioState.splashUseAppIcon ? undefined : this.iconStudioState.splash?.dataUrl
             }
         });
@@ -2684,8 +3035,22 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         if (mask === 'ios') {
             return { mask: 'ios', body: full, layer: full, safeZone: null, shadow: false };
         }
-        if (mask === 'legacy' || mask === 'inspection') {
+        if (mask === 'legacy') {
             return { mask: 'square', body: full, layer: full, safeZone: null, shadow: false };
+        }
+        if (mask === 'inspection') {
+            // The crop inspection is the Android adaptive editing surface: it must
+            // show the same 108 dp grid / 72 dp visible viewport the OEM cards use,
+            // or a transform tuned to fill the circle would spill outside it here.
+            const adaptive = this.computeAdaptiveIconLayout(px, this.adaptiveShapeForMask(this.iconInspectionShape()));
+            return {
+                mask: 'square',
+                body: full,
+                layer: adaptive.layer,
+                safeZone: adaptive.safeZone,
+                visibleFrame: adaptive.viewport.width / adaptive.layer.width,
+                shadow: false
+            };
         }
         // Android adaptive: the OEM mask shows 72 of the 108 dp layer grid.
         const layout = this.computeAdaptiveIconLayout(px, this.adaptiveShapeForMask(mask));
@@ -2694,6 +3059,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             body: layout.viewport,
             layer: layout.layer,
             safeZone: layout.safeZone,
+            // The visible window is 72 of the 108 dp grid the layer covers, so a
+            // `scale` of 100% must resolve to the viewport, not the whole grid.
+            visibleFrame: layout.viewport.width / layout.layer.width,
             shadow: false
         };
     }
@@ -2729,6 +3097,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             zoom: gridDiameter / viewportDiameter,
             layer: { x: -bleed, y: -bleed, width: size + bleed * 2, height: size + bleed * 2 }
         };
+    }
+
+    /**
+     * The OEM shape the crop-inspection surface clips to. The inspection is the
+     * Android adaptive editing surface, so it uses the circle by default — the
+     * same geometry the Pixel card and the 72 dp safe-zone guide use.
+     */
+    iconInspectionShape() {
+        return 'circle';
     }
 
     /** Maps a preview mask label onto its Android adaptive OEM shape family. */
@@ -3268,7 +3645,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const box = layout?.layer || { x: 0, y: 0, width: size, height: size };
         const t = transform || this.resolveIconTransform(layout?.platform || 'all');
         const scale = t.scale / 100;
-        const drawSize = box.width * scale;
+        // `scale` is a percentage of the platform's visible window, so it is
+        // reduced by the window's share of the layer frame. On Android adaptive
+        // the layer is the 108 dp grid while only the central 72 dp shows, so a
+        // 100% logo fills the visible circle instead of being cropped to it.
+        const visibleFrame = Number.isFinite(layout?.visibleFrame) ? layout.visibleFrame : 1;
+        const drawSize = box.width * scale * visibleFrame;
         const x = box.x + (box.width - drawSize) / 2 + box.width * t.offsetX / 100;
         const y = box.y + (box.height - drawSize) / 2 + box.height * t.offsetY / 100;
         context.drawImage(image, x, y, drawSize, drawSize);
@@ -3520,7 +3902,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             return canvas.toDataURL('image/png');
         }
         if (kind !== 'foreground') this.drawIconBackground(context, size);
-        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, null, t);
+        // The Android adaptive foreground is authored on the 108 dp layer grid and
+        // the OS crops it to the central 72 dp viewport, so `scale` is reduced by
+        // that same 72/108 share — matching the live adaptive preview exactly.
+        const layout = platform === 'android' && kind === 'foreground'
+            ? { x: 0, y: 0, width: size, height: size, visibleFrame: 72 / 108 }
+            : null;
+        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, layout, t);
         return canvas.toDataURL('image/png');
     }
 
@@ -3827,6 +4215,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             bottomRight: this.clampSplashCornerRadius(savedRadii.bottomRight ?? 16),
             bottomLeft: this.clampSplashCornerRadius(savedRadii.bottomLeft ?? 16)
         };
+        // Restore per-platform overrides, then rebuild `all` from the legacy flat
+        // fields so an older record (no per-platform data) still round-trips.
+        this.hydrateSplashPlatformTransforms(record);
         const cornerMode = document.querySelector(`input[name="splashCornerMode"][value="${this.iconStudioState.splashCornerMode}"]`);
         if (cornerMode) cornerMode.checked = true;
         const uniformRadius = document.getElementById('splashUniformRadiusInput');

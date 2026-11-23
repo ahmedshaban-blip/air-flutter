@@ -430,6 +430,9 @@ export class PanelIconSplashHandler {
 
   public async applySplashStudio(payload: {
     imageBase64?: string;
+    /** Dedicated Android 12+ master (1152 or 960 px), when it differs from the base image. */
+    android12ImageBase64?: string;
+    android12ImageSize?: number;
     backgroundColorHex?: string;
     fullscreen?: boolean;
     backgroundImageBase64?: string;
@@ -473,6 +476,8 @@ export class PanelIconSplashHandler {
     const options: SplashStudioApplyOptions = {
       projectRoot: cwd,
       imageBase64: payload.imageBase64,
+      android12ImageBase64: payload.android12ImageBase64,
+      android12ImageSize: payload.android12ImageSize,
       backgroundColorHex: /^#[0-9a-f]{6}$/i.test(payload.backgroundColorHex || '')
         ? payload.backgroundColorHex!
         : '#FFFFFF',
