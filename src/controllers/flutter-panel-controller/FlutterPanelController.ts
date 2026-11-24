@@ -557,6 +557,9 @@ export class FlutterPanelController extends ADBBaseController {
             case 'runCompatDoctorScan':
               await this.handleRunCompatDoctorScan(message.projectPath);
               break;
+            case 'showCompatDoctorOutput':
+              CompatibilityModule.showOutput();
+              break;
             case 'applyCompatUpgrades':
               await this.handleApplyCompatUpgrades(message.projectPath);
               break;
@@ -607,6 +610,9 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'deleteUnusedDartFile':
               await this.codeCleanupHandler.deleteUnusedDartFile(message.file);
+              break;
+            case 'deleteAllUnusedDartFiles':
+              await this.codeCleanupHandler.deleteAllUnusedDartFiles();
               break;
             case 'loadAndroidPermissions':
               await this.permissionHandler.handleLoadPermissions('android');

@@ -1096,13 +1096,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 16px;
     padding: 13px 18px 16px;
     border-top: 1px solid var(--rule);
 }
 
 .is-convert-note { color: var(--muted); font-size: 10.5px; }
-.is-convert-foot .is-btn-row { flex: 0 0 auto; min-width: 240px; }
+.is-convert-foot .is-btn-row { flex: 0 1 auto; min-width: 0; }
 .is-convert-dialog[data-busy="true"] .is-convert-controls { opacity: 0.55; pointer-events: none; }
 
 @media (max-width: 920px) {

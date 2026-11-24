@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFile } from 'child_process';
+import { backupBeforeWrite } from '../../infra/fs-backup';
 import {
   PlatformType,
   AndroidProtectionLevel,
@@ -179,6 +180,7 @@ export class IosPermissionManager {
     }
 
     const updatedXml = this.appendPermissions(xml, filteredMap);
+    await backupBeforeWrite(plistPath);
     await fs.promises.writeFile(plistPath, updatedXml, 'utf8');
     keysToAdd.forEach(key => {
       declaredPermissions.add(key);
@@ -317,6 +319,7 @@ export class AndroidPermissionManager {
     }
 
     const updatedXml = this.appendPermissions(xml, newPermissions);
+    await backupBeforeWrite(manifestPath);
     await fs.promises.writeFile(manifestPath, updatedXml, 'utf8');
     newPermissions.forEach(permission => declaredPermissions.add(permission));
 

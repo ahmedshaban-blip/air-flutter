@@ -20,6 +20,7 @@
                     if (action === 'remove-block') this.sendMessage('removeCommentedCodeBlock', payload);
                     if (action === 'uncomment-block') this.sendMessage('uncommentCodeBlock', payload);
                     if (action === 'remove-all-commented') this.sendMessage('removeAllCommentedCode', {});
+                    if (action === 'remove-all-files') this.sendMessage('deleteAllUnusedDartFiles', {});
                 });
             }
         }
@@ -68,6 +69,10 @@
                 ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-commented" type="button">Remove All (${commentedCount})</button>`
                 : '';
 
+            const bulkFilesAction = unusedFiles.length > 0
+                ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-files" type="button">Remove All (${unusedFiles.length})</button>`
+                : '';
+
             const packagesBanner = unusedPackages.length > 0
                 ? `<div class="cleanup-advisory-callout">
                     <span class="cleanup-callout-icon">ℹ️</span>
@@ -78,7 +83,7 @@
                 : '';
 
             const groups = [
-                this.cleanupGroup('Unused Dart files', unusedFiles.map(file => this.unusedFileRow(file))),
+                this.cleanupGroup('Unused Dart files', unusedFiles.map(file => this.unusedFileRow(file)), bulkFilesAction),
                 this.cleanupGroup('Dead code & unused declarations', findings.filter(finding => finding.kind !== 'commented-code').map(finding => this.findingRow(finding))),
                 this.cleanupGroup('Commented-out code', commentedFindings.map(finding => this.commentedCodeRow(finding)), bulkCommentedAction),
                 this.cleanupGroup('Unused packages (review)', unusedPackages.map(pkg => this.packageRow(pkg)), '', packagesBanner)

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { load as loadYaml } from 'js-yaml';
+import { backupBeforeWriteSync } from '../../infra/fs-backup';
 
 export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
 
@@ -1348,7 +1349,7 @@ export class IconSplashStudioService {
         // removing the whole block keeps the standalone file the only source.
         if (conflicts) {
           const stripped = this.removeTopLevelBlock(originalContent, 'flutter_launcher_icons');
-          fs.writeFileSync(pubspecPath, stripped, 'utf8');
+          this.writePubspecSafely(pubspecPath, stripped);
         }
         this.writeStandaloneConfigFile(options.projectRoot, 'flutter_launcher_icons.yaml', configBlock);
         return { ok: true, message: 'Created flutter_launcher_icons.yaml with the launcher icon configuration.' };
@@ -1365,7 +1366,7 @@ export class IconSplashStudioService {
           message: 'A flutter_launcher_icons.yaml already exists and takes precedence over pubspec.yaml. Choose "Write separate config file" or remove that file.'
         };
       }
-      fs.writeFileSync(pubspecPath, content, 'utf8');
+      this.writePubspecSafely(pubspecPath, content);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_launcher_icons configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1457,7 +1458,7 @@ export class IconSplashStudioService {
           };
         }
         if (conflicts) {
-          fs.writeFileSync(pubspecPath, this.removeTopLevelBlock(content, 'flutter_native_splash'), 'utf8');
+          this.writePubspecSafely(pubspecPath, this.removeTopLevelBlock(content, 'flutter_native_splash'));
         }
         this.writeStandaloneConfigFile(projectRoot, 'flutter_native_splash.yaml', block);
         return { ok: true, message: 'Created flutter_native_splash.yaml with the splash configuration.' };
@@ -1475,7 +1476,7 @@ export class IconSplashStudioService {
         };
       }
       const updated = this.replaceTopLevelBlock(content, 'flutter_native_splash', block);
-      fs.writeFileSync(pubspecPath, updated, 'utf8');
+      this.writePubspecSafely(pubspecPath, updated);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_native_splash configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1500,7 +1501,7 @@ export class IconSplashStudioService {
         `  fullscreen: ${options.fullscreen === true}`
       ].join('\n');
       content = this.replaceTopLevelBlock(content, 'flutter_native_splash', configBlock);
-      fs.writeFileSync(pubspecPath, content, 'utf8');
+      this.writePubspecSafely(pubspecPath, content);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_native_splash configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1765,7 +1766,7 @@ export class IconSplashStudioService {
       if (!this.hasTopLevelBlock(content, conflict.packageName)) {
         return { ok: true, message: `No ${conflict.packageName} block was present in pubspec.yaml.` };
       }
-      fs.writeFileSync(pubspecPath, this.removeTopLevelBlock(content, conflict.packageName), 'utf8');
+      this.writePubspecSafely(pubspecPath, this.removeTopLevelBlock(content, conflict.packageName));
       return { ok: true, message: `Removed the ${conflict.packageName} block from pubspec.yaml.` };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1858,6 +1859,11 @@ export class IconSplashStudioService {
         fs.rmSync(destination, { recursive: true, force: true });
       }
     }
+  }
+
+  private writePubspecSafely(pubspecPath: string, content: string): void {
+    backupBeforeWriteSync(pubspecPath);
+    fs.writeFileSync(pubspecPath, content, 'utf8');
   }
 
   private createBackup(projectRoot: string, relativePaths: string[], directoryPaths: string[] = []): string {

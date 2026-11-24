@@ -133,8 +133,10 @@ samp {
     color: var(--accent-ink);
 }
 
+/* Keyboard focus ring. `!important` keeps it authoritative over element-level
+   `outline: none` resets (inputs, tables, search fields) used across the panel. */
 :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent) !important;
     outline-offset: 2px;
 }
 

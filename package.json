@@ -340,6 +340,12 @@
         "category": "Air Flutter"
       },
       {
+        "command": "airFlutter.openCompatDoctorModal",
+        "title": "Flutter Compatibility Doctor (Modal)",
+        "category": "Air Flutter",
+        "icon": "$(tools)"
+      },
+      {
         "command": "airFlutter.upgradeBuildStack",
         "title": "Upgrade Flutter Build Stack (Auto-Fixer)",
         "category": "Air Flutter"
