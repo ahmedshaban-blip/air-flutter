@@ -5,6 +5,19 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.1] - 2026-11-25
+
+### Fix — the panel no longer gets stuck on its loading screen
+
+- **Bounded initial hydration**: opening the panel awaits device discovery, whose
+  LAN scan (mDNS plus an ARP/port probe) can run long on some networks with no
+  timeout. The panel-open completion never ran in that case, so the loading
+  overlay stayed up indefinitely. The initial hydration now races an 8-second
+  timeout and always clears the overlay.
+- **Hydration errors no longer block the panel**: a failing hydration step is
+  logged instead of aborting the sequence, and device lists keep streaming in as
+  their messages arrive once discovery finishes.
+
 ## [3.6.0] - 2026-11-25
 
 ### App Identity Studio — Change App ID & Display Name Across Every Platform
