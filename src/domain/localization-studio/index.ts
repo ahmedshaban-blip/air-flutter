@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { backupBeforeWriteSync } from '../../infra/fs-backup';
 
 export interface ArbKeyEntry {
   key: string;
@@ -180,6 +181,7 @@ export class LocalizationStudioService {
           data[`@${key}`] = { description: metadataDescription };
         }
 
+        backupBeforeWriteSync(filePath);
         fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
       }
 

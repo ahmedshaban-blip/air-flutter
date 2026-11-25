@@ -42,15 +42,15 @@ assert.ok(input && clearBtn && hint, 'Filter field, clear button and count hint 
 const allGroups = () => Array.from(document.querySelectorAll('[data-tool-group]'));
 const visibleTools = () => Array.from(document.querySelectorAll('[data-tool-group] .sf-tool')).filter(t => !t.hidden);
 
-// 1. Rest state: all 27 grouped tools visible, hint names the full count.
-assert.strictEqual(visibleTools().length, 27, 'All 27 grouped tools should show at rest');
-assert.strictEqual(hint.textContent, '27 tools', 'Hint should report 27 tools at rest');
+// 1. Rest state: all 28 grouped tools visible, hint names the full count.
+assert.strictEqual(visibleTools().length, 28, 'All 28 grouped tools should show at rest');
+assert.strictEqual(hint.textContent, '28 tools', 'Hint should report 28 tools at rest');
 
 // 2. Filtering by name narrows the list and auto-expands matching groups.
 input.value = 'mirror';
 input.dispatchEvent(new window.Event('input'));
 const mirrorMatches = visibleTools();
-assert.ok(mirrorMatches.length > 0 && mirrorMatches.length < 27, 'A query must narrow the list');
+assert.ok(mirrorMatches.length > 0 && mirrorMatches.length < 28, 'A query must narrow the list');
 assert.ok(
   mirrorMatches.every(t => /mirror/i.test(t.closest('[data-tool-group]').textContent)),
   'Every visible tool must sit in a group that matches the query'
@@ -73,13 +73,13 @@ allGroups().forEach(group => assert.strictEqual(group.hidden, true, 'Empty group
 // 5. Escape clears the filter and restores the full list.
 input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 assert.strictEqual(input.value, '', 'Escape must clear the field');
-assert.strictEqual(visibleTools().length, 27, 'Clearing must restore all 27 tools');
-assert.strictEqual(hint.textContent, '27 tools', 'Hint must return to the full count');
+assert.strictEqual(visibleTools().length, 28, 'Clearing must restore all 28 tools');
+assert.strictEqual(hint.textContent, '28 tools', 'Hint must return to the full count');
 
 // 6. Clear button also restores.
 input.value = 'ssl';
 input.dispatchEvent(new window.Event('input'));
 clearBtn.click();
-assert.strictEqual(visibleTools().length, 27, 'Clear button must restore all tools');
+assert.strictEqual(visibleTools().length, 28, 'Clear button must restore all tools');
 
 console.log('🎉 Sidebar tool filter tests passed.');

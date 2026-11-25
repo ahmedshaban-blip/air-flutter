@@ -240,6 +240,10 @@ void main() {
         output += data.toString()
       })
 
+      proc.on('error', error => {
+        reject(new Error(`Failed to start Flutter build: ${error.message}`))
+      })
+
       proc.on('close', code => {
         if (code === 0) {
           resolve({ code: code ?? 0, stdout: output })

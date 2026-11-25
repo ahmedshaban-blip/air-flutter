@@ -83,6 +83,7 @@
                 { command: 'generateWorkflow', label: 'GitHub Workflow', group: 'Commands', hint: 'CI/CD APK Builder', alias: 'github actions workflow ci cd pipeline' },
                 { command: 'signingKey', label: 'Signing Key Studio', group: 'Commands', hint: 'create Android upload key', alias: 'signing key keystore upload jks release' },
                 { command: 'flavorsModal', label: 'Flutter Flavors', group: 'Commands', hint: 'manage, run & build', alias: 'flavors variants build types dev staging prod' },
+                { command: 'appIdentityModal', label: 'App Identity', group: 'Commands', hint: 'app id & name across platforms', alias: 'app id application id bundle identifier package name rename display name identity' },
                 { command: 'apkSizeModal', label: 'Size Analyzer', group: 'Commands', hint: 'APK/AAB binary composition', alias: 'size analyzer apk aab bytes weight' },
                 { command: 'pubHealthModal', label: 'Pub Health', group: 'Commands', hint: 'dependencies & outdated check', alias: 'pub health outdated dependencies audit' },
                 { command: 'sendText', label: 'Send text', group: 'Commands', hint: 'paste to phone', alias: 'send text type input paste keyboard' },

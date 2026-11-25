@@ -1,0 +1,16 @@
+{
+  "agent": "code-review",
+  "feature": "emulator-support",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Reviewed all 14 changed files. No Blocker/Major findings. R-01 (CSS not in initial registry) fixed by updating feature-files.json. R-02 records unrelated pre-existing uncommitted work present in the tree. Single-source-of-truth util removes duplicated emulator checks; Fix Wi-Fi is double-guarded.",
+  "artifacts": [".agents/workspace/emulator-support/review.md"],
+  "files_changed": [".agents/workspace/emulator-support/feature-files.json"],
+  "commands_run": [],
+  "findings": [
+    { "id": "R-01", "severity": "low", "file": "media/css/sidebar/base.css", "line": 0, "description": "Badge/hide CSS was not in the architecture file registry.", "fix": "Registry updated to include CSS partials and generated sidebar.css." }
+  ],
+  "open_questions": [],
+  "next_recommended": "final-qa",
+  "notes": "No refactor stage run; change set is already small and clean."
+}

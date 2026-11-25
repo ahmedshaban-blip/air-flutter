@@ -145,7 +145,9 @@ try {
     assert.ok(fs.existsSync(path.join(tmpDir, 'assets', 'air_flutter_icon', 'splash.png')));
     const splashPubspec = fs.readFileSync(pubspecPath, 'utf8');
     assert.ok(splashPubspec.includes('flutter_native_splash:'));
-    assert.ok(splashPubspec.includes('image: "assets/air_flutter_icon/splash.png"'));
+    // The writer may emit the path quoted or unquoted (both are valid YAML);
+    // assert the resolved value, not the quote style.
+    assert.ok(/image:\s*"?assets\/air_flutter_icon\/splash\.png"?/.test(splashPubspec), 'splash image path is written');
     fs.writeFileSync(existingSplashMarker, 'after-splash');
     fs.writeFileSync(path.join(path.dirname(existingSplashMarker), 'generated-only.xml'), 'generated');
     const splashRestore = isService.restoreBackup(tmpDir, splashPrepareRes.backupPath);

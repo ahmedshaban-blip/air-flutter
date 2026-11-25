@@ -1,0 +1,47 @@
+{
+  "agent": "orchestrator",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "One-click, state-aware network defaults restore shipped for both the Network & Screen State Lab and the sidebar, on phone and emulator, and accepted by the human at Final Acceptance. A single domain implementation (summarizeSimulation + restoreDefaults) backs both surfaces; the control is disabled and honest at defaults and ember with a live count when the network is modified. Verified by a new suite plus MCP and regression suites (compile clean). All changes remain uncommitted.",
+  "artifacts": [
+    ".agents/workspace/network-reset-defaults/state.json",
+    ".agents/workspace/network-reset-defaults/context-pack.md",
+    ".agents/workspace/network-reset-defaults/requirements.md",
+    ".agents/workspace/network-reset-defaults/architecture.md",
+    ".agents/workspace/network-reset-defaults/tasks.json",
+    ".agents/workspace/network-reset-defaults/feature-files.json",
+    ".agents/workspace/network-reset-defaults/qa-report.md",
+    ".agents/workspace/network-reset-defaults/security-report.md",
+    ".agents/workspace/network-reset-defaults/performance-report.md",
+    ".agents/workspace/network-reset-defaults/review.md",
+    ".agents/workspace/network-reset-defaults/final-qa-report.md"
+  ],
+  "files_changed": [
+    "src/domain/network-manager/index.ts",
+    "src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts",
+    "src/controllers/flutter-panel-controller/views/modals/proxyModalHtml.ts",
+    "media/modules/proxyModule.js",
+    "media/css/modals.css",
+    "src/controllers/sidebar-controller/index.ts",
+    "src/controllers/sidebar-controller/sidebarHtml.ts",
+    "media/sidebar.js",
+    "media/css/sidebar/tools.css",
+    "media/sidebar.css",
+    "test/test-network-reset-defaults.js",
+    "test/test-sidebar-tool-filter.js",
+    "test/test-emulator-support.js",
+    "package.json"
+  ],
+  "commands_run": [
+    { "cmd": "npm run build:sidebar-css", "result": "pass", "summary": "Built media\\sidebar.css from 6 modules." },
+    { "cmd": "npm run compile", "result": "pass", "summary": "0 errors" },
+    { "cmd": "npm run test:network-reset", "result": "pass", "summary": "all assertions passed" },
+    { "cmd": "npm run test:mcp", "result": "pass", "summary": "80+103+34+19+65+11" },
+    { "cmd": "node test/{offline-mode-toggle,network-state-and-permissions,sidebar-tool-filter,new-tools-dom,emulator-support,mirroring-ui}.js", "result": "pass", "summary": "6/6" }
+  ],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "No Git writes. Refactor stage intentionally skipped. Live UI run NOT MEASURED. Two existing tests updated for the new tool count (assertions kept exact). Working tree also holds unrelated pre-existing changes not touched here."
+}

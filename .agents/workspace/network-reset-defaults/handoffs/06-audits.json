@@ -1,0 +1,17 @@
+{
+  "agent": "security+performance",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Parallel audits passed. Security: no new dependencies, no new injection surface (fixed-literal adb args, execFile arrays), bounded to device network settings, no new network exposure. Performance: reset is click-only, sidebar state is diffed, rendering is O(1).",
+  "artifacts": [
+    ".agents/workspace/network-reset-defaults/security-report.md",
+    ".agents/workspace/network-reset-defaults/performance-report.md"
+  ],
+  "files_changed": [],
+  "commands_run": [],
+  "findings": [],
+  "open_questions": [],
+  "next_recommended": "code-review",
+  "notes": "No Critical/High findings."
+}

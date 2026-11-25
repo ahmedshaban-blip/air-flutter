@@ -35,21 +35,21 @@ export function getSidebarWebviewHtml(
     <style id="air-flutter-sidebar-critical-styles">
         /* Anti-FOUC critical styling: match editor theme before external stylesheets resolve */
         html {
-            background: var(--vscode-sideBar-background, #0F110E);
-            color: var(--vscode-sideBar-foreground, #E9E5D8);
+            background: var(--vscode-sideBar-background, #0A1013);
+            color: var(--vscode-sideBar-foreground, #E4EDF0);
         }
         body {
-            background: var(--paper, var(--vscode-sideBar-background, #0F110E));
-            color: var(--ink, var(--vscode-sideBar-foreground, #E9E5D8));
-            font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--paper, var(--vscode-sideBar-background, #0A1013));
+            color: var(--ink, var(--vscode-sideBar-foreground, #E4EDF0));
+            font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
         }
         ${embeddedSidebarCss}
     </style>
     <link href="${styleUri}" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
     <title>Air Flutter</title>
 </head>
 <body>
@@ -82,7 +82,10 @@ export function getSidebarWebviewHtml(
     <!-- Live device info -->
     <section class="sf-card" id="deviceCard" data-state="empty" aria-live="polite">
         <div class="sf-card-head">
-            <h2 class="sf-label">Device</h2>
+            <div class="sf-card-head-title">
+                <h2 class="sf-label">Device</h2>
+                <span class="sf-kind-badge" id="devKindBadge" hidden>Emulator</span>
+            </div>
             <button class="sf-icon-btn" type="button" id="refreshInfoBtn" title="Refresh device info" aria-label="Refresh device info">&#8635;</button>
         </div>
 
@@ -96,12 +99,12 @@ export function getSidebarWebviewHtml(
                 <span class="sf-gauge-track"><span class="sf-gauge-fill" id="battFill"></span></span>
                 <span class="sf-gauge-value" id="battValue">&mdash;</span>
             </div>
-            <p class="sf-meta"><span id="battState">battery</span><span class="sf-sep">/</span><span id="battTemp">&mdash;</span></p>
+            <p class="sf-meta"><span id="battState">battery</span><span class="sf-sep" id="battSep">/</span><span id="battTemp">&mdash;</span></p>
 
             <dl class="sf-rows">
                 <div><dt>Android</dt><dd id="devAndroid">&mdash;</dd></div>
                 <div><dt>Network</dt><dd id="devNetwork">&mdash;</dd></div>
-                <div><dt>Address</dt><dd id="devIp">&mdash;</dd></div>
+                <div id="devAddressRow"><dt>Address</dt><dd id="devIp">&mdash;</dd></div>
                 <div><dt>Screen</dt><dd id="devScreen">&mdash;</dd></div>
             </dl>
         </div>
@@ -140,21 +143,17 @@ export function getSidebarWebviewHtml(
         <div class="sf-tool-groups" id="sidebarToolsList">
         <details class="sf-tool-group" data-tool-group="device" open>
             <summary>
-                <span class="sf-tool-group-title">Device controls</span>
+                <span class="sf-tool-group-title">Device</span>
                 <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
             </summary>
             <div class="sf-tool-grid">
             <button class="sf-tool" type="button" id="toolScreenshot" data-tool="screenshot" title="Capture device screenshot to workspace">
                 <span class="sf-tool-name">Screenshot</span>
-                <span class="sf-tool-note">to workspace</span>
+                <span class="sf-tool-note">save to workspace</span>
             </button>
             <button class="sf-tool" type="button" id="toolWake" data-tool="wake" title="Wake up device screen from sleep">
                 <span class="sf-tool-name">Wake screen</span>
                 <span class="sf-tool-note">power on display</span>
-            </button>
-            <button class="sf-tool sf-tool-wide" type="button" id="toolWifi" data-tool="wifi" title="Reboot and restore wireless ADB connection">
-                <span class="sf-tool-name">Fix Wi-Fi</span>
-                <span class="sf-tool-note">reboot &amp; restore wireless ADB</span>
             </button>
             <button class="sf-tool" type="button" id="toolSendText" data-tool="sendText" title="Send clipboard or text to phone's active input">
                 <span class="sf-tool-name">Send text</span>
@@ -162,65 +161,40 @@ export function getSidebarWebviewHtml(
             </button>
             <button class="sf-tool" type="button" id="toolInstallApk" data-tool="installApk" title="Install an APK file to connected phone">
                 <span class="sf-tool-name">Install APK</span>
-                <span class="sf-tool-note">select &amp; install</span>
+                <span class="sf-tool-note">pick &amp; install</span>
             </button>
             <button class="sf-tool" type="button" id="toolMockGps" data-tool="mockGps" title="Set and simulate mock GPS coordinates">
                 <span class="sf-tool-name">Mock GPS</span>
-                <span class="sf-tool-note">mock location</span>
+                <span class="sf-tool-note">fake location</span>
             </button>
-            </div>
-        </details>
-
-        <details class="sf-tool-group" data-tool-group="overlays">
-            <summary>
-                <span class="sf-tool-group-title">Flutter Overlays</span>
-                <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
-            </summary>
-            <div class="sf-tool-grid">
-            <button class="sf-tool" type="button" id="toolDebugPaint" data-tool="toggleDebugPaint" title="Toggle Flutter Debug Paint (borders &amp; bounds)">
-                <span class="sf-tool-name">Debug Paint</span>
-                <span class="sf-tool-note">layout bounds (p)</span>
-            </button>
-            <button class="sf-tool" type="button" id="toolPerfOverlay" data-tool="togglePerfOverlay" title="Toggle Performance Overlay (GPU/UI frames)">
-                <span class="sf-tool-name">Perf Overlay</span>
-                <span class="sf-tool-note">GPU &amp; UI graph (P)</span>
-            </button>
-            <button class="sf-tool" type="button" id="toolSlowMotion" data-tool="toggleSlowMotion" title="Toggle 5x Slow Motion animations">
-                <span class="sf-tool-name">Slow Motion</span>
-                <span class="sf-tool-note">5x animations (S)</span>
-            </button>
-            <button class="sf-tool" type="button" id="toolRepaintRainbow" data-tool="toggleRepaintRainbow" title="Toggle Repaint Rainbow (rotating repaint colors)">
-                <span class="sf-tool-name">Repaint Rainbow</span>
-                <span class="sf-tool-note">color repaints (t)</span>
-            </button>
-            <button class="sf-tool sf-tool-wide" type="button" id="toolOverlaysModal" data-tool="debugOverlaysModal" title="Open All Flutter Overlays Studio">
-                <span class="sf-tool-name">All Overlays Studio</span>
-                <span class="sf-tool-note">interactive overlay manager</span>
+            <button class="sf-tool sf-tool-wide" type="button" id="toolWifi" data-tool="wifi" title="Reboot and restore wireless ADB connection">
+                <span class="sf-tool-name">Fix Wi-Fi</span>
+                <span class="sf-tool-note">reboot &amp; restore wireless ADB</span>
             </button>
             </div>
         </details>
 
         <details class="sf-tool-group" data-tool-group="mirror">
             <summary>
-                <span class="sf-tool-group-title">Mirror &amp; capture</span>
+                <span class="sf-tool-group-title">Mirror &amp; record</span>
                 <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
             </summary>
             <div class="sf-tool-grid">
             <button class="sf-tool" type="button" id="toolMirror" data-tool="mirror" title="Standard mirroring: Display on PC &amp; phone">
                 <span class="sf-tool-name">Mirror</span>
-                <span class="sf-tool-note">Display on PC &amp; phone</span>
+                <span class="sf-tool-note">PC &amp; phone display</span>
             </button>
             <button class="sf-tool" type="button" id="toolMirrorKeys" data-tool="mirrorKeys" title="Eco mode: Phone dark, keyboard active">
                 <span class="sf-tool-name">Screen Off + Keys</span>
-                <span class="sf-tool-note">Phone dark, keyboard active</span>
-            </button>
-            <button class="sf-tool" type="button" id="toolStopMirror" data-tool="stopMirror" title="Stop active screen mirroring session">
-                <span class="sf-tool-name">Stop mirror</span>
-                <span class="sf-tool-note">close scrcpy session</span>
+                <span class="sf-tool-note">phone dark, keys live</span>
             </button>
             <button class="sf-tool" type="button" id="toolRecord" data-tool="record" title="Record device screen to MP4">
                 <span class="sf-tool-name">Record Video</span>
                 <span class="sf-tool-note">start MP4 recording</span>
+            </button>
+            <button class="sf-tool" type="button" id="toolStopMirror" data-tool="stopMirror" title="Stop active screen mirroring session">
+                <span class="sf-tool-name">Stop mirror</span>
+                <span class="sf-tool-note">close scrcpy session</span>
             </button>
             </div>
             <form class="sf-mirror-setup" id="mirrorSetup" hidden>
@@ -265,9 +239,38 @@ export function getSidebarWebviewHtml(
             </form>
         </details>
 
+        <details class="sf-tool-group" data-tool-group="overlays">
+            <summary>
+                <span class="sf-tool-group-title">Debug overlays</span>
+                <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
+            </summary>
+            <div class="sf-tool-grid">
+            <button class="sf-tool" type="button" id="toolDebugPaint" data-tool="toggleDebugPaint" title="Toggle Flutter Debug Paint (borders &amp; bounds)">
+                <span class="sf-tool-name">Debug Paint</span>
+                <span class="sf-tool-note">layout bounds (p)</span>
+            </button>
+            <button class="sf-tool" type="button" id="toolPerfOverlay" data-tool="togglePerfOverlay" title="Toggle Performance Overlay (GPU/UI frames)">
+                <span class="sf-tool-name">Perf Overlay</span>
+                <span class="sf-tool-note">GPU &amp; UI graph (P)</span>
+            </button>
+            <button class="sf-tool" type="button" id="toolSlowMotion" data-tool="toggleSlowMotion" title="Toggle 5x Slow Motion animations">
+                <span class="sf-tool-name">Slow Motion</span>
+                <span class="sf-tool-note">5x animations (S)</span>
+            </button>
+            <button class="sf-tool" type="button" id="toolRepaintRainbow" data-tool="toggleRepaintRainbow" title="Toggle Repaint Rainbow (rotating repaint colors)">
+                <span class="sf-tool-name">Repaint Rainbow</span>
+                <span class="sf-tool-note">color repaints (t)</span>
+            </button>
+            <button class="sf-tool sf-tool-wide" type="button" id="toolOverlaysModal" data-tool="debugOverlaysModal" title="Open All Flutter Overlays Studio">
+                <span class="sf-tool-name">All Overlays Studio</span>
+                <span class="sf-tool-note">manage every overlay</span>
+            </button>
+            </div>
+        </details>
+
         <details class="sf-tool-group" data-tool-group="build">
             <summary>
-                <span class="sf-tool-group-title">Build &amp; release</span>
+                <span class="sf-tool-group-title">Build &amp; ship</span>
                 <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
             </summary>
             <div class="sf-tool-grid">
@@ -287,20 +290,20 @@ export function getSidebarWebviewHtml(
                 <span class="sf-tool-name">Compat Doctor</span>
                 <span class="sf-tool-note">Gradle, AGP, Java &amp; iOS</span>
             </button>
-            <button class="sf-tool" type="button" id="toolApkSize" data-tool="apkSize" title="Analyze APK &amp; App Bundle binary sizes">
-                <span class="sf-tool-name">Size Analyzer</span>
-                <span class="sf-tool-note">APK/AAB weights</span>
-            </button>
             <button class="sf-tool" type="button" id="toolPubHealth" data-tool="pubHealth" title="Check pubspec.yaml dependencies and outdated packages">
                 <span class="sf-tool-name">Pub Health</span>
                 <span class="sf-tool-note">dependencies check</span>
+            </button>
+            <button class="sf-tool" type="button" id="toolApkSize" data-tool="apkSize" title="Analyze APK &amp; App Bundle binary sizes">
+                <span class="sf-tool-name">Size Analyzer</span>
+                <span class="sf-tool-note">APK/AAB weights</span>
             </button>
             </div>
         </details>
 
         <details class="sf-tool-group" data-tool-group="advanced">
             <summary>
-                <span class="sf-tool-group-title">Network &amp; automation</span>
+                <span class="sf-tool-group-title">Network &amp; state</span>
                 <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
             </summary>
             <div class="sf-tool-grid">
@@ -312,21 +315,34 @@ export function getSidebarWebviewHtml(
                 <span class="sf-tool-name">Slow Network</span>
                 <span class="sf-tool-note">3s latency (shimmer)</span>
             </button>
-            <button class="sf-tool" type="button" id="toolProxy" data-tool="proxy" title="Open Network &amp; Screen State Lab (Offline, Throttling, Errors, Proxy, DNS)">
+            <button class="sf-tool sf-tool-restore" type="button" id="toolRestoreNetwork" data-tool="restoreNetwork" title="Nothing to restore — the device network is at its defaults" disabled>
+                <span class="sf-tool-name">Restore network</span>
+                <span class="sf-tool-note">at defaults</span>
+            </button>
+            <button class="sf-tool sf-tool-wide" type="button" id="toolProxy" data-tool="proxy" title="Open Network &amp; Screen State Lab (Offline, Throttling, Errors, Proxy, DNS)">
                 <span class="sf-tool-name">State &amp; Net Lab</span>
-                <span class="sf-tool-note">offline, slow &amp; errors</span>
+                <span class="sf-tool-note">offline, slow, errors &amp; proxy</span>
             </button>
-            <button class="sf-tool" type="button" id="toolPushTester" data-tool="pushTester" title="Test push notification payloads and FCM broadcasts">
+            </div>
+        </details>
+
+        <details class="sf-tool-group" data-tool-group="ai">
+            <summary>
+                <span class="sf-tool-group-title">AI &amp; automation</span>
+                <span class="sf-tool-group-meta"><span class="sf-tool-group-count"></span><span class="sf-tool-chevron" aria-hidden="true"></span></span>
+            </summary>
+            <div class="sf-tool-grid">
+            <button class="sf-tool sf-tool-wide" type="button" id="toolPushTester" data-tool="pushTester" title="Test push notification payloads and FCM broadcasts">
                 <span class="sf-tool-name">Push Tester</span>
-                <span class="sf-tool-note">FCM payloads</span>
+                <span class="sf-tool-note">send FCM test payloads</span>
             </button>
-            <button class="sf-tool" type="button" id="toolAgentEngine" data-tool="agentEngine" title="Scaffold AI Sub-Agents and Multi-Agent Workflows">
+            <button class="sf-tool sf-tool-wide" type="button" id="toolAgentEngine" data-tool="agentEngine" title="Scaffold AI Sub-Agents and Multi-Agent Workflows">
                 <span class="sf-tool-name">AI Agent Engine</span>
-                <span class="sf-tool-note">sub-agents &amp; teams</span>
+                <span class="sf-tool-note">scaffold sub-agents &amp; teams</span>
             </button>
-            <button class="sf-tool" type="button" id="toolMcpHub" data-tool="mcpHub" title="Configure MCP servers for your AI coding agent">
+            <button class="sf-tool sf-tool-wide" type="button" id="toolMcpHub" data-tool="mcpHub" title="Configure MCP servers for your AI coding agent">
                 <span class="sf-tool-name">MCP Hub</span>
-                <span class="sf-tool-note">AI agent servers</span>
+                <span class="sf-tool-note">AI agent server config</span>
             </button>
             </div>
         </details>

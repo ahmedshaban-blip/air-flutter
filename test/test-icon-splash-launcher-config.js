@@ -130,6 +130,122 @@ try {
   console.error(`  ✗ rewrite: ${error.message}`);
 }
 
+// 5. configTarget 'file' writes (and creates) a standalone flutter_launcher_icons.yaml.
+try {
+  const root = makeProject(basePubspec);
+  const service = new IconSplashStudioService();
+  const result = service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/air_flutter_icon/android_legacy.png',
+    androidImagePath: 'assets/air_flutter_icon/android_legacy.png',
+    iosImagePath: 'assets/air_flutter_icon/ios_icon.png',
+    adaptiveForegroundPath: 'assets/air_flutter_icon/android_foreground.png',
+    backgroundColorHex: '#121212',
+    config: { min_sdk_android: 24 },
+    configTarget: 'file'
+  });
+  const standalonePath = path.join(root, 'flutter_launcher_icons.yaml');
+  const pubspecAfter = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  assert.strictEqual(result.ok, true, `should succeed: ${result.message}`);
+  assert.ok(fs.existsSync(standalonePath), 'flutter_launcher_icons.yaml must be created');
+  const parsed = yaml.load(fs.readFileSync(standalonePath, 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(parsed.min_sdk_android, 24);
+  assert.strictEqual(parsed.image_path_android, 'assets/air_flutter_icon/android_legacy.png');
+  assert.strictEqual((pubspecAfter.match(/^flutter_launcher_icons:/gm) || []).length, 0, 'pubspec gains no block');
+  console.log('  ✓ standalone flutter_launcher_icons.yaml is created on request');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ standalone file target: ${error.message}`);
+}
+
+// 6. configTarget 'pubspec' stops when a standalone file would shadow it.
+try {
+  const root = makeProject(basePubspec);
+  fs.writeFileSync(path.join(root, 'flutter_launcher_icons.yaml'), 'flutter_launcher_icons:\n  image_path: assets/old.png\n', 'utf8');
+  const service = new IconSplashStudioService();
+  const result = service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    backgroundColorHex: '#000000',
+    configTarget: 'pubspec'
+  });
+  assert.strictEqual(result.ok, false, 'pubspec target must stop on a shadowing file');
+  assert.ok(/flutter_launcher_icons\.yaml/.test(result.message), 'message names the shadowing file');
+  console.log('  ✓ pubspec target stops on a shadowing standalone file');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ standalone conflict: ${error.message}`);
+}
+
+// 7. configTarget 'file' stops when a pubspec block would be shadowed.
+try {
+  const root = makeProject(basePubspec + '\nflutter_launcher_icons:\n  image_path: assets/existing.png\n');
+  const service = new IconSplashStudioService();
+  const result = service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    backgroundColorHex: '#000000',
+    configTarget: 'file'
+  });
+  assert.strictEqual(result.ok, false, 'file target must stop on an existing pubspec block');
+  assert.ok(/pubspec\.yaml/.test(result.message), 'message names the pubspec block');
+  assert.ok(!fs.existsSync(path.join(root, 'flutter_launcher_icons.yaml')), 'no file is created on conflict');
+  console.log('  ✓ file target stops on an existing pubspec block');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ pubspec conflict: ${error.message}`);
+}
+
+// 8. The platform flags are always written for the platforms being applied.
+// Regression: the panel leaves android/ios blank unless the user typed a value,
+// and an absent flag makes `dart run flutter_launcher_icons` silently skip the
+// platform, producing no Android/iOS icons at all.
+try {
+  const root = makeProject(basePubspec);
+  const service = new IconSplashStudioService();
+
+  // Both platforms applied, full-control config omits the flags entirely.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/air_flutter_icon/android_legacy.png',
+    androidImagePath: 'assets/air_flutter_icon/android_legacy.png',
+    iosImagePath: 'assets/air_flutter_icon/ios_icon.png',
+    backgroundColorHex: '#121212',
+    config: { min_sdk_android: 24 }
+  });
+  const both = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(both.android, true, 'android: true is written when Android is applied');
+  assert.strictEqual(both.ios, true, 'ios: true is written when iOS is applied');
+
+  // A user-supplied flag is never overwritten.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    backgroundColorHex: '#000000',
+    config: { android: 'custom_launcher', ios: false }
+  });
+  const custom = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(custom.android, 'custom_launcher', 'a custom Android name is preserved');
+  assert.strictEqual(custom.ios, false, 'an explicit ios: false is preserved');
+
+  // Android-only apply must not advertise iOS.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    android: true,
+    ios: false,
+    backgroundColorHex: '#000000',
+    config: { min_sdk_android: 21 }
+  });
+  const androidOnly = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(androidOnly.android, true, 'Android stays enabled for an Android-only apply');
+  assert.strictEqual(androidOnly.ios, false, 'iOS is disabled for an Android-only apply');
+  console.log('  ✓ platform flags are always written for the applied platforms');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ platform flags: ${error.message}`);
+}
+
 if (failed) {
   console.error('\n❌ flutter_launcher_icons config test FAILED');
   process.exit(1);

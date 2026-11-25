@@ -29,6 +29,7 @@ export class ScreenMirrorManager {
   private screenOffDevices: Set<string> = new Set()
   private activeSessions: Map<string, { executable: string; args: string[]; adbPath: string }> = new Map()
   private lastActiveSerial: string | undefined
+  private orphanPids: number[] = []
   private readonly _onMirroringStateChanged = new vscode.EventEmitter<{ isMirroring: boolean; serial?: string }>()
   public readonly onMirroringStateChanged = this._onMirroringStateChanged.event
 
@@ -226,6 +227,9 @@ export class ScreenMirrorManager {
     if (deviceSerial && this.activeProcesses.has(deviceSerial)) {
       const proc = this.activeProcesses.get(deviceSerial)
       if (proc) {
+        if (typeof proc.pid === 'number') {
+          this.orphanPids.push(proc.pid)
+        }
         try {
           proc.kill()
           stoppedAny = true
@@ -241,6 +245,9 @@ export class ScreenMirrorManager {
       }
     } else {
       for (const [, proc] of this.activeProcesses) {
+        if (typeof proc.pid === 'number') {
+          this.orphanPids.push(proc.pid)
+        }
         try {
           proc.kill()
           stoppedAny = true
@@ -254,28 +261,33 @@ export class ScreenMirrorManager {
       this.lastActiveSerial = undefined
     }
 
-    // Ensure any orphaned scrcpy processes are terminated
+    // Ensure any orphaned scrcpy processes are terminated — only the ones this
+    // process tree launched, never unrelated scrcpy instances the user started.
+    const orphans = this.orphanPids
+    this.orphanPids = []
     if (process.platform === 'win32') {
-      try {
-        await new Promise<void>((resolve) => {
-          execFile('taskkill', ['/F', '/T', '/IM', 'scrcpy.exe'], { windowsHide: true }, (error) => {
-            if (!error) {
-              stoppedAny = true
-            }
-            resolve()
+      for (const pid of orphans) {
+        try {
+          await new Promise<void>((resolve) => {
+            execFile('taskkill', ['/F', '/T', '/PID', String(pid)], { windowsHide: true }, (error) => {
+              if (!error) {
+                stoppedAny = true
+              }
+              resolve()
+            })
           })
-        })
-      } catch {
-        // ignore
+        } catch {
+          // ignore
+        }
       }
     } else {
-      try {
-        await new Promise<void>((resolve) => {
-          execFile('pkill', ['-f', 'scrcpy'], () => resolve())
-        })
-        stoppedAny = true
-      } catch {
-        // ignore
+      for (const pid of orphans) {
+        try {
+          process.kill(pid, 'SIGTERM')
+          stoppedAny = true
+        } catch {
+          // ignore
+        }
       }
     }
 

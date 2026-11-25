@@ -6,6 +6,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import { McpScope, McpServerDefinition, McpServerValues } from '../types';
+import { resolveStdioCommand } from '../executableResolver';
 
 /** Home directory shorthand. */
 export function home(): string {
@@ -101,13 +102,21 @@ export function withInstructions(
  * Standard MCP stdio entry used by Cursor, Cline, Roo, Windsurf, Cline-style
  * agents: { command, args, env }.
  *
+ * On Windows a bare command that resolves to a `.bat`/`.cmd` shim (for example
+ * the `marionette_mcp` bridge installed by `dart pub global activate`) is
+ * rewritten to a `cmd.exe /d /c "<abs shim>"` launch, because Node/Electron
+ * agents cannot spawn such a shim directly.
+ *
  * @param includeType when true, adds an explicit `"type": "stdio"` field
  *                    (required by VS Code native MCP / Copilot).
+ * @param includeInstructions when false, omits the `instructions` field while
+ *                    still writing env — for hosts (Antigravity) that ignore it.
  */
 export function buildStdioEntry(
   server: McpServerDefinition,
   values: McpServerValues | undefined,
-  includeType = false
+  includeType = false,
+  includeInstructions = true
 ): Record<string, unknown> {
   const entry: Record<string, unknown> = {};
 
@@ -116,9 +125,10 @@ export function buildStdioEntry(
   }
 
   if (server.transport === 'stdio') {
-    entry.command = server.command;
-    if (server.args.length > 0) {
-      entry.args = [...server.args];
+    const launched = resolveStdioCommand(server.command, server.args);
+    entry.command = launched.command;
+    if (launched.args.length > 0) {
+      entry.args = [...launched.args];
     }
     const env = toEnvMap(server, values);
     if (Object.keys(env).length > 0) {
@@ -126,6 +136,11 @@ export function buildStdioEntry(
     }
   } else {
     // Remote transports expose a URL plus optional auth headers/env.
+    // Some hosts (VS Code native MCP / Copilot) require an explicit transport
+    // discriminator on remote entries, so add it when requested.
+    if (includeType) {
+      entry.type = server.transport === 'sse' ? 'sse' : 'http';
+    }
     entry.url = server.url;
     const env = toEnvMap(server, values);
     if (Object.keys(env).length > 0) {
@@ -133,7 +148,7 @@ export function buildStdioEntry(
     }
   }
 
-  return withInstructions(entry, values);
+  return includeInstructions ? withInstructions(entry, values) : entry;
 }
 
 /** Scope label helper for QuickPick descriptions. */

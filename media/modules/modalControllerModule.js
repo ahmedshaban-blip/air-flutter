@@ -263,9 +263,24 @@
                 } catch (e) { /* fall through to the anchor */ }
             }
 
-            // The opener is gone (re-rendered away) — fall back to a stable anchor.
-            const anchor = document.querySelector('.ff-jump-input, .ff-tab.is-active');
-            if (anchor && anchor.focus) anchor.focus();
+            // The opener is gone (re-rendered away) — fall back to a stable
+            // anchor that does NOT open a popover on focus. The panel jump
+            // (search) field renders its tool list on focus, so focusing it
+            // here made every modal close "jump to Search". Prefer the active
+            // tab, then a plain landmark as a last resort.
+            const anchor = document.querySelector('.ff-tab.is-active')
+                || document.querySelector('[data-panel-tab].is-active')
+                || document.querySelector('.ff-nav-bar');
+            if (anchor && anchor.focus) {
+                if (!anchor.hasAttribute('tabindex') && anchor.tagName !== 'BUTTON') {
+                    anchor.setAttribute('tabindex', '-1');
+                }
+                try {
+                    anchor.focus({ preventScroll: true });
+                } catch (e) {
+                    anchor.focus();
+                }
+            }
         }
     };
 })();

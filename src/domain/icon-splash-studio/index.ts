@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { load as loadYaml } from 'js-yaml';
+import { backupBeforeWriteSync } from '../../infra/fs-backup';
 
 export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
 
@@ -45,6 +47,32 @@ export interface LauncherIconsConfigOptions {
    * left blank, so a generated icon set always resolves.
    */
   config?: LauncherIconsConfig;
+  /** Where the block is written: the pubspec (default) or a standalone `flutter_launcher_icons.yaml`. */
+  configTarget?: ConfigTarget;
+  /**
+   * When writing to a standalone file while the pubspec already carries the block,
+   * remove the pubspec block first instead of refusing the write. The caller is
+   * expected to have taken a backup so the removal is reversible.
+   */
+  replaceConflictingBlock?: boolean;
+  /**
+   * Existing project images to reference for blank roles instead of the studio
+   * masters, so artwork the project already ships is never duplicated.
+   */
+  reusePaths?: {
+    androidLegacy?: string;
+    androidForeground?: string;
+    androidBackground?: string;
+    androidMonochrome?: string;
+    ios?: string;
+  };
+  /**
+   * When true, studio-owned image keys (image_path*, adaptive_icon_foreground,
+   * adaptive_icon_background, adaptive_icon_monochrome) are derived from the
+   * effective source rather than kept from `config`. Used in packages mode, where
+   * the studio regenerates those paths and a stale hydrated value must not win.
+   */
+  overwriteStudioPaths?: boolean;
 }
 
 export interface NativeSplashConfigOptions {
@@ -186,6 +214,40 @@ export interface IconStudioApplyOptions {
   backgroundColorHex: string;
   /** Full flutter_launcher_icons option set, used in `packages` mode. */
   launcherIconsConfig?: LauncherIconsConfig;
+  /**
+   * Per-platform baked `1024×1024` masters. Each entry is written verbatim to
+   * `assets/air_flutter_icon/<filename>`, so every platform can ship artwork
+   * with its own baked transform.
+   */
+  platformBakedIcons?: Record<string, { filename: string; base64Png: string } | undefined>;
+  /** Project-relative paths the launcher config references for those masters. */
+  platformBakePaths?: Record<string, string | undefined>;
+  /**
+   * Where `flutter_launcher_icons` configuration is written in package mode:
+   * `pubspec` (default) edits the pubspec block, `file` creates/updates a
+   * standalone `flutter_launcher_icons.yaml`.
+   */
+  configTarget?: ConfigTarget;
+  /** Remove a conflicting pubspec block before writing the standalone file. */
+  replaceConflictingBlock?: boolean;
+  /**
+   * When true (default), masters whose effective config path already points at an
+   * existing project image are not rewritten: the existing file is referenced
+   * instead of duplicating it under assets/air_flutter_icon/.
+   */
+  reuseProjectImages?: boolean;
+  /**
+   * The live source images the panel selected, when they are files already in the
+   * project. Only these paths are eligible for reuse, so a freshly chosen source
+   * is never shadowed by a stale path from an older config.
+   */
+  reusePaths?: {
+    androidLegacy?: string;
+    androidForeground?: string;
+    androidBackground?: string;
+    androidMonochrome?: string;
+    ios?: string;
+  };
   legacyIcons?: IconDensityData[];
   adaptiveForegroundIcons?: IconDensityData[];
   adaptiveBackgroundIcons?: IconDensityData[];
@@ -204,6 +266,8 @@ export interface IconStudioApplyResult {
   backupPath?: string;
   writtenFiles: string[];
   error?: string;
+  /** Set when the write stopped because two config sources would shadow each other. */
+  conflict?: ConfigConflict;
 }
 
 interface BackupManifestEntry {
@@ -220,6 +284,10 @@ interface BackupManifest {
 export interface SplashStudioApplyOptions {
   projectRoot: string;
   imageBase64: string;
+  /** Dedicated Android 12+ master, baked with its own per-platform scale. */
+  android12ImageBase64?: string;
+  /** Native square size of the Android 12+ master (1152, or 960 with an icon background). */
+  android12ImageSize?: number;
   backgroundColorHex: string;
   fullscreen?: boolean;
   /** Optional background-image layer, distinct from the centered splash artwork. */
@@ -228,9 +296,69 @@ export interface SplashStudioApplyOptions {
   backgroundFit?: SplashBackgroundFit;
   /** Full flutter_native_splash option set. Studio-managed keys (image paths, color, fullscreen) are overridden automatically. */
   config?: SplashConfig;
+  /**
+   * Where `flutter_native_splash` configuration is written: `pubspec` (default)
+   * edits the pubspec block, `file` creates/updates a standalone
+   * `flutter_native_splash.yaml`.
+   */
+  configTarget?: ConfigTarget;
+  /** Remove a conflicting pubspec block before writing the standalone file. */
+  replaceConflictingBlock?: boolean;
+  /**
+   * When true (default), a splash artwork/background whose live source is a file
+   * already in the project is referenced in place instead of being copied into
+   * assets/air_flutter_icon/.
+   */
+  reuseProjectImages?: boolean;
+  /** The live splash source images the panel selected, when they are project files. */
+  reusePaths?: {
+    artwork?: string;
+    background?: string;
+  };
+}
+
+/** Destination for package configuration: the pubspec block, or a standalone yaml file. */
+export type ConfigTarget = 'pubspec' | 'file';
+
+/**
+ * Describes why a package-config write could not proceed when both a pubspec
+ * block and a standalone yaml exist. The panel turns this into a modal that can
+ * resolve the clash (remove the shadowed block) on the user's behalf.
+ */
+export interface ConfigConflict {
+  /**
+   * `removable-block`: a pubspec block shadows the standalone file the user
+   * asked for. `shadowing-file`: a standalone file exists and would shadow the
+   * pubspec block the user asked for.
+   */
+  kind: 'removable-block' | 'shadowing-file';
+  /** Package name, e.g. flutter_launcher_icons. */
+  packageName: string;
+  /** The file that currently holds the conflicting config. */
+  sourceFile: string;
+  /** The file the user is trying to write to. */
+  targetFile: string;
+}
+
+/** Project-relative paths of existing images the studio will reuse instead of duplicating. */
+interface ReusableIconPaths {
+  androidLegacy?: string;
+  androidForeground?: string;
+  androidBackground?: string;
+  androidMonochrome?: string;
+  ios?: string;
 }
 
 export type SplashBackgroundFit = 'cover' | 'contain' | 'center';
+
+export type SplashCornerMode = 'original' | 'uniform' | 'custom';
+
+export interface SplashCornerRadii {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
+}
 
 export type IconBackgroundMode = 'color' | 'gradient' | 'image';
 
@@ -259,6 +387,8 @@ export interface IconAssetRecord {
   foregroundImagePath?: string;
   /** The complete flutter_launcher_icons option set, so every field can be restored. */
   config?: LauncherIconsConfig;
+  /** Chosen config destination, restored so the radio reopens where the user left it. */
+  configTarget?: ConfigTarget;
   generatedAt: string;
 }
 
@@ -267,6 +397,13 @@ export interface SplashAssetRecord {
   fullscreen: boolean;
   useAppIcon: boolean;
   splashScale: number;
+  /**
+   * Corner treatment baked into the exported splash artwork. Percentages are
+   * relative to the visible artwork square so every exported density matches.
+   */
+  splashCornerMode?: SplashCornerMode;
+  splashUniformRadius?: number;
+  splashCornerRadii?: SplashCornerRadii;
   backgroundFit: SplashBackgroundFit;
   /** Centered splash artwork, stored relative to the project root. */
   artworkImagePath?: string;
@@ -274,6 +411,8 @@ export interface SplashAssetRecord {
   backgroundImagePath?: string;
   /** The complete flutter_native_splash option set, so every field can be restored. */
   config?: SplashConfig;
+  /** Chosen config destination, restored so the radio reopens where the user left it. */
+  configTarget?: ConfigTarget;
   generatedAt: string;
 }
 
@@ -281,6 +420,36 @@ export interface IconSplashState {
   version: 1;
   icon?: IconAssetRecord;
   splash?: SplashAssetRecord;
+}
+
+export interface DiscoveredProjectIcon {
+  source: 'project';
+  imagePath: string;
+  dataUrl: string;
+  backgroundColorHex: string;
+  applyAndroid: boolean;
+  applyIos: boolean;
+  config?: LauncherIconsConfig;
+  detectedFrom: string;
+  modifiedAt: string;
+}
+
+export interface DiscoveredProjectSplash {
+  source: 'project';
+  imagePath: string;
+  dataUrl: string;
+  backgroundImagePath?: string;
+  backgroundDataUrl?: string;
+  backgroundColorHex: string;
+  fullscreen: boolean;
+  config?: SplashConfig;
+  detectedFrom: string;
+  modifiedAt: string;
+}
+
+export interface DiscoveredProjectAssets {
+  icon?: DiscoveredProjectIcon;
+  splash?: DiscoveredProjectSplash;
 }
 
 const DENSITIES: AndroidDensity[] = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
@@ -382,7 +551,26 @@ export class IconSplashStudioService {
     IconSplashStudioService.writeTextFile(projectRoot, relativePath, content);
   }
 
-  public getProjectInfo(projectRoot: string): { appName: string; latestBackupPath?: string } {
+  /**
+   * Single source of truth for the platform targets a project can actually
+   * generate into. The UI gates its platform checkboxes on this and the apply
+   * guards re-use it, so a project can never be offered a target the native
+   * writer would then reject (the two used to test different paths, which is
+   * what produced the late "no iOS Runner target" failure).
+   */
+  public getPlatformTargets(projectRoot: string): { android: boolean; ios: boolean } {
+    return {
+      android: fs.existsSync(path.join(projectRoot, 'android', 'app', 'src', 'main')),
+      ios: fs.existsSync(path.join(projectRoot, 'ios', 'Runner'))
+    };
+  }
+
+  public getProjectInfo(projectRoot: string): {
+    appName: string;
+    latestBackupPath?: string;
+    hasAndroidTarget: boolean;
+    hasIosTarget: boolean;
+  } {
     let appName = path.basename(projectRoot);
     const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
     if (fs.existsSync(pubspecPath)) {
@@ -390,7 +578,172 @@ export class IconSplashStudioService {
       if (match?.[1]) appName = match[1];
     }
     const backups = this.listBackups(projectRoot);
-    return { appName, latestBackupPath: backups[0] };
+    const targets = this.getPlatformTargets(projectRoot);
+    return {
+      appName,
+      latestBackupPath: backups[0],
+      hasAndroidTarget: targets.android,
+      hasIosTarget: targets.ios
+    };
+  }
+
+  /** Finds assets already configured/generated by the project, not only assets created by Air Flutter. */
+  public discoverProjectAssets(projectRoot: string): DiscoveredProjectAssets {
+    const pubspec = this.readYamlFile(path.join(projectRoot, 'pubspec.yaml'));
+    const launcherFile = this.readYamlFile(path.join(projectRoot, 'flutter_launcher_icons.yaml'));
+    const splashFile = this.readYamlFile(path.join(projectRoot, 'flutter_native_splash.yaml'));
+    const launcherConfig = this.asRecord(
+      launcherFile.flutter_launcher_icons
+      ?? pubspec.flutter_launcher_icons
+      ?? pubspec.flutter_icons
+    );
+    const splashConfig = this.asRecord(splashFile.flutter_native_splash ?? pubspec.flutter_native_splash);
+
+    return {
+      icon: this.discoverProjectIcon(projectRoot, launcherConfig),
+      splash: this.discoverProjectSplash(projectRoot, splashConfig)
+    };
+  }
+
+  private readYamlFile(file: string): Record<string, unknown> {
+    if (!fs.existsSync(file)) return {};
+    try {
+      return this.asRecord(loadYaml(fs.readFileSync(file, 'utf8')));
+    } catch {
+      return {};
+    }
+  }
+
+  private asRecord(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
+  }
+
+  private configuredPath(config: Record<string, unknown>, keys: string[]): string | undefined {
+    for (const key of keys) {
+      const value = config[key];
+      if (typeof value === 'string' && value.trim()) return value.trim().replace(/\\/g, '/');
+    }
+    return undefined;
+  }
+
+  private resolveProjectFile(projectRoot: string, relativePath?: string): string | undefined {
+    if (!relativePath || path.isAbsolute(relativePath)) return undefined;
+    const root = path.resolve(projectRoot);
+    const resolved = path.resolve(root, ...relativePath.split('/'));
+    if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) return undefined;
+    return fs.existsSync(resolved) && fs.statSync(resolved).isFile() ? resolved : undefined;
+  }
+
+  /**
+   * Returns the project-relative path of an existing image the config already
+   * references, when it is not one of the studio's own generated masters. This is
+   * how the studio honors "don't duplicate images already in the project": the
+   * user's own artwork keeps its original location and the master is left alone.
+   */
+  private reuseExistingPath(projectRoot: string, configuredPath: string | undefined, studioMasterPath: string): string | undefined {
+    if (!configuredPath) return undefined;
+    const normalized = configuredPath.replace(/\\/g, '/');
+    if (normalized === studioMasterPath) return undefined;
+    const resolved = this.resolveProjectFile(projectRoot, normalized);
+    return resolved ? normalized : undefined;
+  }
+
+  private imageDataUrl(file: string): string | undefined {
+    const mime = ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[path.extname(file).toLowerCase()]
+      ?? 'image/png';
+    try {
+      return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private isMeaningfulNativeSplash(file: string): boolean {
+    try {
+      const header = fs.readFileSync(file).subarray(0, 24);
+      const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+      if (header.length < 24 || !header.subarray(0, 8).equals(pngSignature)) return true;
+      return header.readUInt32BE(16) > 1 && header.readUInt32BE(20) > 1;
+    } catch {
+      return false;
+    }
+  }
+
+  private normalizeHexColor(value: unknown, fallback = '#FFFFFF'): string {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())
+      ? value.trim().toUpperCase()
+      : fallback;
+  }
+
+  private projectRelativePath(projectRoot: string, file: string): string {
+    return path.relative(projectRoot, file).replace(/\\/g, '/');
+  }
+
+  private discoverProjectIcon(projectRoot: string, config: Record<string, unknown>): DiscoveredProjectIcon | undefined {
+    const configured = this.configuredPath(config, [
+      'image_path_android', 'adaptive_icon_foreground', 'image_path', 'image_path_ios'
+    ]);
+    const candidates: Array<{ relativePath: string; detectedFrom: string }> = [
+      ...(configured ? [{ relativePath: configured, detectedFrom: 'flutter_launcher_icons' }] : []),
+      { relativePath: 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', detectedFrom: 'Android native assets' },
+      { relativePath: 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png', detectedFrom: 'iOS asset catalog' }
+    ];
+    for (const candidate of candidates) {
+      const file = this.resolveProjectFile(projectRoot, candidate.relativePath);
+      if (!file) continue;
+      const dataUrl = this.imageDataUrl(file);
+      if (!dataUrl) continue;
+      const background = config.adaptive_icon_background;
+      const targets = this.getPlatformTargets(projectRoot);
+      return {
+        source: 'project',
+        imagePath: this.projectRelativePath(projectRoot, file),
+        dataUrl,
+        backgroundColorHex: this.normalizeHexColor(background),
+        applyAndroid: config.android !== false && targets.android,
+        applyIos: config.ios !== false && targets.ios,
+        config: Object.keys(config).length ? config as LauncherIconsConfig : undefined,
+        detectedFrom: candidate.detectedFrom,
+        modifiedAt: fs.statSync(file).mtime.toISOString()
+      };
+    }
+    return undefined;
+  }
+
+  private discoverProjectSplash(projectRoot: string, config: Record<string, unknown>): DiscoveredProjectSplash | undefined {
+    const android12 = this.asRecord(config.android_12);
+    const configured = this.configuredPath(config, ['image', 'image_android', 'image_ios'])
+      ?? this.configuredPath(android12, ['image']);
+    const candidates: Array<{ relativePath: string; detectedFrom: string }> = [
+      ...(configured ? [{ relativePath: configured, detectedFrom: 'flutter_native_splash' }] : []),
+      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@3x.png', detectedFrom: 'iOS launch assets' },
+      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@2x.png', detectedFrom: 'iOS launch assets' },
+      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage.png', detectedFrom: 'iOS launch assets' }
+    ];
+    for (const candidate of candidates) {
+      const file = this.resolveProjectFile(projectRoot, candidate.relativePath);
+      if (!file) continue;
+      if (candidate.detectedFrom === 'iOS launch assets' && !this.isMeaningfulNativeSplash(file)) continue;
+      const dataUrl = this.imageDataUrl(file);
+      if (!dataUrl) continue;
+      const backgroundPath = this.configuredPath(config, ['background_image', 'background_image_android', 'background_image_ios']);
+      const backgroundFile = this.resolveProjectFile(projectRoot, backgroundPath);
+      return {
+        source: 'project',
+        imagePath: this.projectRelativePath(projectRoot, file),
+        dataUrl,
+        backgroundImagePath: backgroundFile ? this.projectRelativePath(projectRoot, backgroundFile) : undefined,
+        backgroundDataUrl: backgroundFile ? this.imageDataUrl(backgroundFile) : undefined,
+        backgroundColorHex: this.normalizeHexColor(config.color ?? android12.color),
+        fullscreen: config.fullscreen === true,
+        config: Object.keys(config).length ? config as SplashConfig : undefined,
+        detectedFrom: candidate.detectedFrom,
+        modifiedAt: fs.statSync(file).mtime.toISOString()
+      };
+    }
+    return undefined;
   }
 
   // --- Persisted studio state (re-editable "Your current assets") -----------------
@@ -557,11 +910,12 @@ export class IconSplashStudioService {
       if (!options.applyAndroid && !options.applyIos) {
         return { ok: false, message: 'Select Android, iOS, or both.', writtenFiles };
       }
-      if (options.applyAndroid && !fs.existsSync(path.join(options.projectRoot, 'android', 'app', 'src', 'main'))) {
-        return { ok: false, message: 'The selected project does not contain an Android app.', writtenFiles };
+      const targets = this.getPlatformTargets(options.projectRoot);
+      if (options.applyAndroid && !targets.android) {
+        return { ok: false, message: 'The selected project does not contain an Android app (android/app/src/main is missing).', writtenFiles };
       }
-      if (options.applyIos && !fs.existsSync(path.join(options.projectRoot, 'ios', 'Runner'))) {
-        return { ok: false, message: 'The selected project does not contain an iOS Runner target.', writtenFiles };
+      if (options.applyIos && !targets.ios) {
+        return { ok: false, message: 'The selected project does not contain an iOS Runner target (ios/Runner is missing).', writtenFiles };
       }
 
       const targetFiles = this.collectIconTargetFiles(options);
@@ -572,26 +926,48 @@ export class IconSplashStudioService {
         if (options.applyAndroid) this.writeNativeAndroid(options, writtenFiles);
         if (options.applyIos) this.writeNativeIos(options, writtenFiles);
       } else {
-        this.writePackageIconAssets(options, writtenFiles);
+        const reuse = options.reuseProjectImages !== false
+          ? this.resolveReusableIconPaths(options)
+          : {};
+        this.writePackageIconAssets(options, writtenFiles, reuse);
         const configResult = this.configureFlutterLauncherIcons({
           projectRoot: options.projectRoot,
           imagePath: `${PACKAGE_ASSET_DIR}/android_legacy.png`,
           android: options.applyAndroid,
           ios: options.applyIos,
-          androidImagePath: `${PACKAGE_ASSET_DIR}/android_legacy.png`,
-          iosImagePath: `${PACKAGE_ASSET_DIR}/ios_icon.png`,
-          adaptiveForegroundPath: `${PACKAGE_ASSET_DIR}/android_foreground.png`,
-          adaptiveIconBackground: options.androidBackgroundMasterBase64
-            ? `${PACKAGE_ASSET_DIR}/android_background.png`
-            : options.backgroundColorHex,
-          adaptiveBackgroundPath: `${PACKAGE_ASSET_DIR}/android_background.png`,
-          adaptiveBackgroundIsRaster: Boolean(options.androidBackgroundMasterBase64),
-          adaptiveMonochromePath: `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
+          androidImagePath: reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`,
+          iosImagePath: reuse.ios || `${PACKAGE_ASSET_DIR}/ios_icon.png`,
+          adaptiveForegroundPath: reuse.androidForeground || `${PACKAGE_ASSET_DIR}/android_foreground.png`,
+          adaptiveIconBackground: reuse.androidBackground
+            || (options.androidBackgroundMasterBase64
+              ? `${PACKAGE_ASSET_DIR}/android_background.png`
+              : options.backgroundColorHex),
+          adaptiveBackgroundPath: reuse.androidBackground || `${PACKAGE_ASSET_DIR}/android_background.png`,
+          adaptiveBackgroundIsRaster: Boolean(reuse.androidBackground || options.androidBackgroundMasterBase64),
+          adaptiveMonochromePath: reuse.androidMonochrome || `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
           backgroundColorHex: options.backgroundColorHex,
-          config: options.launcherIconsConfig
+          config: options.launcherIconsConfig,
+          configTarget: options.configTarget,
+          replaceConflictingBlock: options.replaceConflictingBlock === true,
+          reusePaths: reuse,
+          overwriteStudioPaths: true
         });
-        if (!configResult.ok) throw new Error(configResult.message);
-        writtenFiles.push('pubspec.yaml');
+        if (!configResult.ok) {
+          if (configResult.conflict) {
+            // Nothing was committed: the config write is the last step, so undo the
+            // asset masters written above before reporting the clash to the panel.
+            if (backupPath) this.restoreBackup(options.projectRoot, backupPath);
+            return {
+              ok: false,
+              message: configResult.message,
+              conflict: configResult.conflict,
+              backupPath,
+              writtenFiles: []
+            };
+          }
+          throw new Error(configResult.message);
+        }
+        writtenFiles.push(options.configTarget === 'file' ? 'flutter_launcher_icons.yaml' : 'pubspec.yaml');
       }
 
       this.pruneBackups(options.projectRoot, 5);
@@ -616,7 +992,7 @@ export class IconSplashStudioService {
   private collectIconTargetFiles(options: IconStudioApplyOptions): string[] {
     const targets = new Set<string>(['.gitignore']);
     if (options.mode === 'packages') {
-      targets.add('pubspec.yaml');
+      targets.add(options.configTarget === 'file' ? 'flutter_launcher_icons.yaml' : 'pubspec.yaml');
       targets.add('pubspec.lock');
       if (options.applyAndroid) {
         targets.add(`${PACKAGE_ASSET_DIR}/android_legacy.png`);
@@ -745,13 +1121,61 @@ export class IconSplashStudioService {
     writtenFiles.push(`${iconDir}/Contents.json`);
   }
 
-  private writePackageIconAssets(options: IconStudioApplyOptions, writtenFiles: string[]): void {
+  /**
+   * Decides which studio masters can be reused from files already in the project.
+   *
+   * Only paths the panel explicitly reports as the live source are eligible: the
+   * studio must never reuse a path merely because an older config mentioned it,
+   * or a freshly chosen source would be silently ignored. Every other role gets a
+   * freshly rendered master.
+   */
+  private resolveReusableIconPaths(options: IconStudioApplyOptions): ReusableIconPaths {
+    const requested = options.reusePaths || {};
+    const reuse: ReusableIconPaths = {};
     if (options.applyAndroid) {
-      if (!options.androidLegacyMasterBase64 || !options.androidForegroundMasterBase64) {
+      reuse.androidLegacy = this.reuseExistingPath(
+        options.projectRoot,
+        requested.androidLegacy,
+        `${PACKAGE_ASSET_DIR}/android_legacy.png`
+      );
+      reuse.androidForeground = this.reuseExistingPath(
+        options.projectRoot,
+        requested.androidForeground ?? reuse.androidLegacy,
+        `${PACKAGE_ASSET_DIR}/android_foreground.png`
+      );
+      reuse.androidBackground = this.reuseExistingPath(
+        options.projectRoot,
+        requested.androidBackground,
+        `${PACKAGE_ASSET_DIR}/android_background.png`
+      );
+      reuse.androidMonochrome = this.reuseExistingPath(
+        options.projectRoot,
+        requested.androidMonochrome,
+        `${PACKAGE_ASSET_DIR}/android_monochrome.png`
+      );
+    }
+    if (options.applyIos) {
+      reuse.ios = this.reuseExistingPath(
+        options.projectRoot,
+        requested.ios,
+        `${PACKAGE_ASSET_DIR}/ios_icon.png`
+      );
+    }
+    return reuse;
+  }
+
+  private writePackageIconAssets(options: IconStudioApplyOptions, writtenFiles: string[], reuse: ReusableIconPaths = {}): void {
+    if (options.applyAndroid) {
+      // A role the config points at an existing project image is skipped so the
+      // studio never duplicates artwork the project already ships.
+      if (!reuse.androidLegacy && !options.androidLegacyMasterBase64) {
         throw new Error('Android package assets are incomplete.');
       }
-      IconSplashStudioService.assertPngSize(options.androidLegacyMasterBase64, 1024);
-      IconSplashStudioService.assertPngSize(options.androidForegroundMasterBase64, 1024);
+      if (!reuse.androidForeground && !options.androidForegroundMasterBase64) {
+        throw new Error('Android package assets are incomplete.');
+      }
+      if (options.androidLegacyMasterBase64) IconSplashStudioService.assertPngSize(options.androidLegacyMasterBase64, 1024);
+      if (options.androidForegroundMasterBase64) IconSplashStudioService.assertPngSize(options.androidForegroundMasterBase64, 1024);
       if (options.androidBackgroundMasterBase64) {
         IconSplashStudioService.assertPngSize(options.androidBackgroundMasterBase64, 1024);
       }
@@ -759,24 +1183,40 @@ export class IconSplashStudioService {
         IconSplashStudioService.assertPngSize(options.androidMonochromeMasterBase64, 1024);
       }
       const monochrome = options.androidMonochromeMasterBase64 || options.androidForegroundMasterBase64;
-      const assets: Array<[string, string]> = [
-        [`${PACKAGE_ASSET_DIR}/android_legacy.png`, options.androidLegacyMasterBase64],
-        [`${PACKAGE_ASSET_DIR}/android_foreground.png`, options.androidForegroundMasterBase64],
-        [`${PACKAGE_ASSET_DIR}/android_monochrome.png`, monochrome]
+      // Each master is written only when its role is not satisfied by an existing
+      // project image, so artwork the project already ships is never duplicated.
+      const assets: Array<[string, string | undefined, string | undefined]> = [
+        [`${PACKAGE_ASSET_DIR}/android_legacy.png`, options.androidLegacyMasterBase64, reuse.androidLegacy],
+        [`${PACKAGE_ASSET_DIR}/android_foreground.png`, options.androidForegroundMasterBase64, reuse.androidForeground],
+        [`${PACKAGE_ASSET_DIR}/android_monochrome.png`, monochrome, reuse.androidMonochrome]
       ];
       if (options.androidBackgroundMasterBase64) {
-        assets.push([`${PACKAGE_ASSET_DIR}/android_background.png`, options.androidBackgroundMasterBase64]);
+        assets.push([`${PACKAGE_ASSET_DIR}/android_background.png`, options.androidBackgroundMasterBase64, reuse.androidBackground]);
       }
-      for (const [relativePath, data] of assets) {
+      for (const [relativePath, data, reusedPath] of assets) {
+        if (!data || reusedPath) continue;
         IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, data);
         writtenFiles.push(relativePath);
       }
     }
     if (options.applyIos) {
-      if (!options.iosMasterBase64) throw new Error('iOS package asset is incomplete.');
-      IconSplashStudioService.assertPngSize(options.iosMasterBase64, 1024);
-      const relativePath = `${PACKAGE_ASSET_DIR}/ios_icon.png`;
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, options.iosMasterBase64);
+      if (!reuse.ios && !options.iosMasterBase64) throw new Error('iOS package asset is incomplete.');
+      if (options.iosMasterBase64) IconSplashStudioService.assertPngSize(options.iosMasterBase64, 1024);
+      if (options.iosMasterBase64 && !reuse.ios) {
+        const relativePath = `${PACKAGE_ASSET_DIR}/ios_icon.png`;
+        IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, options.iosMasterBase64);
+        writtenFiles.push(relativePath);
+      }
+    }
+    // Per-platform baked masters. Each carries its own transform, so the config
+    // references one distinct PNG per platform.
+    const baked = options.platformBakedIcons || {};
+    for (const key of ['android', 'ios', 'macos', 'windows', 'web']) {
+      const entry = baked[key];
+      if (!entry?.base64Png || !entry.filename) continue;
+      IconSplashStudioService.assertPngSize(entry.base64Png, 1024);
+      const relativePath = `${PACKAGE_ASSET_DIR}/${entry.filename}`;
+      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, entry.base64Png);
       writtenFiles.push(relativePath);
     }
   }
@@ -851,33 +1291,56 @@ export class IconSplashStudioService {
     return lines;
   }
 
-  public configureFlutterLauncherIcons(options: LauncherIconsConfigOptions): { ok: boolean; message: string } {
+  public configureFlutterLauncherIcons(options: LauncherIconsConfigOptions): { ok: boolean; message: string; conflict?: ConfigConflict } {
     try {
       const pubspecPath = path.join(options.projectRoot, 'pubspec.yaml');
       if (!fs.existsSync(pubspecPath)) return { ok: false, message: 'pubspec.yaml not found' };
       let content = fs.readFileSync(pubspecPath, 'utf8');
+      const originalContent = content;
       const solidBackground = options.adaptiveIconBackground || options.backgroundColorHex || '#FFFFFF';
       const backgroundIsRaster = options.adaptiveBackgroundIsRaster === true && Boolean(options.adaptiveBackgroundPath);
       const bg = backgroundIsRaster ? options.adaptiveBackgroundPath! : solidBackground;
-      const androidPath = options.androidImagePath || options.imagePath;
-      const iosPath = options.iosImagePath || options.imagePath;
-      const foregroundPath = options.adaptiveForegroundPath || options.imagePath;
+      // Roles the project already ships keep their existing image; blank keys fall
+      // back to those paths so nothing is duplicated under assets/air_flutter_icon/.
+      const reuse = options.reusePaths || {};
+      const androidPath = reuse.androidLegacy || options.androidImagePath || options.imagePath;
+      const iosPath = reuse.ios || options.iosImagePath || options.imagePath;
+      const foregroundPath = reuse.androidForeground || options.adaptiveForegroundPath || options.imagePath;
 
       let configBlock: string;
       if (options.config) {
         // Full-control path: honor every user key, filling only blank image paths
-        // with the studio-generated masters so the referenced files always exist.
+        // with the studio-generated masters (or the reused project image) so the
+        // referenced files always exist.
         const merged: LauncherIconsConfig = { ...options.config };
-        if (!merged.image_path) merged.image_path = options.imagePath;
+        const overwrite = options.overwriteStudioPaths === true;
+        if (!merged.image_path || overwrite) merged.image_path = androidPath;
+        // Guarantee the platform flags the package needs to generate at all. The
+        // panel leaves `android`/`ios` blank unless the user typed a value, and an
+        // absent flag makes `dart run flutter_launcher_icons` skip that platform
+        // silently. Assert each flag to this run's intent so a blank field can
+        // never disable a platform the user chose (or claim one they did not).
+        if (merged.android === undefined) merged.android = options.android !== false;
+        if (merged.ios === undefined) merged.ios = options.ios !== false;
         if (options.android !== false) {
-          if (!merged.image_path_android) merged.image_path_android = androidPath;
-          if (!merged.adaptive_icon_foreground) merged.adaptive_icon_foreground = foregroundPath;
-          if (!merged.adaptive_icon_background) merged.adaptive_icon_background = bg;
-          if (options.adaptiveMonochromePath && !merged.adaptive_icon_monochrome) {
-            merged.adaptive_icon_monochrome = options.adaptiveMonochromePath;
+          if (!merged.image_path_android || overwrite) merged.image_path_android = androidPath;
+          // The adaptive foreground is owned by the studio: it must always match the
+          // effective Android foreground source (a reused project image, or the
+          // freshly rendered master). A leftover value hydrated from an older config
+          // is dropped so it can never diverge from the generated artwork.
+          if (!merged.adaptive_icon_foreground || overwrite) {
+            merged.adaptive_icon_foreground = (merged.image_path_android === androidPath && !reuse.androidForeground)
+              ? foregroundPath
+              : merged.image_path_android;
+          }
+          if (!merged.adaptive_icon_background || overwrite) {
+            merged.adaptive_icon_background = reuse.androidBackground || bg;
+          }
+          if (options.adaptiveMonochromePath && (!merged.adaptive_icon_monochrome || overwrite)) {
+            merged.adaptive_icon_monochrome = reuse.androidMonochrome || options.adaptiveMonochromePath;
           }
         }
-        if (options.ios !== false && !merged.image_path_ios) merged.image_path_ios = iosPath;
+        if (options.ios !== false && (!merged.image_path_ios || overwrite)) merged.image_path_ios = iosPath;
         configBlock = this.serializeLauncherIconsConfig(merged).join('\n');
       } else {
         configBlock = [
@@ -897,7 +1360,47 @@ export class IconSplashStudioService {
         ].join('\n');
       }
       content = this.replaceTopLevelBlock(content, 'flutter_launcher_icons', configBlock);
-      fs.writeFileSync(pubspecPath, content, 'utf8');
+      const target: ConfigTarget = options.configTarget === 'file' ? 'file' : 'pubspec';
+      if (target === 'file') {
+        // The package prefers a standalone flutter_launcher_icons.yaml over the
+        // pubspec block, so a leftover pubspec block would be shadowed. When the
+        // caller opted into conflict resolution, strip the pubspec block (the
+        // caller has already backed it up); otherwise refuse so nothing is shadowed.
+        const conflicts = this.hasTopLevelBlock(originalContent, 'flutter_launcher_icons');
+        if (conflicts && !options.replaceConflictingBlock) {
+          return {
+            ok: false,
+            conflict: {
+              kind: 'removable-block',
+              packageName: 'flutter_launcher_icons',
+              sourceFile: 'pubspec.yaml',
+              targetFile: 'flutter_launcher_icons.yaml'
+            },
+            message: 'pubspec.yaml already contains a flutter_launcher_icons block. Remove it (or choose "Write to pubspec.yaml") so the standalone flutter_launcher_icons.yaml is not shadowed.'
+          };
+        }
+        // Replace the pubspec block before clearing when the caller opted in:
+        // removing the whole block keeps the standalone file the only source.
+        if (conflicts) {
+          const stripped = this.removeTopLevelBlock(originalContent, 'flutter_launcher_icons');
+          this.writePubspecSafely(pubspecPath, stripped);
+        }
+        this.writeStandaloneConfigFile(options.projectRoot, 'flutter_launcher_icons.yaml', configBlock);
+        return { ok: true, message: 'Created flutter_launcher_icons.yaml with the launcher icon configuration.' };
+      }
+      if (fs.existsSync(path.join(options.projectRoot, 'flutter_launcher_icons.yaml'))) {
+        return {
+          ok: false,
+          conflict: {
+            kind: 'shadowing-file',
+            packageName: 'flutter_launcher_icons',
+            sourceFile: 'flutter_launcher_icons.yaml',
+            targetFile: 'pubspec.yaml'
+          },
+          message: 'A flutter_launcher_icons.yaml already exists and takes precedence over pubspec.yaml. Choose "Write separate config file" or remove that file.'
+        };
+      }
+      this.writePubspecSafely(pubspecPath, content);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_launcher_icons configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -963,14 +1466,51 @@ export class IconSplashStudioService {
   }
 
   /** Writes the complete splash configuration into the pubspec flutter_native_splash block. */
-  public configureSplashConfig(projectRoot: string, config: SplashConfig): { ok: boolean; message: string } {
+  public configureSplashConfig(
+    projectRoot: string,
+    config: SplashConfig,
+    configTarget: ConfigTarget = 'pubspec',
+    replaceConflictingBlock = false
+  ): { ok: boolean; message: string; conflict?: ConfigConflict } {
     try {
       const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
       if (!fs.existsSync(pubspecPath)) return { ok: false, message: 'pubspec.yaml not found' };
       const content = fs.readFileSync(pubspecPath, 'utf8');
       const block = this.serializeSplashConfig(config).join('\n');
+      if (configTarget === 'file') {
+        const conflicts = this.hasTopLevelBlock(content, 'flutter_native_splash');
+        if (conflicts && !replaceConflictingBlock) {
+          return {
+            ok: false,
+            conflict: {
+              kind: 'removable-block',
+              packageName: 'flutter_native_splash',
+              sourceFile: 'pubspec.yaml',
+              targetFile: 'flutter_native_splash.yaml'
+            },
+            message: 'pubspec.yaml already contains a flutter_native_splash block. Remove it (or choose "Write to pubspec.yaml") so the standalone flutter_native_splash.yaml is not shadowed.'
+          };
+        }
+        if (conflicts) {
+          this.writePubspecSafely(pubspecPath, this.removeTopLevelBlock(content, 'flutter_native_splash'));
+        }
+        this.writeStandaloneConfigFile(projectRoot, 'flutter_native_splash.yaml', block);
+        return { ok: true, message: 'Created flutter_native_splash.yaml with the splash configuration.' };
+      }
+      if (fs.existsSync(path.join(projectRoot, 'flutter_native_splash.yaml'))) {
+        return {
+          ok: false,
+          conflict: {
+            kind: 'shadowing-file',
+            packageName: 'flutter_native_splash',
+            sourceFile: 'flutter_native_splash.yaml',
+            targetFile: 'pubspec.yaml'
+          },
+          message: 'A flutter_native_splash.yaml already exists and takes precedence over pubspec.yaml. Choose "Write separate config file" or remove that file.'
+        };
+      }
       const updated = this.replaceTopLevelBlock(content, 'flutter_native_splash', block);
-      fs.writeFileSync(pubspecPath, updated, 'utf8');
+      this.writePubspecSafely(pubspecPath, updated);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_native_splash configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -995,7 +1535,7 @@ export class IconSplashStudioService {
         `  fullscreen: ${options.fullscreen === true}`
       ].join('\n');
       content = this.replaceTopLevelBlock(content, 'flutter_native_splash', configBlock);
-      fs.writeFileSync(pubspecPath, content, 'utf8');
+      this.writePubspecSafely(pubspecPath, content);
       return { ok: true, message: 'Updated pubspec.yaml with flutter_native_splash configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1014,6 +1554,7 @@ export class IconSplashStudioService {
       backgroundColorHex: string;
       fullscreen?: boolean;
       backgroundImagePath?: string;
+      android12ImagePath?: string;
     }
   ): SplashConfig {
     const merged: SplashConfig = { ...config };
@@ -1026,10 +1567,40 @@ export class IconSplashStudioService {
     merged.fullscreen = managed.fullscreen === true;
     merged.android_12 = {
       ...(merged.android_12 || {}),
-      image: merged.android_12?.image || managed.imagePath,
+      // Android 12+ has its own baked master (1152 / 960 px) so its scale never
+      // affects the Legacy / iOS artwork, and vice versa.
+      image: managed.android12ImagePath || merged.android_12?.image || managed.imagePath,
+      // Android 12+ uses the window color for its background. Prefer an explicit
+      // android_12.color, then the studio color, so the layer never diverges from
+      // android_12.icon_background_color.
+      color: merged.android_12?.color || managed.backgroundColorHex,
       icon_background_color: merged.android_12?.icon_background_color || managed.backgroundColorHex
     };
+    // Dark mode has no package default that matches the chosen color: Android falls
+    // back to black. Mirror the light color into the dark keys unless the user set them.
+    if (!managed.backgroundImagePath && merged.color) {
+      if (!merged.color_dark) merged.color_dark = merged.color;
+      if (!merged.android_12.color_dark) merged.android_12.color_dark = merged.android_12.color;
+      if (!merged.android_12.icon_background_color_dark) {
+        merged.android_12.icon_background_color_dark = merged.android_12.icon_background_color;
+      }
+    }
     return merged;
+  }
+
+  /**
+   * The minimal splash config written when the user never opened the advanced
+   * options panel. Mirrors configureFlutterNativeSplash but as a SplashConfig so
+   * the standalone-file reconciliation sees the same shape.
+   */
+  private buildDefaultSplashConfig(managed: {
+    imagePath: string;
+    backgroundColorHex: string;
+    fullscreen?: boolean;
+    backgroundImagePath?: string;
+    android12ImagePath?: string;
+  }): SplashConfig {
+    return this.mergeManagedSplashConfig({ web: false }, managed);
   }
 
   public prepareSplashStudio(options: SplashStudioApplyOptions): IconStudioApplyResult {
@@ -1040,6 +1611,9 @@ export class IconSplashStudioService {
         return { ok: false, message: 'pubspec.yaml not found', writtenFiles };
       }
       IconSplashStudioService.assertPngSize(options.imageBase64, 1024);
+      if (options.android12ImageBase64) {
+        IconSplashStudioService.assertPngSize(options.android12ImageBase64, options.android12ImageSize || 1152);
+      }
       if (options.backgroundImageBase64) {
         IconSplashStudioService.assertPngSize(options.backgroundImageBase64, 1024);
       }
@@ -1050,7 +1624,10 @@ export class IconSplashStudioService {
           'pubspec.lock',
           '.gitignore',
           `${PACKAGE_ASSET_DIR}/splash.png`,
+          `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
+          `${PACKAGE_ASSET_DIR}/splash_android12.png`,
           `${PACKAGE_ASSET_DIR}/splash_background.png`,
+          'flutter_native_splash.yaml',
           'ios/Runner/Base.lproj/LaunchScreen.storyboard',
           'ios/Runner/Info.plist'
         ],
@@ -1060,13 +1637,40 @@ export class IconSplashStudioService {
         ]
       );
       this.ensureBackupIgnored(options.projectRoot);
-      IconSplashStudioService.writeBase64File(
-        options.projectRoot,
-        `${PACKAGE_ASSET_DIR}/splash.png`,
-        options.imageBase64
-      );
-      writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash.png`);
-      if (options.backgroundImageBase64) {
+      const reuse = options.reuseProjectImages !== false;
+      const requested = options.reusePaths || {};
+      const existingArtwork = reuse
+        ? this.reuseExistingPath(options.projectRoot, requested.artwork, `${PACKAGE_ASSET_DIR}/splash.png`)
+        : undefined;
+      const existingBackground = reuse
+        ? this.reuseExistingPath(options.projectRoot, requested.background, `${PACKAGE_ASSET_DIR}/splash_background.png`)
+        : undefined;
+      if (!existingArtwork) {
+        IconSplashStudioService.writeBase64File(
+          options.projectRoot,
+          `${PACKAGE_ASSET_DIR}/splash.png`,
+          options.imageBase64
+        );
+        writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash.png`);
+        // The per-platform masters the config references. The Legacy / iOS bake is
+        // the same 1024 px square as the shared master; the Android 12+ bake is
+        // its own square authored at the platform's dp size.
+        IconSplashStudioService.writeBase64File(
+          options.projectRoot,
+          `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
+          options.imageBase64
+        );
+        writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`);
+        if (options.android12ImageBase64) {
+          IconSplashStudioService.writeBase64File(
+            options.projectRoot,
+            `${PACKAGE_ASSET_DIR}/splash_android12.png`,
+            options.android12ImageBase64
+          );
+          writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_android12.png`);
+        }
+      }
+      if (options.backgroundImageBase64 && !existingBackground) {
         IconSplashStudioService.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash_background.png`,
@@ -1074,24 +1678,51 @@ export class IconSplashStudioService {
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_background.png`);
       }
-      const imagePath = `${PACKAGE_ASSET_DIR}/splash.png`;
-      const backgroundImagePath = options.backgroundImageBase64 ? `${PACKAGE_ASSET_DIR}/splash_background.png` : undefined;
-      const configResult = options.config
-        ? this.configureSplashConfig(options.projectRoot, this.mergeManagedSplashConfig(options.config, {
+      const imagePath = existingArtwork || (options.android12ImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`
+        : `${PACKAGE_ASSET_DIR}/splash.png`);
+      const android12ImagePath = options.android12ImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_android12.png`
+        : undefined;
+      const backgroundImagePath = options.backgroundImageBase64
+        ? (existingBackground || `${PACKAGE_ASSET_DIR}/splash_background.png`)
+        : undefined;
+      const mergedConfig = options.config
+        ? this.mergeManagedSplashConfig(options.config, {
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
-            backgroundImagePath
-          }))
-        : this.configureFlutterNativeSplash({
-            projectRoot: options.projectRoot,
+            backgroundImagePath,
+            android12ImagePath
+          })
+        : this.buildDefaultSplashConfig({
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
-            backgroundImagePath
+            backgroundImagePath,
+            android12ImagePath
           });
-      if (!configResult.ok) throw new Error(configResult.message);
-      writtenFiles.push('pubspec.yaml');
+      const target: ConfigTarget = options.configTarget === 'file' ? 'file' : 'pubspec';
+      const configResult = this.configureSplashConfig(
+        options.projectRoot,
+        mergedConfig,
+        target,
+        options.replaceConflictingBlock === true
+      );
+      if (!configResult.ok) {
+        if (configResult.conflict) {
+          if (backupPath) this.restoreBackup(options.projectRoot, backupPath);
+          return {
+            ok: false,
+            message: configResult.message,
+            conflict: configResult.conflict,
+            backupPath,
+            writtenFiles: []
+          };
+        }
+        throw new Error(configResult.message);
+      }
+      writtenFiles.push(target === 'file' ? 'flutter_native_splash.yaml' : 'pubspec.yaml');
       this.pruneBackups(options.projectRoot, 5);
       return {
         ok: true,
@@ -1120,6 +1751,76 @@ export class IconSplashStudioService {
    * old regex replaced only the bare key line and orphaned the old body,
    * producing a "Duplicate mapping key" error in the resulting pubspec.yaml.
    */
+  /**
+   * True when `content` has a top-level `<key>:` mapping line. Used to detect a
+   * pubspec block that would shadow (or be shadowed by) a standalone config file.
+   */
+  private hasTopLevelBlock(content: string, key: string): boolean {
+    const pattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`, 'm');
+    return pattern.test(content);
+  }
+
+  /**
+   * Removes a top-level `key:` mapping block (the key line and its indented body,
+   * leaving one blank separator line) and returns the remaining text unchanged for
+   * every other key. Used to resolve a pubspec block that would shadow a
+   * standalone config file, after the caller has taken a backup.
+   */
+  private removeTopLevelBlock(content: string, key: string): string {
+    const lines = content.split('\n');
+    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
+    const start = lines.findIndex(line => startPattern.test(line));
+    if (start === -1) return content;
+    let end = start + 1;
+    while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) {
+      end += 1;
+    }
+    // Drop the block plus any single trailing blank line it introduced, so the
+    // surrounding top-level keys stay one blank line apart.
+    let endTrimmed = end;
+    while (endTrimmed > start + 1 && lines[endTrimmed - 1].trim() === '') endTrimmed -= 1;
+    if (end === endTrimmed && end < lines.length && lines[end].trim() === '') end += 1;
+    lines.splice(start, end - start);
+    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
+  }
+
+  /**
+   * Removes the conflicting config so the requested destination can be written.
+   * Only the `removable-block` clash is auto-fixable: a standalone yaml that would
+   * shadow a requested pubspec block is left for the user to move by hand.
+   */
+  public removeConflictingBlock(projectRoot: string, conflict: ConfigConflict): { ok: boolean; message: string } {
+    try {
+      if (conflict.kind !== 'removable-block' || conflict.sourceFile !== 'pubspec.yaml') {
+        return { ok: false, message: `Cannot remove the ${conflict.packageName} block automatically.` };
+      }
+      const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
+      if (!fs.existsSync(pubspecPath)) return { ok: false, message: 'pubspec.yaml not found' };
+      const content = fs.readFileSync(pubspecPath, 'utf8');
+      if (!this.hasTopLevelBlock(content, conflict.packageName)) {
+        return { ok: true, message: `No ${conflict.packageName} block was present in pubspec.yaml.` };
+      }
+      this.writePubspecSafely(pubspecPath, this.removeTopLevelBlock(content, conflict.packageName));
+      return { ok: true, message: `Removed the ${conflict.packageName} block from pubspec.yaml.` };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * Writes (or replaces) a top-level config block in a standalone yaml file,
+   * creating the file when it does not exist yet.
+   */
+  private writeStandaloneConfigFile(projectRoot: string, relativePath: string, block: string): void {
+    const destination = path.join(projectRoot, relativePath);
+    const existing = fs.existsSync(destination) ? fs.readFileSync(destination, 'utf8') : '';
+    const key = block.split(':', 1)[0];
+    const updated = existing.trim()
+      ? this.replaceTopLevelBlock(existing, key, block)
+      : `${block}\n`;
+    fs.writeFileSync(destination, updated, 'utf8');
+  }
+
   private replaceTopLevelBlock(content: string, key: string, block: string): string {
     const lines = content.split('\n');
     const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
@@ -1192,6 +1893,11 @@ export class IconSplashStudioService {
         fs.rmSync(destination, { recursive: true, force: true });
       }
     }
+  }
+
+  private writePubspecSafely(pubspecPath: string, content: string): void {
+    backupBeforeWriteSync(pubspecPath);
+    fs.writeFileSync(pubspecPath, content, 'utf8');
   }
 
   private createBackup(projectRoot: string, relativePaths: string[], directoryPaths: string[] = []): string {

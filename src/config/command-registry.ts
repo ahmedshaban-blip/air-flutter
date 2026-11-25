@@ -197,6 +197,12 @@ export const FLUTTER_FLY_COMMANDS: AirFlutterCommand[] = [
     description: 'Detect, configure, run, and build Flutter project flavors'
   },
   {
+    id: 'airFlutter.openAppIdentityModal',
+    title: '🪪 App Identity — App ID & Name',
+    category: 'Air Flutter',
+    description: 'Change the application id and display name across Android, iOS, macOS, Windows, Linux and Web'
+  },
+  {
     id: 'airFlutter.openProxyModal',
     title: '🌐 Network & Screen State Lab',
     category: 'Air Flutter',

@@ -1,39 +1,41 @@
 /* ==========================================================================
-   Air Flutter — Terminal Editorial
-   Paper + ink, one ember accent, hairline rules, machine data in mono.
+   Air Flutter — "Signal Deck"
+   Cool platinum panels, one teal signal, machined rules, machine data in mono.
+   Identity: instrument console (radio / telemetry), not a printed ledger.
    ========================================================================== */
 
 /* --- Tokens ------------------------------------------------------------- */
 :root {
     color-scheme: light;
-    --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+    --font-sans: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
-    --paper: #F2EFE6;
-    --surface: #FAF8F2;
-    --surface-2: #ECE7DA;
-    --ink: #14150F;
-    --ink-soft: #3C3F33;
-    --muted: #5E6152;
-    --rule: #D5D0BF;
-    --rule-strong: #B9B4A2;
+    --paper: #E9EDF1;
+    --surface: #F6F8FA;
+    --surface-2: #DCE2E8;
+    --ink: #0C141A;
+    --ink-soft: #33424C;
+    --muted: #5B6B76;
+    --rule: #CDD6DE;
+    --rule-strong: #A9B7C0;
 
-    --accent: #B23B16;
-    --accent-ink: #FFF4EC;
+    --accent: #0A7C8A;
+    --accent-ink: #EAFBFD;
 
-    --ok: #2C6E49;
-    --warn: #8A5A06;
-    --err: #A3231C;
+    --ok: #1B7F55;
+    --warn: #90650A;
+    --err: #BC3528;
 
-    --well: #14150F;
-    --well-ink: #E7E3D6;
-    --well-muted: #8F9184;
-    --well-rule: #2C2F27;
-    --well-info: #8FB6C9;
-    --well-success: #7FC08F;
-    --well-warn: #D6B36A;
-    --well-err: #E08575;
-    --level-debug: #6E93B8;
+    --well: #070C0E;
+    --well-ink: #DCE7EA;
+    --well-muted: #7F9299;
+    --well-rule: #1A252A;
+    --well-info: #6EC6D8;
+    --well-success: #79D3A0;
+    --well-warn: #E0BC6A;
+    --well-err: #EE8B78;
+    --level-debug: #6FA8D6;
 
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -41,31 +43,31 @@
 html.dark-mode,
 body.dark-mode {
     color-scheme: dark;
-    --paper: #0F110E;
-    --surface: #151814;
-    --surface-2: #1E221B;
-    --ink: #E9E5D8;
-    --ink-soft: #C6C2B4;
-    --muted: #93958A;
-    --rule: #2A2E26;
-    --rule-strong: #3A3F35;
+    --paper: #0A1013;
+    --surface: #10181C;
+    --surface-2: #172226;
+    --ink: #E4EDF0;
+    --ink-soft: #B9C8CE;
+    --muted: #8698A0;
+    --rule: #1E2A2F;
+    --rule-strong: #2C3B42;
 
-    --accent: #F06A3C;
-    --accent-ink: #180C08;
+    --accent: #37D2DF;
+    --accent-ink: #03181B;
 
-    --ok: #63C286;
-    --warn: #D9A94E;
-    --err: #E57663;
+    --ok: #48CE8B;
+    --warn: #DDB257;
+    --err: #F07A69;
 
-    --well: #0A0C09;
-    --well-ink: #E7E3D6;
-    --well-muted: #83857A;
-    --well-rule: #262A21;
-    --well-info: #8FB6C9;
-    --well-success: #7FC08F;
-    --well-warn: #D6B36A;
-    --well-err: #E08575;
-    --level-debug: #6E93B8;
+    --well: #070C0E;
+    --well-ink: #DCE7EA;
+    --well-muted: #7F9299;
+    --well-rule: #1A252A;
+    --well-info: #6EC6D8;
+    --well-success: #79D3A0;
+    --well-warn: #E0BC6A;
+    --well-err: #EE8B78;
+    --level-debug: #6FA8D6;
 }
 
 /* --- Base --------------------------------------------------------------- */
@@ -131,8 +133,10 @@ samp {
     color: var(--accent-ink);
 }
 
+/* Keyboard focus ring. `!important` keeps it authoritative over element-level
+   `outline: none` resets (inputs, tables, search fields) used across the panel. */
 :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent) !important;
     outline-offset: 2px;
 }
 
@@ -192,8 +196,8 @@ samp {
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 26px 0 20px;
-    border-bottom: 1px solid var(--ink);
+    padding: 22px 0 16px;
+    border-bottom: 2px solid var(--ink);
 }
 
 .ff-brand {
@@ -201,7 +205,7 @@ samp {
     align-items: center;
     gap: 12px;
     position: relative;
-    padding-bottom: 6px;
+    padding-bottom: 5px;
 }
 
 .ff-brand::after {
@@ -220,7 +224,7 @@ samp {
     height: 34px;
     flex: none;
     color: var(--ink);
-    border-radius: 7px;
+    border-radius: 3px;
     transition: transform 180ms var(--ease);
 }
 
@@ -229,17 +233,17 @@ samp {
 }
 
 .ff-wordmark {
-    font-size: 19px;
+    font-family: var(--font-cond);
+    font-size: 22px;
     font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.1;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
 }
 
 .ff-tagline {
     font-family: var(--font-mono);
     font-size: 10.5px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     color: var(--muted);
     margin-top: 3px;
 }
@@ -256,7 +260,7 @@ samp {
     font-size: 11px;
     color: var(--muted);
     border: 1px solid var(--rule);
-    border-radius: 2px;
+    border-radius: 1px;
     padding: 4px 7px;
     letter-spacing: 0.02em;
 }
@@ -269,7 +273,7 @@ samp {
 }
 
 .ff-col {
-    padding: 26px 24px 8px 0;
+    padding: 24px 24px 8px 0;
     min-width: 0;
 }
 
@@ -295,7 +299,8 @@ samp {
 }
 
 .ff-section-head h2 {
-    font-size: 16px;
+    font-family: var(--font-cond);
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.01em;
 }
@@ -303,8 +308,7 @@ samp {
 .ff-section-note {
     font-family: var(--font-mono);
     font-size: 10.5px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     color: var(--muted);
 }
 
@@ -314,15 +318,14 @@ samp {
     justify-content: space-between;
     gap: 8px;
     padding-bottom: 7px;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px dashed var(--rule-strong);
 }
 
 .ff-subhead h3 {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     color: var(--ink-soft);
 }
 
@@ -393,7 +396,7 @@ samp {
     height: 34px;
     padding: 0 13px;
     border: 1px solid var(--ink);
-    border-radius: 2px;
+    border-radius: 1px;
     background: transparent;
     color: var(--ink);
     font-size: 12px;
@@ -442,28 +445,28 @@ samp {
 }
 
 .btn-danger-hover:hover {
-    border-color: var(--err, #A3231C);
-    background: var(--err, #A3231C);
+    border-color: var(--err, #BC3528);
+    background: var(--err, #BC3528);
     color: #fff;
 }
 
 .btn-danger {
-    border-color: var(--err, #A3231C);
-    background: var(--err, #A3231C);
+    border-color: var(--err, #BC3528);
+    background: var(--err, #BC3528);
     color: #fff;
 }
 
 .btn-danger:hover {
-    border-color: #8b1e18;
-    background: #8b1e18;
+    border-color: #9A2419;
+    background: #9A2419;
     color: #fff;
 }
 
 .btn-danger.is-active-mirror {
-    border-color: var(--err, #e03131);
-    background: #e03131;
+    border-color: var(--err, #F07A69);
+    background: #E0513F;
     color: #fff;
-    box-shadow: 0 0 10px rgba(224, 49, 49, 0.4);
+    box-shadow: 0 0 10px rgba(224, 81, 63, 0.4);
     animation: sf-pulse 1.2s ease-in-out infinite;
 }
 
@@ -499,7 +502,7 @@ samp {
     height: 28px;
     padding: 0;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: 1px;
     background: transparent;
     color: var(--ink-soft);
     font-size: 11px;
@@ -534,8 +537,7 @@ samp {
     color: var(--muted);
     font-family: var(--font-mono);
     font-size: 10.5px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: color 130ms linear;
 }
@@ -562,10 +564,15 @@ samp {
     to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes sf-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.75; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner),
-    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner)::before,
-    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner)::after {
+    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner):not(.panel-initial-loading-spinner),
+    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner):not(.panel-initial-loading-spinner)::before,
+    *:not(.af-spinner):not(.global-operation-spinner):not(.sf-operation-spinner):not(.panel-initial-loading-spinner)::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
@@ -581,7 +588,7 @@ samp {
     .ff-col:last-child {
         grid-column: 1 / -1;
         border-left: 0;
-        border-top: 1px solid var(--ink);
+        border-top: 2px solid var(--ink);
         margin-top: 8px;
         padding: 22px 0 8px;
     }
@@ -602,7 +609,7 @@ samp {
 
     .ff-col + .ff-col {
         border-left: 0;
-        border-top: 1px solid var(--ink);
+        border-top: 2px solid var(--ink);
         padding-left: 0;
     }
 
@@ -645,7 +652,7 @@ samp {
     flex: 0 0 28px;
     border-width: 3px;
     border-color: rgba(127, 127, 127, 0.2);
-    border-top-color: var(--accent, #B23B16);
+    border-top-color: var(--accent, #0A7C8A);
 }
 
 .af-spinner-sm {
@@ -695,4 +702,3 @@ samp {
     cursor: wait !important;
     pointer-events: none;
 }
-

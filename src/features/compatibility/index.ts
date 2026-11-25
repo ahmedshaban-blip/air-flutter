@@ -91,6 +91,10 @@ export class CompatibilityModule {
     return this.latestReport
   }
 
+  public static showOutput(): void {
+    this.outputChannel?.show(true)
+  }
+
   public static resolveTargetProjectPath(specifiedPath?: string): string | null {
     if (specifiedPath && fs.existsSync(specifiedPath)) {
       return specifiedPath

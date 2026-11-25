@@ -218,20 +218,31 @@ const vscode = acquireVsCodeApi();
                 card.setAttribute('data-state', 'empty');
                 document.getElementById('deviceEmpty').hidden = false;
                 document.getElementById('deviceBody').hidden = true;
+                setDeviceEmulator(false);
                 return;
             }
             card.setAttribute('data-state', 'ready');
             document.getElementById('deviceEmpty').hidden = true;
             document.getElementById('deviceBody').hidden = false;
 
+            const isEmulator = Boolean(info.isEmulator) ||
+                String(info.serial || '').toLowerCase().indexOf('emulator-') === 0;
+            setDeviceEmulator(isEmulator);
+
+            const kindBadge = document.getElementById('devKindBadge');
+            if (kindBadge) kindBadge.hidden = !isEmulator;
+
             document.getElementById('devModel').textContent = info.model || 'Android device';
             const androidValue = (info.androidVersion || '?') +
                 (info.apiLevel ? ' / API ' + info.apiLevel : '');
             document.getElementById('devAndroid').textContent = androidValue;
-            const networkValue = info.wifiSsid
+            // An emulator has no real Wi-Fi: never show a virtual SSID or wlan0 address.
+            const networkValue = (!isEmulator && info.wifiSsid)
                 ? info.networkType + ' / ' + info.wifiSsid
                 : info.networkType;
             document.getElementById('devNetwork').textContent = networkValue;
+            const addressRow = document.getElementById('devAddressRow');
+            if (addressRow) addressRow.style.display = isEmulator ? 'none' : '';
             document.getElementById('devIp').textContent = info.ipAddress || 'not reported';
             document.getElementById('devScreen').textContent = info.screenOn ? 'awake' : 'asleep';
             const serialLine = document.getElementById('devSerial');
@@ -250,9 +261,15 @@ const vscode = acquireVsCodeApi();
             }
 
             document.getElementById('battState').textContent = info.batteryStatus || 'unknown';
-            document.getElementById('battTemp').textContent = info.batteryTemperature
-                ? info.batteryTemperature.toFixed(1) + ' C'
-                : 'n/a';
+            const battTemp = document.getElementById('battTemp');
+            const battSep = document.getElementById('battSep');
+            if (battTemp) {
+                battTemp.style.display = isEmulator ? 'none' : '';
+                battTemp.textContent = info.batteryTemperature
+                    ? info.batteryTemperature.toFixed(1) + ' C'
+                    : 'n/a';
+            }
+            if (battSep) battSep.style.display = isEmulator ? 'none' : '';
         }
 
         document.getElementById('refreshInfoBtn').addEventListener('click', function () {
@@ -285,15 +302,45 @@ const vscode = acquireVsCodeApi();
         // Counts are derived from the DOM so adding or removing a tool can never
         // leave a stale "27 tools" or "6 tools" behind.
         const sidebarToolTotal = document.querySelectorAll('#sidebarToolsList .sf-tool').length;
-        const defaultToolCountLabel = sidebarToolTotal + (sidebarToolTotal === 1 ? ' tool' : ' tools');
+        let defaultToolCountLabel = sidebarToolTotal + (sidebarToolTotal === 1 ? ' tool' : ' tools');
         if (toolsCountHint) toolsCountHint.textContent = defaultToolCountLabel;
-        toolGroups.forEach(function (group) {
-            const meta = group.querySelector('.sf-tool-group-count');
-            if (meta) {
-                const count = group.querySelectorAll('.sf-tool').length;
-                meta.textContent = count + (count === 1 ? ' tool' : ' tools');
+
+        // Tools that make no sense on an emulator (wireless-ADB "Fix Wi-Fi").
+        // While an emulator is the active device they are treated as unavailable.
+        const EMULATOR_HIDDEN_TOOL_IDS = ['toolWifi'];
+        const emulatorUnavailableTools = new Set();
+
+        function refreshToolCounts() {
+            const buttons = Array.from(document.querySelectorAll('#sidebarToolsList .sf-tool'));
+            const available = buttons.filter(function (button) {
+                return !emulatorUnavailableTools.has(button.id);
+            });
+            defaultToolCountLabel = available.length + (available.length === 1 ? ' tool' : ' tools');
+            if (toolsCountHint && !(toolFilterInput && toolFilterInput.value.trim())) {
+                toolsCountHint.textContent = defaultToolCountLabel;
             }
-        });
+            toolGroups.forEach(function (group) {
+                const meta = group.querySelector('.sf-tool-group-count');
+                if (meta) {
+                    const count = Array.from(group.querySelectorAll('.sf-tool')).filter(function (button) {
+                        return !emulatorUnavailableTools.has(button.id);
+                    }).length;
+                    meta.textContent = count + (count === 1 ? ' tool' : ' tools');
+                }
+            });
+        }
+
+        // Bound by renderInfo(); hides emulator-inapplicable tools and recomputes
+        // counts so the sidebar never advertises a wireless-only action on an AVD.
+        function setDeviceEmulator(isEmulator) {
+            if (isEmulator) {
+                EMULATOR_HIDDEN_TOOL_IDS.forEach(function (id) { emulatorUnavailableTools.add(id); });
+            } else {
+                emulatorUnavailableTools.clear();
+            }
+            refreshToolCounts();
+            applyToolFilter();
+        }
 
         function toolSearchText(button) {
             const name = button.querySelector('.sf-tool-name');
@@ -314,8 +361,9 @@ const vscode = acquireVsCodeApi();
                 const buttons = Array.from(group.querySelectorAll('.sf-tool'));
                 let visibleInGroup = 0;
                 buttons.forEach(function (button) {
+                    const unavailable = emulatorUnavailableTools.has(button.id);
                     const haystack = toolSearchText(button);
-                    const match = terms.length === 0 || terms.every(function (term) { return haystack.indexOf(term) !== -1; });
+                    const match = !unavailable && (terms.length === 0 || terms.every(function (term) { return haystack.indexOf(term) !== -1; }));
                     button.hidden = !match;
                     if (match) visibleInGroup += 1;
                 });
@@ -609,6 +657,7 @@ const vscode = acquireVsCodeApi();
             ['toolApkSize', 'apkSize'],
             ['toolPubHealth', 'pubHealth'],
             ['toolPushTester', 'pushTester'],
+            ['toolRestoreNetwork', 'resetNetworkDefaults'],
             ['inspectStorageBtn', 'inspectStorage']
         ].forEach(function (pair) {
             const button = document.getElementById(pair[0]);
@@ -751,12 +800,34 @@ const vscode = acquireVsCodeApi();
             }
         }
 
+        // Reflects how many temporary network modes are live, so the Restore
+        // network tool is disabled at rest and ember with a count when modified.
+        function renderNetworkSimState(data) {
+            const btn = document.getElementById('toolRestoreNetwork');
+            if (!btn) return;
+            const summary = (data && data.summary) || { count: 0, items: [] };
+            const active = summary.count > 0;
+            btn.disabled = !active;
+            btn.classList.toggle('is-restore-active', active);
+            const noteEl = btn.querySelector('.sf-tool-note');
+            if (noteEl) {
+                noteEl.textContent = active ? summary.count + ' active' : 'at defaults';
+            }
+            btn.title = active
+                ? 'Restore the device network to defaults. Active: ' +
+                  (summary.items && summary.items.length ? summary.items.join(', ') : 'changes')
+                : 'Nothing to restore — the device network is at its defaults';
+        }
+
         // --- host messages ---
         window.addEventListener('message', function (event) {
             const message = event.data || {};
             switch (message.command) {
                 case 'offlineState':
                     renderOfflineState(Boolean(message.isOffline));
+                    break;
+                case 'networkSimState':
+                    renderNetworkSimState(message.data || {});
                     break;
                 case 'deviceInfo':
                     renderInfo(message.info);

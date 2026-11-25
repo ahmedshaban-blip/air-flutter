@@ -1,0 +1,17 @@
+{
+  "agent": "requirements",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Requirements finalized for a state-aware, one-click network defaults restore on phone and emulator. 3 user stories, 12 acceptance criteria, 6 edge cases, and a frontend design plan consistent with the product's existing tokens. A full reset already exists but is buried; the feature promotes it to a single authoritative control in both the modal and the sidebar and routes both through one shared implementation.",
+  "artifacts": [".agents/workspace/network-reset-defaults/requirements.md"],
+  "files_changed": [".agents/workspace/network-reset-defaults/requirements.md"],
+  "commands_run": [],
+  "findings": [
+    { "id": "F-01", "severity": "low", "file": "src/controllers/flutter-panel-controller/views/modals/proxyModalHtml.ts", "line": 58, "description": "The only reset affordance is a quiet button in one card head; the sidebar has none.", "fix": "Promote to a state-aware Restore defaults control in the modal and add a sidebar tool." },
+    { "id": "F-02", "severity": "low", "file": "src/controllers/sidebar-controller/index.ts", "line": 126, "description": "The sidebar receives only a boolean offlineState, so it cannot show how many modes are active.", "fix": "Push a richer network simulation summary to the sidebar." }
+  ],
+  "open_questions": [],
+  "next_recommended": "human",
+  "notes": "Gate 1 required before architecture."
+}

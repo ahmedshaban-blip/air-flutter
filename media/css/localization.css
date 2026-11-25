@@ -32,7 +32,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: var(--paper, #14150F);
+    background: var(--paper, #0A1013);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
     border-radius: 4px;
     padding: 4px 8px;
@@ -43,7 +43,7 @@
 .loc-search-box input {
     background: transparent;
     border: none;
-    color: var(--ink, #E9E5D8);
+    color: var(--ink, #E4EDF0);
     font-size: 12px;
     width: 100%;
     outline: none;
@@ -94,10 +94,10 @@
 
 .loc-input {
     width: 100%;
-    background: var(--paper, #14150F);
+    background: var(--paper, #0A1013);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
     border-radius: 4px;
-    color: var(--ink, #E9E5D8);
+    color: var(--ink, #E4EDF0);
     padding: 4px 6px;
     font-size: 12px;
 }
@@ -127,10 +127,10 @@
 }
 
 .loc-field-label input {
-    background: var(--paper, #14150F);
+    background: var(--paper, #0A1013);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
     border-radius: 4px;
-    color: var(--ink, #E9E5D8);
+    color: var(--ink, #E4EDF0);
     padding: 5px 8px;
     font-size: 12px;
 }

@@ -96,6 +96,42 @@
     color: var(--accent-ink);
 }
 
+.mcp-badge-warn {
+    background: var(--warn);
+    color: var(--paper);
+}
+
+.mcp-badge-info {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+}
+
+/* Integration-format note: a quiet ruled line under the format options. */
+.mcp-plugin-note {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.mcp-plugin-note:empty {
+    display: none;
+}
+
+/* Review: a secondary line under a value. */
+.mcp-review-sub {
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    word-break: break-word;
+}
+
 .mcp-group {
     margin-bottom: 8px;
 }

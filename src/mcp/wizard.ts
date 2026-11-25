@@ -25,11 +25,11 @@ import {
 } from './types';
 import { AGENT_ADAPTERS } from './adapters';
 import { commonScopes, writeAdapterOutput } from './adapterWriter';
-import { getCatalogCategories, getRequiredRuntimes, MCP_CATALOG } from './catalog';
+import { getCatalogCategories, MCP_CATALOG } from './catalog';
 import {
   buildInstallGuide,
   formatPrerequisiteLine,
-  verifyPrerequisites
+  verifyServerPrerequisites
 } from './prerequisites';
 import { ConfigParseError } from './configWriter';
 
@@ -434,8 +434,6 @@ export class McpWizard {
   private async checkPrerequisites(
     servers: McpServerDefinition[]
   ): Promise<PrerequisiteReport> {
-    const runtimes = getRequiredRuntimes(servers);
-
     return vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
@@ -443,7 +441,7 @@ export class McpWizard {
         cancellable: false
       },
       async (progress) => {
-        return verifyPrerequisites(runtimes, (name) => {
+        return verifyServerPrerequisites(servers, (name) => {
           progress.report({ message: `Checking ${name}…` });
         });
       }

@@ -1,0 +1,559 @@
+.pub-health-modal-card {
+    max-width: 860px;
+    width: 95%;
+    max-height: 85vh;
+    position: relative;
+    overflow: hidden;
+}
+
+.pub-health-modal-body {
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.pub-health-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.pub-project-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-family: var(--font-mono);
+}
+
+.pub-project-path-label {
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    max-width: 250px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pub-actions-group {
+    display: flex;
+    gap: 8px;
+}
+
+.pub-health-state-view {
+    padding: 40px 20px;
+    text-align: center;
+}
+
+.pub-health-initial-view i {
+    font-size: 36px;
+    color: var(--accent);
+    margin-bottom: 12px;
+}
+
+.pub-health-error-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 10px 0;
+    text-align: left;
+}
+
+.pub-health-error-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    text-align: left;
+    background: rgba(226, 85, 43, 0.08);
+    border: 1px solid var(--accent);
+    padding: 16px;
+    border-radius: 4px;
+}
+
+.pub-health-error-card i {
+    font-size: 24px;
+    color: var(--accent);
+    margin-top: 2px;
+}
+
+.pub-health-error-text strong {
+    font-size: 14px;
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ink);
+}
+
+.pub-health-error-text p {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0;
+    word-break: break-word;
+}
+
+.pub-diagnostic-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warn);
+    border-radius: 4px;
+    padding: 14px 16px;
+    text-align: left;
+}
+
+.pub-diagnostic-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pub-diagnostic-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pub-diagnostic-badge {
+    background: rgba(214, 158, 46, 0.15);
+    color: var(--warn);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+}
+
+.pub-diagnostic-detail {
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+    margin: 0;
+}
+
+.pub-diagnostic-suggestion-card {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--border);
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.pub-diagnostic-suggestion-card i {
+    color: var(--warn);
+    margin-top: 2px;
+}
+
+.pub-diagnostic-suggestion-card p {
+    margin: 2px 0 0 0;
+    color: var(--muted);
+}
+
+.pub-diagnostic-snippet-container {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.pub-snippet-bar {
+    background: var(--bg);
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    border-bottom: 1px solid var(--border);
+}
+
+.pub-diagnostic-snippet {
+    margin: 0;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-x: auto;
+}
+
+.pub-health-summary-cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+}
+
+.pub-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.pub-summary-label {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+}
+
+.pub-summary-card strong {
+    font-size: 18px;
+    color: var(--ink);
+}
+
+.pub-summary-card.is-success strong {
+    color: var(--ok);
+}
+
+.pub-summary-card.is-warning strong {
+    color: var(--warn);
+}
+
+.pub-summary-card.is-danger strong {
+    color: var(--err);
+}
+
+.pub-table-wrapper {
+    max-height: 380px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.pub-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.pub-table th, .pub-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+
+.pub-table th {
+    background: var(--panel);
+    font-family: var(--font-mono);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.pub-status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+}
+
+.pub-status-pill.is-ok {
+    background: rgba(56, 161, 105, 0.15);
+    color: var(--ok);
+}
+
+.pub-status-pill.is-warn {
+    background: rgba(214, 158, 46, 0.15);
+    color: var(--warn);
+}
+
+.pub-status-pill.is-danger {
+    background: rgba(226, 85, 43, 0.15);
+    color: var(--err);
+}
+
+/* Tabs Bar */
+.pub-tabs-bar {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
+    margin-top: 4px;
+}
+
+.pub-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 6px 12px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pub-tab:hover {
+    color: var(--ink);
+    background: var(--panel);
+}
+
+.pub-tab.is-active {
+    color: var(--accent);
+    background: rgba(226, 85, 43, 0.1);
+    border-color: rgba(226, 85, 43, 0.3);
+    font-weight: 600;
+}
+
+.pub-tab-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--ink);
+}
+
+.pub-tab.is-active .pub-tab-badge {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* Transitive Explanatory Banner */
+.pub-transitive-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--rule-strong);
+    border-left: 3px solid var(--accent);
+    border-radius: 3px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--ink-soft);
+    line-height: 1.4;
+}
+
+.pub-transitive-banner i {
+    color: var(--accent);
+    font-size: 16px;
+    margin-top: 2px;
+}
+
+.pub-transitive-banner code {
+    background: rgba(0, 0, 0, 0.2);
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+/* Table Checkbox & Action Columns */
+.pub-th-check, .pub-td-check {
+    width: 32px;
+    text-align: center;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+
+.pub-pkg-checkbox {
+    cursor: pointer;
+    width: 14px;
+    height: 14px;
+    accent-color: var(--accent);
+}
+
+.pub-check-disabled {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+}
+
+.pub-pkg-name {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink);
+}
+
+.pub-parent-tags {
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 11px;
+}
+
+.pub-parent-label {
+    color: var(--muted);
+    font-size: 10px;
+    font-style: italic;
+}
+
+.pub-parent-tag {
+    display: inline-block;
+    padding: 1px 5px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+.pub-kind-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+}
+
+.pub-kind-badge.is-direct {
+    background: rgba(56, 161, 105, 0.12);
+    color: var(--ok);
+}
+
+.pub-kind-badge.is-dev {
+    background: rgba(128, 90, 213, 0.12);
+    color: var(--accent);
+}
+
+.pub-kind-badge.is-transitive {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--muted);
+}
+
+.pub-td-action {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.pub-action-btns {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.pub-no-action {
+    color: var(--muted);
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pub-no-action i {
+    color: var(--ok);
+    font-size: 10px;
+}
+
+/* In-Modal Confirmation Overlay */
+.pub-confirm-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    border-radius: 4px;
+    padding: 16px;
+}
+
+.pub-confirm-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--err);
+    border-radius: 3px;
+    max-width: 500px;
+    width: 100%;
+    padding: 20px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    animation: pubFadeIn 0.15s ease-out;
+}
+
+@keyframes pubFadeIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.pub-confirm-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pub-confirm-head i {
+    font-size: 20px;
+    color: var(--err);
+}
+
+.pub-confirm-head h3 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink);
+}
+
+.pub-confirm-body p {
+    margin: 0 0 10px 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.pub-confirm-list-wrap {
+    max-height: 180px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+}
+
+.pub-confirm-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--ink);
+}
+
+.pub-confirm-list li {
+    padding: 4px 0;
+    font-family: var(--font-mono);
+}
+
+.pub-confirm-badge.is-danger {
+    display: inline-block;
+    padding: 1px 5px;
+    background: rgba(226, 85, 43, 0.15);
+    color: var(--err);
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 6px;
+}
+
+.pub-confirm-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 6px;
+}
+
+

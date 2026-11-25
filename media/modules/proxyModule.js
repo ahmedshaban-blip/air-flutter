@@ -14,7 +14,7 @@ window.AirFlutterProxyModule = class AirFlutterProxyModule {
         const toggleDnsOfflineBtn = document.getElementById('toggleDnsOfflineBtn');
         const toggleHwOfflineBtn = document.getElementById('toggleHardwareOfflineBtn');
         const restoreOnlineBtn = document.getElementById('restoreOnlineBtn');
-        const resetSimBtn = document.getElementById('resetNetworkSimulationBtn');
+        const restoreBtn = document.getElementById('networkRestoreBtn');
         const genOverridesBtn = document.getElementById('generateFlutterOverridesBtn');
         const copySnippetBtn = document.getElementById('copyFlutterOverridesSnippetBtn');
 
@@ -88,11 +88,12 @@ void main() {
             });
         }
 
-        // Screen State Testing: Reset Simulation
-        if (resetSimBtn) {
-            resetSimBtn.addEventListener('click', () => {
-                resetSimBtn.disabled = true;
-                resetSimBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Resetting…';
+        // Restore defaults: state-aware control that returns the device to its
+        // own network defaults (proxy, DNS, offline, throttle, error simulation).
+        if (restoreBtn) {
+            restoreBtn.addEventListener('click', () => {
+                restoreBtn.disabled = true;
+                restoreBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Restoring…';
                 this.sendMessage('resetNetworkSimulation', {});
             });
         }
@@ -209,7 +210,6 @@ void main() {
         const applyDnsBtn = document.getElementById('applyDnsBtn');
         const clearDnsBtn = document.getElementById('clearDnsBtn');
         const refreshBtn = document.getElementById('refreshNetworkBtn');
-        const resetSimBtn = document.getElementById('resetNetworkSimulationBtn');
         const toggleDnsOfflineBtn = document.getElementById('toggleDnsOfflineBtn');
         const toggleHwOfflineBtn = document.getElementById('toggleHardwareOfflineBtn');
         const restoreOnlineBtn = document.getElementById('restoreOnlineBtn');
@@ -234,10 +234,6 @@ void main() {
         if (refreshBtn) {
             refreshBtn.disabled = false;
             refreshBtn.innerHTML = '<i class="fas fa-rotate"></i> Refresh';
-        }
-        if (resetSimBtn) {
-            resetSimBtn.disabled = false;
-            resetSimBtn.innerHTML = '<i class="fas fa-arrow-rotate-left"></i> Reset to Normal';
         }
 
         if (toggleDnsOfflineBtn) {
@@ -423,6 +419,22 @@ void main() {
                 if (nameEl) nameEl.textContent = 'Offline Mode';
                 if (noteEl) noteEl.textContent = 'safe isolated cut';
             }
+        }
+
+        // 8. State-aware restore strip
+        const restoreBar = document.getElementById('networkRestoreBar');
+        const restoreBtn = document.getElementById('networkRestoreBtn');
+        const restoreText = document.getElementById('networkRestoreText');
+        if (restoreBar && restoreBtn && restoreText) {
+            const summary = data.simulationSummary || { count: 0, items: [] };
+            const active = summary.count > 0;
+            restoreBar.setAttribute('data-state', active ? 'active' : 'idle');
+            restoreText.textContent = active
+                ? summary.count + (summary.count === 1 ? ' test mode active' : ' test modes active')
+                : 'Network at defaults';
+            restoreBtn.disabled = !active;
+            restoreBtn.innerHTML = '<i class="fas fa-arrow-rotate-left"></i> Restore defaults';
+            restoreBar.title = active ? summary.items.join(', ') : 'Nothing to restore';
         }
     }
 };

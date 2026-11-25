@@ -24,7 +24,7 @@
     min-height: 30px;
     padding: 6px 26px 6px 9px;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: 1px;
     background: transparent;
     color: var(--ink);
     font-family: var(--font-mono);
@@ -52,7 +52,7 @@
     height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 2px;
+    border-radius: 1px;
     background: transparent;
     color: var(--muted);
     font-size: 10.5px;
@@ -79,7 +79,7 @@
 }
 
 .sf-tool-group {
-    border-bottom: 1px solid var(--rule-strong);
+    border-bottom: 1px dashed var(--rule-strong);
 }
 
 .sf-tool-group > summary {
@@ -152,7 +152,7 @@
     gap: 3px;
     padding: 9px 10px;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: 1px;
     background: transparent;
     text-align: left;
     cursor: pointer;
@@ -190,10 +190,10 @@
 }
 
 .sf-tool.is-recording {
-    border-color: var(--err, #e03131);
-    background: rgba(224, 49, 49, 0.08);
-    color: var(--err, #e03131);
-    box-shadow: 0 0 8px rgba(224, 49, 49, 0.25);
+    border-color: var(--err, #BC3528);
+    background: color-mix(in srgb, var(--err) 10%, transparent);
+    color: var(--err, #BC3528);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--err) 30%, transparent);
     animation: sf-pulse 1s ease-in-out infinite;
 }
 
@@ -208,9 +208,9 @@
 }
 
 .sf-tool.is-offline-active {
-    border-color: var(--err, #e03131);
-    background: rgba(224, 49, 49, 0.08);
-    color: var(--err, #e03131);
+    border-color: var(--err, #BC3528);
+    background: color-mix(in srgb, var(--err) 10%, transparent);
+    color: var(--err, #BC3528);
 }
 
 .sf-tool.is-offline-active .sf-tool-name {
@@ -219,8 +219,27 @@
 }
 
 .sf-tool.is-offline-active .sf-tool-note {
-    color: var(--err, #e03131);
+    color: var(--err, #BC3528);
     font-weight: 500;
+}
+
+/* Restore-network tool: quiet and disabled at rest; ember the moment a
+   network mode is active, so the way back is always visible and honest. */
+.sf-tool.sf-tool-restore.is-restore-active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.sf-tool.sf-tool-restore.is-restore-active .sf-tool-name {
+    font-weight: 600;
+}
+
+.sf-tool.sf-tool-restore .sf-tool-note {
+    font-family: var(--font-mono);
+}
+
+.sf-tool.sf-tool-restore:disabled {
+    cursor: default;
 }
 
 .sf-tool[disabled] {
@@ -235,11 +254,11 @@
 
 /* A completed action leaves a short marker so a no-op result is still visible. */
 .sf-tool.is-done {
-    border-color: var(--ok, #2C6E49);
+    border-color: var(--ok, #1B7F55);
 }
 
 .sf-tool.is-done .sf-tool-note {
-    color: var(--ok, #2C6E49);
+    color: var(--ok, #1B7F55);
 }
 
 .sf-tool-name {
@@ -259,22 +278,22 @@
     padding: 7px 9px;
     border: 1px solid var(--rule-strong);
     border-left-width: 2px;
-    border-left-color: var(--ok, #2C6E49);
-    border-radius: 2px;
+    border-left-color: var(--ok, #1B7F55);
+    border-radius: 1px;
     font-size: 11.5px;
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
 .sf-tool-msg.is-error {
-    border-left-color: var(--err, #A3231C);
-    color: var(--err, #A3231C);
+    border-left-color: var(--err, #BC3528);
+    color: var(--err, #BC3528);
 }
 
 .sf-mirror-setup {
     margin: 2px 0 12px;
     padding: 12px 0 2px;
-    border-top: 1px solid var(--accent);
+    border-top: 2px solid var(--accent);
     animation: sf-tools-reveal 180ms ease-out both;
 }
 
@@ -397,7 +416,7 @@
     margin-top: 11px;
     padding: 9px 10px;
     border: 1px solid var(--accent);
-    border-radius: 2px;
+    border-radius: 1px;
     background: var(--accent);
     color: var(--accent-ink, #fff);
     font: 600 11px var(--font-sans);

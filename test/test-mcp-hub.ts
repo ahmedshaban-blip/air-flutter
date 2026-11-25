@@ -60,7 +60,11 @@ import {
   serializeConfig,
   ConfigParseError
 } from '../src/mcp/configWriter';
-import { PREREQUISITES, prerequisitesForRuntime, buildInstallGuide, verifyPrerequisites } from '../src/mcp/prerequisites';
+import { PREREQUISITES, prerequisitesForRuntime, prerequisitesForServer, buildInstallGuide, verifyPrerequisites } from '../src/mcp/prerequisites';
+import {
+  hasExecutableExtension,
+  resolveStdioCommand
+} from '../src/mcp/executableResolver';
 import {
   extractRunAppArgument,
   insertImport,
@@ -151,7 +155,7 @@ check('mobile-mcp uses the official package with -y', () => {
 
 check('marionette uses the Dart bridge binary, not an npm package', () => {
   const marionette = findServerById('marionette-mcp')!;
-  assert.strictEqual(marionette.runtime, 'dart');
+  assert.strictEqual(marionette.runtime, 'dart-bridge');
   assert.strictEqual(marionette.command, 'marionette_mcp');
 });
 
@@ -262,8 +266,8 @@ console.log(`     (${MCP_CATALOG.filter((s) => (s.instructionTemplates ?? []).le
 // =============================================================================
 console.log('\n[3] Adapter coverage');
 
-check('14 agent adapters are registered with unique ids', () => {
-  assert.strictEqual(AGENT_ADAPTERS.length, 14, `expected 14 adapters, got ${AGENT_ADAPTERS.length}`);
+check('22 agent adapters are registered with unique ids', () => {
+  assert.strictEqual(AGENT_ADAPTERS.length, 22, `expected 22 adapters, got ${AGENT_ADAPTERS.length}`);
   const ids = AGENT_ADAPTERS.map((a) => a.id);
   assert.strictEqual(new Set(ids).size, ids.length, 'duplicate adapter ids');
 });
@@ -289,6 +293,12 @@ check('workspace paths and unsupported agents match official capabilities', () =
     cursor: path.join(workspace, '.cursor', 'mcp.json'),
     'roo-code': path.join(workspace, '.roo', 'mcp.json'),
     antigravity: path.join(workspace, '.agents', 'mcp_config.json'),
+    'antigravity-plugin': path.join(workspace, '.agents', 'plugins', 'air-flutter', 'mcp_config.json'),
+    'claude-code': path.join(workspace, '.mcp.json'),
+    'gemini-cli': path.join(workspace, '.gemini', 'settings.json'),
+    kiro: path.join(workspace, '.kiro', 'settings', 'mcp.json'),
+    junie: path.join(workspace, '.junie', 'mcp', 'mcp.json'),
+    'amazon-q': path.join(workspace, '.amazonq', 'mcp.json'),
     continue: path.join(workspace, '.continue', 'mcpServers', 'air-flutter.yaml'),
     devin: path.join(workspace, '.devin', 'mcp_config.json'),
     opencode: path.join(workspace, 'opencode.json'),
@@ -297,12 +307,125 @@ check('workspace paths and unsupported agents match official capabilities', () =
   for (const [id, expectedPath] of Object.entries(expected)) {
     assert.strictEqual(findAdapterById(id)!.resolveTarget('workspace', workspace).path, expectedPath);
   }
+  // Cline, Windsurf and Claude Desktop are global-only: every scope resolves to
+  // the same global file.
   for (const id of ['cline', 'windsurf', 'claude-desktop']) {
-    assert.deepStrictEqual(findAdapterById(id)!.capabilities.supportedScopes, ['global']);
+    assert.deepStrictEqual(
+      findAdapterById(id)!.capabilities.supportedScopes,
+      ['global'],
+      `${id} must be global-only`
+    );
   }
   assert.strictEqual(findAdapterById('aider'), undefined);
   assert.strictEqual(findAdapterById('autoclaw'), undefined);
   assert.strictEqual(findAdapterById('multi-agent'), undefined);
+});
+
+check('Antigravity supports workspace + global and ignores instructions', () => {
+  const ag = findAdapterById('antigravity')!;
+  assert.deepStrictEqual(ag.capabilities.supportedScopes, ['workspace', 'global']);
+  assert.ok(
+    ag.resolveTarget('workspace', 'D:\\fake\\workspace').path.endsWith(
+      path.join('.agents', 'mcp_config.json')
+    )
+  );
+  assert.ok(
+    ag.resolveTarget('global', 'D:\\fake\\workspace').path.endsWith(
+      path.join('.gemini', 'config', 'mcp_config.json')
+    )
+  );
+  // The loader ignores `instructions`, so the payload must never contain it.
+  const payload = ag.buildConfigPayload!(
+    [findServerById('supabase-mcp')!],
+    { 'supabase-mcp': { parameters: { SUPABASE_ACCESS_TOKEN: 'x' }, instructions: 'NOPE' } }
+  ) as any;
+  assert.strictEqual(payload.mcpServers['supabase-mcp'].instructions, undefined);
+  // The command is platform-resolved (npx -> cmd.exe shim on Windows), so only
+  // assert it is present and env still flows through.
+  assert.ok(payload.mcpServers['supabase-mcp'].command, 'command must be set');
+  assert.strictEqual(payload.mcpServers['supabase-mcp'].env.SUPABASE_ACCESS_TOKEN, 'x');
+});
+
+check('Antigravity Plugin adapter emits a manifest + namespaced config', () => {
+  const plugin = findAdapterById('antigravity-plugin')!;
+  assert.deepStrictEqual(plugin.capabilities.supportedScopes, ['workspace']);
+  const servers = [findServerById('supabase-mcp')!];
+  const values = { 'supabase-mcp': { parameters: { SUPABASE_ACCESS_TOKEN: 'sbp_x' } } };
+  const payload = plugin.buildConfigPayload!(servers, values) as any;
+  assert.ok(payload.mcpServers['supabase-mcp'], 'plugin config must carry the server');
+  assert.strictEqual(payload.mcpServers['supabase-mcp'].instructions, undefined);
+  const files = plugin.companionFiles!(servers, values);
+  const manifest = files.find((f) => f.relativePath === 'plugin.json');
+  assert.ok(manifest, 'plugin must emit a plugin.json manifest');
+  const parsed = JSON.parse(manifest!.contents);
+  assert.strictEqual(parsed.name, 'air-flutter');
+  assert.ok(parsed.version, 'manifest needs a version');
+  assert.ok(parsed.$schema && parsed.$schema.startsWith('https://antigravity.google/schemas/'));
+});
+
+check('Agent Plugins 1.0 adapter emits a portable package', () => {
+  const adapter = findAdapterById('agent-plugins')!;
+  assert.deepStrictEqual(adapter.capabilities.supportedScopes, ['workspace']);
+  assert.ok(
+    adapter.resolveTarget('workspace', 'D:\\ws').path.endsWith(
+      path.join('.agents', 'plugins', 'air-flutter', 'mcp.json')
+    )
+  );
+  const servers = [findServerById('supabase-mcp')!, findServerById('postman-mcp')!];
+  const values = { 'supabase-mcp': { parameters: { SUPABASE_ACCESS_TOKEN: 'sbp_x' } } };
+  const payload = adapter.buildConfigPayload!(servers, values) as any;
+  assert.strictEqual(payload.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
+  assert.strictEqual(payload.mcpServers['supabase-mcp'].type, 'stdio');
+  assert.strictEqual(payload.mcpServers['postman-mcp'].type, 'streamable-http');
+  const manifest = adapter.companionFiles!(servers, values).find((f) => f.relativePath === 'plugin.json');
+  assert.ok(manifest, 'must emit plugin.json');
+  const parsed = JSON.parse(manifest!.contents);
+  assert.strictEqual(parsed.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.strictEqual(parsed.name, 'air-flutter');
+  assert.ok(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(parsed.name), 'name must satisfy the portable name rule');
+});
+
+check('Claude Code Plugin adapter emits .claude-plugin/plugin.json + .mcp.json', () => {
+  const adapter = findAdapterById('claude-code-plugin')!;
+  assert.deepStrictEqual(adapter.capabilities.supportedScopes, ['workspace']);
+  assert.ok(
+    adapter.resolveTarget('workspace', 'D:\\ws').path.endsWith(
+      path.join('air-flutter-plugin', '.mcp.json')
+    )
+  );
+  const servers = [findServerById('supabase-mcp')!];
+  const values = { 'supabase-mcp': { parameters: { SUPABASE_ACCESS_TOKEN: 'sbp_x' } } };
+  const payload = adapter.buildConfigPayload!(servers, values) as any;
+  assert.ok(payload.mcpServers['supabase-mcp']);
+  const manifest = adapter
+    .companionFiles!(servers, values)
+    .find((f) => f.relativePath === path.join('.claude-plugin', 'plugin.json'));
+  assert.ok(manifest, 'must emit .claude-plugin/plugin.json');
+  const parsed = JSON.parse(manifest!.contents);
+  assert.ok(parsed.name, 'Claude plugin manifest needs a name');
+});
+
+check('new workspace-capable adapters resolve official project paths', () => {
+  const workspace = 'D:\\fake\\workspace';
+  const cases: Array<[string, string, string]> = [
+    ['claude-code', path.join('.mcp.json'), path.join('.claude.json')],
+    ['gemini-cli', path.join('.gemini', 'settings.json'), path.join('.gemini', 'settings.json')],
+    ['kiro', path.join('.kiro', 'settings', 'mcp.json'), path.join('.kiro', 'settings', 'mcp.json')],
+    ['junie', path.join('.junie', 'mcp', 'mcp.json'), path.join('.junie', 'mcp', 'mcp.json')],
+    ['amazon-q', path.join('.amazonq', 'mcp.json'), path.join('.aws', 'amazonq', 'mcp.json')]
+  ];
+  for (const [id, wsSuffix, globalSuffix] of cases) {
+    const a = findAdapterById(id)!;
+    assert.deepStrictEqual(a.capabilities.supportedScopes, ['workspace', 'global'], `${id} scopes`);
+    assert.ok(
+      a.resolveTarget('workspace', workspace).path.endsWith(wsSuffix),
+      `${id} workspace path`
+    );
+    assert.ok(
+      a.resolveTarget('global', workspace).path.endsWith(globalSuffix),
+      `${id} global path`
+    );
+  }
 });
 
 check('adapter lookup by id works for every registered adapter', () => {
@@ -314,8 +437,12 @@ check('adapter lookup by id works for every registered adapter', () => {
 check('mixed capability selections expose only genuinely common scopes', () => {
   assert.deepStrictEqual(commonScopes([findAdapterById('cursor')!]), ['workspace', 'global']);
   assert.deepStrictEqual(commonScopes([findAdapterById('cursor')!, findAdapterById('cline')!]), ['global']);
+  assert.deepStrictEqual(commonScopes([findAdapterById('cursor')!, findAdapterById('antigravity')!]), ['workspace', 'global']);
   assert.deepStrictEqual(commonScopes([findAdapterById('cursor')!, findAdapterById('crewai')!]), ['workspace']);
   assert.deepStrictEqual(commonScopes([findAdapterById('cline')!, findAdapterById('crewai')!]), []);
+  // The plugin adapter is workspace-only.
+  assert.deepStrictEqual(commonScopes([findAdapterById('antigravity-plugin')!]), ['workspace']);
+  assert.deepStrictEqual(commonScopes([findAdapterById('cursor')!, findAdapterById('antigravity-plugin')!]), ['workspace']);
 });
 
 // =============================================================================
@@ -352,10 +479,21 @@ function findByKey(node: unknown, key: string): unknown[] {
 }
 
 check('every native config adapter writes instructions when provided', () => {
+  // Antigravity's MCP loader ignores `instructions`, so its adapters are the
+  // only ones allowed to drop it. See the dedicated Antigravity checks above.
+  const NO_INSTRUCTIONS = new Set(['antigravity', 'antigravity-plugin', 'agent-plugins']);
   const servers = [findServerById('supabase-mcp')!, findServerById('pubdev-mcp')!];
   for (const adapter of AGENT_ADAPTERS.filter((a) => a.buildConfigPayload)) {
     const payload = adapter.buildConfigPayload!(servers, sharedValues);
     const instructions = findByKey(payload, 'instructions');
+    if (NO_INSTRUCTIONS.has(adapter.id)) {
+      assert.strictEqual(
+        instructions.length,
+        0,
+        `${adapter.id} must not write instructions (loader ignores them)`
+      );
+      continue;
+    }
     assert.strictEqual(
       instructions.length,
       1,
@@ -401,7 +539,11 @@ check('instructions land next to command/args on the same server entry', () => {
     .buildConfigPayload!(servers, sharedValues) as any;
   const entry = payload.mcpServers['supabase-mcp'];
   assert.strictEqual(entry.instructions, INSTRUCTION_TEXT);
-  assert.strictEqual(entry.command, 'npx');
+  // The command is the catalog's `npx` on POSIX, or the Windows-safe `cmd.exe`
+  // shim launch on Windows. The resolver is the single source of that truth.
+  const expected = resolveStdioCommand('npx', findServerById('supabase-mcp')!.args);
+  assert.strictEqual(entry.command, expected.command);
+  assert.deepStrictEqual(entry.args, expected.args);
   assert.ok(entry.args.includes('-y'), 'args should still contain -y');
   assert.strictEqual(entry.env.SUPABASE_ACCESS_TOKEN, 'sbp_x');
 });
@@ -419,7 +561,7 @@ check('continue MCP block carries instructions on the named entry', () => {
   const postman = payload.mcpServers.find((e: any) => e.name === 'postman-mcp');
   assert.strictEqual(supa.instructions, INSTRUCTION_TEXT);
   assert.strictEqual(pubdev.instructions, undefined);
-  assert.strictEqual(postman.url, 'https://mcp.postman.com/mcp');
+  assert.strictEqual(postman.url, 'https://mcp.postman.com/minimal');
   assert.strictEqual(postman.command, undefined);
 });
 
@@ -710,6 +852,31 @@ check('remote runtime requires nothing local', () => {
   assert.deepStrictEqual(prerequisitesForRuntime('remote'), []);
 });
 
+check('dart-bridge runtime requires flutter, dart and the marionette bridge', () => {
+  const ids = prerequisitesForRuntime('dart-bridge').map((d) => d.id);
+  assert.ok(ids.includes('flutter') && ids.includes('dart'), 'needs the Dart/Flutter SDK');
+  assert.ok(ids.includes('marionette_mcp'), 'needs the activated bridge');
+});
+
+check('marionette server pulls the bridge prerequisite via the server mapping', () => {
+  const ids = prerequisitesForServer(findServerById('marionette-mcp')!).map((d) => d.id);
+  assert.ok(ids.includes('marionette_mcp'), 'marionette-mcp must demand the bridge');
+  // The Dart MCP server shares the plain `dart` runtime and must NOT demand it.
+  const dartIds = prerequisitesForServer(findServerById('flutter-dart-mcp')!).map((d) => d.id);
+  assert.ok(!dartIds.includes('marionette_mcp'), 'the Dart MCP server must not demand the bridge');
+});
+
+check('the marionette bridge prerequisite ships an activation command per OS', () => {
+  const def = PREREQUISITES.marionette_mcp;
+  assert.ok(def, 'marionette_mcp must be defined');
+  for (const osFamily of ['windows', 'macos', 'linux'] as const) {
+    assert.ok(
+      def.installCommands[osFamily].includes('dart pub global activate marionette_mcp'),
+      `${osFamily} must activate the bridge`
+    );
+  }
+});
+
 check('every prerequisite defines install commands for all three OSes', () => {
   for (const def of Object.values(PREREQUISITES)) {
     for (const osFamily of ['windows', 'macos', 'linux'] as const) {
@@ -736,6 +903,49 @@ check('install guide lists exactly the missing tools', () => {
   assert.ok(guide.text.includes('Git'), 'guide should mention Git');
   assert.strictEqual(guide.commands.length, 2, 'one command per missing tool');
   assert.ok(guide.commands.every((c) => c.command.length > 0), 'commands must be non-empty');
+});
+
+// =============================================================================
+// 9. Windows stdio launch resolution
+// =============================================================================
+console.log('\n[9] Windows stdio launch resolution');
+
+check('hasExecutableExtension recognises every Windows shim extension', () => {
+  for (const name of ['a.exe', 'a.cmd', 'a.bat', 'a.ps1', 'a.com']) {
+    assert.ok(hasExecutableExtension(name), `${name} must be recognised`);
+  }
+  assert.ok(!hasExecutableExtension('marionette_mcp'), 'a bare name has no extension');
+});
+
+check('a remote or POSIX command is left untouched', () => {
+  // On non-Windows the resolver is a no-op; on Windows an unresolvable bare
+  // name must also pass through unchanged so the config still holds the
+  // catalog's canonical command.
+  const out = resolveStdioCommand('definitely-not-on-path-xyz', ['--foo']);
+  assert.strictEqual(out.command, 'definitely-not-on-path-xyz');
+  assert.deepStrictEqual(out.args, ['--foo']);
+});
+
+check('a real Windows .bat/.cmd shim is rewritten to a cmd.exe launch', () => {
+  if (process.platform !== 'win32') {
+    return; // Windows-only behaviour
+  }
+  // `marionette_mcp` is the exact case the user hit: Dart installs it as a
+  // `.bat` shim that Node/Electron agents cannot spawn by bare name.
+  const resolved = resolveStdioCommand('marionette_mcp', []);
+  if (resolved.command === 'marionette_mcp') {
+    return; // bridge not installed on this machine; nothing to assert
+  }
+  assert.ok(/cmd\.exe$/i.test(resolved.command), `expected cmd.exe, got ${resolved.command}`);
+  assert.deepStrictEqual(resolved.args.slice(0, 3), ['/d', '/c', 'call']);
+  // The shim path must not be pre-quoted: Node escapes the quotes while building
+  // the command line, cmd.exe then receives a literal `"` and reports
+  // "is not recognized". `call` also stops cmd.exe from stripping the quotes that
+  // the spawner added, which used to split a shim path containing a space.
+  const shimPath = resolved.args[3];
+  assert.ok(!shimPath.includes('"'), `the shim path must not be pre-quoted, got ${shimPath}`);
+  assert.ok(/\.(bat|cmd)$/i.test(shimPath), `expected a resolved .bat/.cmd path, got ${shimPath}`);
+  assert.ok(path.isAbsolute(shimPath), `expected an absolute shim path, got ${shimPath}`);
 });
 
 check('regression: Windows shims (.cmd/.bat) are detected, not just .exe', async () => {

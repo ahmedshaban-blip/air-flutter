@@ -53,6 +53,7 @@ export async function activate(context: vscode.ExtensionContext) {
         console.log('📊 Air Flutter: Initializing StatusBar Controller...')
         const statusBarController = new StatusBarController(context)
         await statusBarController.onInit()
+        context.subscriptions.push({ dispose: () => { void statusBarController.dispose() } })
         console.log('✅ StatusBar Controller initialized')
         
         // 1. First, initialize the main Flutter Panel Controller (handles most commands)
@@ -134,18 +135,23 @@ export async function activate(context: vscode.ExtensionContext) {
         
         console.log('✅ All Air Flutter controllers registered successfully')
         
-        // Show welcome message
-        vscode.window.showInformationMessage(
-            `Air Flutter v${extensionVersion} is active.`,
-            'View Commands',
-            'Open Flutter Panel'
-        ).then(selection => {
-            if (selection === 'View Commands') {
-                vscode.commands.executeCommand('workbench.action.showCommands')
-            } else if (selection === 'Open Flutter Panel') {
-                vscode.commands.executeCommand('airFlutter.openFlutterPanel')
-            }
-        })
+        // Show a welcome message once per installed version, not on every activation.
+        const welcomeKey = 'airFlutter.welcomeShownVersion'
+        const lastWelcomeVersion = context.globalState.get<string>(welcomeKey)
+        if (lastWelcomeVersion !== extensionVersion) {
+            await context.globalState.update(welcomeKey, extensionVersion)
+            vscode.window.showInformationMessage(
+                `Air Flutter v${extensionVersion} is active.`,
+                'View Commands',
+                'Open Flutter Panel'
+            ).then(selection => {
+                if (selection === 'View Commands') {
+                    vscode.commands.executeCommand('workbench.action.showCommands')
+                } else if (selection === 'Open Flutter Panel') {
+                    vscode.commands.executeCommand('airFlutter.openFlutterPanel')
+                }
+            })
+        }
         
     } catch (error) {
         console.error('❌ Error initializing Air Flutter controllers:', error)

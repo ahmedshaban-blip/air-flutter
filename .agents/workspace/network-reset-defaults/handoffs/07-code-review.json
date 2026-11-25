@@ -1,0 +1,17 @@
+{
+  "agent": "code-review",
+  "feature": "network-reset-defaults",
+  "path": "B",
+  "status": "success",
+  "executive_summary": "Reviewed all 14 changed files. No Blocker/Major. Two existing tests needed a legitimate count update (27->28) after the sidebar gained the Restore-network tool; assertions were not weakened. The double-counting rule and partial-failure behavior are documented and tested.",
+  "artifacts": [".agents/workspace/network-reset-defaults/review.md"],
+  "files_changed": [],
+  "commands_run": [],
+  "findings": [
+    { "id": "R-01", "severity": "low", "file": "test/test-sidebar-tool-filter.js", "line": 46, "description": "Hard-coded tool count 27 after the sidebar gained a tool.", "fix": "Updated counts to 28; assertions kept exact." },
+    { "id": "R-02", "severity": "low", "file": "test/test-emulator-support.js", "line": 153, "description": "Tool-count assertions shifted by the new tool.", "fix": "Updated to 27 (emulator) / 28 (phone)." }
+  ],
+  "open_questions": [],
+  "next_recommended": "final-qa",
+  "notes": "No refactor stage run."
+}

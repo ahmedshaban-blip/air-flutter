@@ -46,7 +46,89 @@ assert.strictEqual(miniOverlay.dataset.safeZoneOverlay, '', 'mini overlay joins 
 
 // Renderer loop must pick up the extra canvas without new JavaScript.
 const previewCanvases = window.document.querySelectorAll('canvas[data-icon-preview]');
-assert.strictEqual(previewCanvases.length, 9, '8 launcher cards + inspection + mini preview');
+assert.strictEqual(previewCanvases.length, 13, '12 launcher cards + mini preview (inspection renderer)');
+
+// Platform toggle: every platform tile ships, `all` stays the default.
+const platformRadios = window.document.querySelectorAll('input[name="iconPreviewPlatform"]');
+assert.strictEqual(platformRadios.length, 6, 'six platform tiles (all + 5 platforms)');
+assert.strictEqual(
+  window.document.querySelector('input[name="iconPreviewPlatform"]:checked').value,
+  'all',
+  'all platforms is the default'
+);
+
+// Every preview canvas records its declared logical size from the markup, so a
+// repaint never reads back the DPR backing store written to `width` (the bug
+// that blanked the crop inspection during zoom).
+{
+  const inspectionDeclared = byId('iconInspectionCanvas').dataset.iconPreviewDeclaredSize;
+  assert.strictEqual(inspectionDeclared, '320', 'the crop inspection keeps its declared 320 px size');
+  const miniDeclared = byId('iconMiniPreviewCanvas').dataset.iconPreviewDeclaredSize;
+  assert.strictEqual(miniDeclared, '224', 'the mini preview keeps its declared 224 px size');
+  const card = window.document.querySelector('.is-launcher-card canvas[data-icon-preview="pixel"]');
+  assert.strictEqual(card.dataset.iconPreviewDeclaredSize, '144', 'a launcher card keeps its declared 144 px size');
+}
+
+// Android adaptive geometry: 108 dp grid, 72 dp viewport (66.67%), 1.5× zoom.
+{
+  const layout = moduleInstance.computeAdaptiveIconLayout(108, 'circle');
+  assert.strictEqual(layout.grid.width, 108, 'grid is the full 108 dp asset');
+  assert.strictEqual(layout.viewport.width, 72, 'viewport is 72 dp (66.67% of the grid)');
+  assert.strictEqual(layout.viewport.x, 18, 'the 18 dp bleed margins centre the viewport');
+  assert.strictEqual(layout.safeZone, 72, 'the safe-zone guide follows the 72 dp viewport');
+  assert.strictEqual(layout.zoom, 1.5, 'the 108 dp grid is 1.5× the 72 dp viewport');
+  assert.strictEqual(layout.bleed, 18, '18 dp bleed per side');
+
+  // Scaling is purely proportional to the card size, never hardcoded.
+  const big = moduleInstance.computeAdaptiveIconLayout(432, 'squircle');
+  assert.strictEqual(big.viewport.width, 288, '72 / 108 of 432 = 288');
+  assert.strictEqual(big.grid.width, 432);
+  assert.strictEqual(big.zoom, 1.5);
+
+  // Every OEM shape maps to its family.
+  assert.strictEqual(moduleInstance.adaptiveShapeForMask('pixel'), 'circle');
+  assert.strictEqual(moduleInstance.adaptiveShapeForMask('samsung'), 'rounded-square');
+  assert.strictEqual(moduleInstance.adaptiveShapeForMask('xiaomi'), 'squircle');
+  assert.strictEqual(moduleInstance.adaptiveShapeForMask('teardrop'), 'teardrop');
+}
+
+// macOS HIG: the 824 / 1024 body sits inside a transparent 100 px margin.
+{
+  const mac = moduleInstance.computeIconPreviewLayout('macos', 1024);
+  assert.strictEqual(Math.round(mac.body.width), 824, 'macOS body is 824 px');
+  assert.strictEqual(Math.round(mac.body.x), 100, 'macOS body is inset by 100 px');
+  assert.strictEqual(mac.shadow, true, 'macOS body carries the HIG drop shadow');
+  const macSmall = moduleInstance.computeIconPreviewLayout('macos', 512);
+  assert.strictEqual(Math.round(macSmall.body.width), Math.round(512 * 824 / 1024), 'macOS body scales from the card size');
+}
+
+// Windows renders unclipped at 100%; Web maskable exposes an 80% guide.
+{
+  const win = moduleInstance.computeIconPreviewLayout('windows', 256);
+  assert.strictEqual(win.mask, 'windows', 'Windows keeps its transparent square bounds');
+  assert.strictEqual(win.body.width, 256, 'Windows artwork spans the full card');
+  assert.strictEqual(win.safeZone, null, 'Windows has no forced OS clipping');
+  const maskable = moduleInstance.computeIconPreviewLayout('web-maskable', 200);
+  assert.strictEqual(maskable.safeZone, 160, 'maskable safe zone is 80% of the card');
+}
+
+// Safe zone math: 18 / 108 = 16.67% bleed, 66.67% guaranteed viewport.
+{
+  assert.strictEqual(moduleInstance.isIconInsideSafeZone.call({
+    iconStudioState: { foreground: null }
+  }), false, 'no source means no safe-zone claim');
+  const checker = Object.assign(Object.create(Object.getPrototypeOf(moduleInstance)), {
+    iconStudioState: {
+      scale: 100,
+      offsetX: 0,
+      offsetY: 0,
+      foreground: { analysis: { bounds: { left: 0.2, top: 0.2, right: 0.8, bottom: 0.8 } } }
+    }
+  });
+  assert.strictEqual(checker.isIconInsideSafeZone(), true, 'artwork inside 20-80% is safe');
+  checker.iconStudioState.foreground.analysis.bounds = { left: 0.05, top: 0.05, right: 0.95, bottom: 0.95 };
+  assert.strictEqual(checker.isIconInsideSafeZone(), false, 'artwork crossing the 18 dp bleed is flagged');
+}
 
 // Phase 1 — progressive disclosure keeps advanced inputs in the DOM.
 const advanced = byId('iconAdvancedControls');
@@ -245,7 +327,38 @@ moduleInstance.iconStudioState.monochrome = { image: null, displayName: 'mono.pn
 moduleInstance.renderIconStudio();
 assert.strictEqual(advancedSummary.textContent, 'Image · monochrome');
 
-// Phase 4 — gradient adaptive background (CSS-equivalent angle math, stop editor).
+// Fit to safe zone pins a fixed 53% so artwork stays clear of launcher cropping,
+// and recenters the artwork on its own content bounds.
+moduleInstance.iconStudioState.foreground = {
+  image: null,
+  analysis: { hasTransparency: true, bounds: { left: 0, top: 0, right: 1, bottom: 1 } }
+};
+moduleInstance.applyIconTransform({ scale: 160, offsetX: 30, offsetY: -20 });
+byId('fitIconSafeZoneBtn').disabled = false;
+byId('fitIconSafeZoneBtn').click();
+assert.strictEqual(moduleInstance.iconStudioState.scale, 53, 'Fit to safe zone always pins Scale to 53%');
+assert.strictEqual(moduleInstance.iconStudioState.offsetX, 0, 'full-bleed artwork centers at offsetX 0');
+assert.strictEqual(moduleInstance.iconStudioState.offsetY, 0, 'full-bleed artwork centers at offsetY 0');
+assert.strictEqual(byId('iconScaleInput').value, '53', 'slider reflects the pinned scale');
+assert.strictEqual(byId('iconScaleOutput').textContent, '53%');
+
+// An off-center logo is still scaled to 53% and pulled back to the canvas center.
+moduleInstance.iconStudioState.foreground.analysis.bounds = { left: 0.2, top: 0.1, right: 0.8, bottom: 0.6 };
+byId('fitIconSafeZoneBtn').click();
+assert.strictEqual(moduleInstance.iconStudioState.scale, 53, 'scale is independent of artwork size');
+assert.strictEqual(moduleInstance.iconStudioState.offsetX, 0, 'centered content maps to offsetX 0');
+assert.strictEqual(moduleInstance.iconStudioState.offsetY, 8, 'offsetY centers a top-heavy logo');
+
+// A logo whose center is far off-canvas still respects the +-40% offset clamp.
+moduleInstance.iconStudioState.foreground.analysis.bounds = { left: 0.95, top: 0.95, right: 1, bottom: 1 };
+byId('fitIconSafeZoneBtn').click();
+assert.strictEqual(moduleInstance.iconStudioState.scale, 53);
+assert.strictEqual(moduleInstance.iconStudioState.offsetX, -25, 'an off-center logo maps to a bounded offset');
+assert.ok(Math.abs(moduleInstance.iconStudioState.offsetX) <= 40, 'offset never escapes the clamp range');
+
+moduleInstance.iconStudioState.foreground = null;
+
+
 assert.strictEqual(byId('iconGradientControls').hidden, true, 'gradient editor starts hidden in solid mode');
 const gradientMode = window.document.querySelector('input[name="iconBackgroundMode"][value="gradient"]');
 gradientMode.checked = true;
@@ -255,8 +368,7 @@ assert.strictEqual(byId('iconBackgroundImageControls').hidden, true, 'image cont
 
 // Pure geometry — the jsdom harness never reaches canvas drawing, so assert the math directly.
 // `+0` normalizes IEEE -0 so strict equality comparisons stay meaningful.
-const num = value => Math.round(value) + 0;
-const ends180 = moduleInstance.computeGradientEndpoints(180, 100);
+const num = value => Math.round(value) + 0;const ends180 = moduleInstance.computeGradientEndpoints(180, 100);
 assert.strictEqual(num(ends180.x0), 50);
 assert.strictEqual(num(ends180.y0), 0, '180deg runs top -> bottom');
 assert.strictEqual(num(ends180.x1), 50);

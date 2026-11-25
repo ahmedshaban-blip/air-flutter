@@ -1,4 +1,6 @@
 import { mergeConfigFile, writeTextArtifact } from './configWriter';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   McpAgentAdapter,
   McpConfigTarget,
@@ -15,6 +17,25 @@ export function supportsScope(adapter: McpAgentAdapter, scope: McpScope): boolea
 export function commonScopes(adapters: McpAgentAdapter[]): McpScope[] {
   const scopes: McpScope[] = ['workspace', 'global'];
   return scopes.filter((scope) => adapters.every((adapter) => supportsScope(adapter, scope)));
+}
+
+/**
+ * Write any companion files the adapter declares, relative to the directory
+ * that contains its primary target. Backs up an existing file first.
+ */
+async function writeCompanionFiles(
+  primaryPath: string,
+  files: Array<{ relativePath: string; format: 'json' | 'yaml' | 'toml' | 'text'; contents: string }>
+): Promise<string[]> {
+  const written: string[] = [];
+  const baseDir = path.dirname(primaryPath);
+  for (const file of files) {
+    const full = path.join(baseDir, file.relativePath);
+    await fs.promises.mkdir(path.dirname(full), { recursive: true });
+    await fs.promises.writeFile(full, file.contents, 'utf8');
+    written.push(full);
+  }
+  return written;
 }
 
 export async function writeAdapterOutput(
@@ -47,5 +68,10 @@ export async function writeAdapterOutput(
     target as McpConfigTarget,
     adapter.buildConfigPayload(servers, values)
   );
+
+  if (adapter.companionFiles) {
+    await writeCompanionFiles(target.path, adapter.companionFiles(servers, values));
+  }
+
   return { target, result };
 }

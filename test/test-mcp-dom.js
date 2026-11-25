@@ -155,7 +155,9 @@ const AGENTS = [
   { id: 'cursor', name: 'Cursor', description: '~/.cursor/mcp.json', capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] } },
   { id: 'copilot', name: 'GitHub Copilot', description: '.mcp.json', capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] } },
   { id: 'cline', name: 'Cline', description: 'Global only', capabilities: { integrationMode: 'global-only', supportedScopes: ['global'] } },
-  { id: 'crewai', name: 'CrewAI', description: 'Code template', capabilities: { integrationMode: 'code-template', supportedScopes: ['workspace'] } }
+  { id: 'crewai', name: 'CrewAI', description: 'Code template', capabilities: { integrationMode: 'code-template', supportedScopes: ['workspace'] } },
+  { id: 'antigravity', name: 'Anti-Gravity', description: '.agents/mcp_config.json', capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace', 'global'] } },
+  { id: 'agent-plugins', name: 'Agent Plugins 1.0 (portable)', description: '.agents/plugins', capabilities: { integrationMode: 'native-config', supportedScopes: ['workspace'], outputKind: 'plugin', bundlesFor: ['cursor', 'copilot'] } }
 ];
 const SERVERS = [
   {
@@ -210,9 +212,18 @@ const modal = window.document.getElementById('mcpHubModal');
 ok('modal becomes visible after the host reply', modal && modal.hidden === false);
 
 app.handleMessage({ command: 'mcpHubData', agents: AGENTS, servers: SERVERS });
+const renderedAgentIds = Array.from(
+  window.document.querySelectorAll('#mcpAgentList input[data-agent-id]')
+).map((el) => el.getAttribute('data-agent-id'));
 ok(
   'agent checkboxes are rendered',
-  window.document.querySelectorAll('#mcpAgentList input[data-agent-id]').length === AGENTS.length
+  renderedAgentIds.length === AGENTS.length - 1,
+  `rendered=${renderedAgentIds.join(',')}`
+);
+ok(
+  'plugin delivery formats are excluded from the agent list (step 1)',
+  !renderedAgentIds.includes('agent-plugins'),
+  renderedAgentIds.join(',')
 );
 ok(
   'server checkboxes are rendered',
@@ -236,8 +247,10 @@ ok('code-template agent disables global scope', globalScope.disabled && workspac
 
 clineBox.checked = true;
 clineBox.dispatchEvent(new window.Event('change', { bubbles: true }));
-app.next();
-ok('incompatible agent scopes cannot advance', app.step === 1, `step=${app.step}`);
+app.next(); // 1 -> 2 (format)
+app.next(); // 2 -> 3 (scope)
+app.next(); // blocked at scope: cline (global) + crewai (workspace) share none
+ok('incompatible agent scopes cannot advance past the scope step', app.step === 3, `step=${app.step}`);
 
 clineBox.checked = false;
 crewBox.checked = false;
@@ -246,6 +259,8 @@ crewBox.dispatchEvent(new window.Event('change', { bubbles: true }));
 
 // --- 3. Walk the wizard -----------------------------------------------------
 console.log('\n[C] Stepper navigation');
+app.open('D:\\ws');
+app.setData(AGENTS, SERVERS);
 
 ok('starts on step 1', app.step === 1, `step=${app.step}`);
 ok(
@@ -262,19 +277,46 @@ const agentBox = window.document.querySelector('#mcpAgentList input[data-agent-i
 agentBox.checked = true;
 agentBox.dispatchEvent(new window.Event('change', { bubbles: true }));
 app.next();
-ok('advances to step 2 after selecting an agent', app.step === 2, `step=${app.step}`);
+ok('advances to step 2 (integration format) after selecting an agent', app.step === 2, `step=${app.step}`);
+
+// --- Integration format step ------------------------------------------------
+console.log('\n[C2] Integration format');
+const pluginRadio = window.document.querySelector('input[name="mcpFormat"][value="plugin"]');
+const bothRadio = window.document.querySelector('input[name="mcpFormat"][value="both"]');
+const mcpRadio = window.document.querySelector('input[name="mcpFormat"][value="mcp"]');
+ok('plugin format is offered for Cursor (has a compatible bundle)', !pluginRadio.disabled);
+ok('mcp is the default format', mcpRadio.checked === true && app.format === 'mcp');
+
+pluginRadio.checked = true;
+pluginRadio.dispatchEvent(new window.Event('change', { bubbles: true }));
+ok('choosing plugin records the format', app.format === 'plugin', app.format);
+ok(
+  'plugin format pulls the compatible bundle into the write set',
+  app.effectiveAdapterIds().has('agent-plugins') && app.effectiveAdapterIds().has('cursor')
+);
+ok(
+  'plugin format opens the format note',
+  window.document.getElementById('mcpPluginNote').textContent.length > 0
+);
+
+mcpRadio.checked = true;
+mcpRadio.dispatchEvent(new window.Event('change', { bubbles: true }));
+ok('switching back to mcp drops the plugin bundle', !app.effectiveAdapterIds().has('agent-plugins'));
 
 app.next(); // scope is preset; straight through
-ok('advances to step 3 (servers)', app.step === 3, `step=${app.step}`);
+ok('advances to step 3 (scope)', app.step === 3, `step=${app.step}`);
+
+app.next();
+ok('advances to step 4 (servers)', app.step === 4, `step=${app.step}`);
 
 app.next(); // blocked: no server selected
-ok('cannot leave step 3 without a server', app.step === 3, `step=${app.step}`);
+ok('cannot leave step 4 without a server', app.step === 4, `step=${app.step}`);
 
 const serverBox = window.document.querySelector('#mcpServerList input[data-server-id="supabase-mcp"]');
 serverBox.checked = true;
 serverBox.dispatchEvent(new window.Event('change', { bubbles: true }));
 app.next();
-ok('advances to step 4 (configure)', app.step === 4, `step=${app.step}`);
+ok('advances to step 5 (configure)', app.step === 5, `step=${app.step}`);
 
 // --- 4. Configuration validation -------------------------------------------
 console.log('\n[D] Configuration and review');
@@ -289,12 +331,12 @@ ok(
 );
 
 app.next(); // blocked: required param empty
-ok('cannot advance with an empty required parameter', app.step === 4, `step=${app.step}`);
+ok('cannot advance with an empty required parameter', app.step === 5, `step=${app.step}`);
 
 window.document.querySelector('input[data-param-key="SUPABASE_URL"]').value = 'https://x.supabase.co';
 window.document.querySelector('textarea[data-instr-server="supabase-mcp"]').value = 'Only use truck_store.';
 app.next();
-ok('advances to step 5 (review)', app.step === 5, `step=${app.step}`);
+ok('advances to step 6 (review)', app.step === 6, `step=${app.step}`);
 
 // --- 5. THE REPORTED BUGS ---------------------------------------------------
 console.log('\n[E] Regression guards for the reported bugs');
@@ -305,7 +347,7 @@ ok(
   nextLabel.includes('Write integration files'),
   `label was "${nextLabel.trim()}"`
 );
-ok('totalSteps is initialised (mixin state)', app.totalSteps === 5, `totalSteps=${app.totalSteps}`);
+ok('totalSteps is initialised (mixin state)', app.totalSteps === 6, `totalSteps=${app.totalSteps}`);
 ok('step counter is a real number', typeof app.step === 'number', `typeof step=${typeof app.step}`);
 ok(
   'check-prerequisites button is visible on the final step',
@@ -364,14 +406,15 @@ app.handleMessage({ command: 'mcpHubData', agents: AGENTS, servers: SERVERS });
 const agentBox2 = window.document.querySelector('#mcpAgentList input[data-agent-id="cursor"]');
 agentBox2.checked = true;
 agentBox2.dispatchEvent(new window.Event('change', { bubbles: true }));
-app.next(); // 1 -> 2
-app.next(); // 2 -> 3
+app.next(); // 1 -> 2 (format)
+app.next(); // 2 -> 3 (scope)
+app.next(); // 3 -> 4 (servers)
 
 const marionetteBox = window.document.querySelector('#mcpServerList input[data-server-id="marionette-mcp"]');
 marionetteBox.checked = true;
 marionetteBox.dispatchEvent(new window.Event('change', { bubbles: true }));
-app.next(); // 3 -> 4 (renderConfig)
-ok('reached the configure step', app.step === 4, `step=${app.step}`);
+app.next(); // 4 -> 5 (renderConfig)
+ok('reached the configure step', app.step === 5, `step=${app.step}`);
 
 const banner = window.document.querySelector('[data-companion="marionette-mcp"]');
 ok('companion banner rendered for Marionette', Boolean(banner));

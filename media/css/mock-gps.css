@@ -108,7 +108,7 @@
 }
 
 .gps-save-prompt-body input {
-    background: var(--input-bg, #1a1a1a);
+    background: var(--input-bg, #10181C);
     border: 1px solid var(--border);
     border-radius: 3px;
     padding: 6px 10px;

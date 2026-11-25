@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { NetworkManager } from '../../../domain/network-manager';
+import { NetworkManager, NetworkConfigState } from '../../../domain/network-manager';
 import { SslDoctorService } from '../../../domain/ssl-doctor';
 import { PanelHandlerContext } from './panelCompatHandler';
 
@@ -26,20 +26,21 @@ export class PanelNetworkHandler {
     const localIp = NetworkManager.getLocalIp();
 
     if (!serial) {
+      const data: NetworkConfigState = {
+        proxy: null,
+        dnsMode: null,
+        dnsSpecifier: null,
+        localIp,
+        isWireless: false,
+        isEmulator: false,
+        isOffline: false,
+        offlineMode: null,
+        activeThrottle: null,
+        activeErrorSimulation: null
+      };
       this.ctx.getPanel()?.webview.postMessage({
         command: 'networkState',
-        data: {
-          proxy: null,
-          dnsMode: null,
-          dnsSpecifier: null,
-          localIp,
-          isWireless: false,
-          isEmulator: false,
-          isOffline: false,
-          offlineMode: null,
-          activeThrottle: null,
-          activeErrorSimulation: null
-        }
+        data: { ...data, simulationSummary: NetworkManager.summarizeSimulation(data) }
       });
       return;
     }
@@ -49,26 +50,27 @@ export class PanelNetworkHandler {
       const state = await NetworkManager.getNetworkState(adbPath, serial);
       this.ctx.getPanel()?.webview.postMessage({
         command: 'networkState',
-        data: state
+        data: { ...state, simulationSummary: NetworkManager.summarizeSimulation(state) }
       });
       this.ctx.notifyOfflineState?.(state.isOffline);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       this.ctx.postStatus(`⚠️ Network state check failed: ${msg}`, 'warning');
+      const data: NetworkConfigState = {
+        proxy: null,
+        dnsMode: null,
+        dnsSpecifier: null,
+        localIp,
+        isWireless: NetworkManager.isWirelessDevice(serial),
+        isEmulator: NetworkManager.isEmulator(serial),
+        isOffline: false,
+        offlineMode: null,
+        activeThrottle: null,
+        activeErrorSimulation: null
+      };
       this.ctx.getPanel()?.webview.postMessage({
         command: 'networkState',
-        data: {
-          proxy: null,
-          dnsMode: null,
-          dnsSpecifier: null,
-          localIp,
-          isWireless: NetworkManager.isWirelessDevice(serial),
-          isEmulator: NetworkManager.isEmulator(serial),
-          isOffline: false,
-          offlineMode: null,
-          activeThrottle: null,
-          activeErrorSimulation: null
-        }
+        data: { ...data, simulationSummary: NetworkManager.summarizeSimulation(data) }
       });
     }
   }
@@ -193,21 +195,29 @@ export class PanelNetworkHandler {
 
   public async handleResetNetworkSimulation(): Promise<void> {
     const serial = this.ctx.getActiveDeviceSerial();
-    if (!serial) return;
+    if (!serial) {
+      this.ctx.showErrorMessage('No online device connected.');
+      return;
+    }
 
     try {
       const adbPath = await this.ctx.getADBExecutable();
-      await NetworkManager.clearHttpProxy(adbPath, serial);
-      await NetworkManager.setOfflineMode(adbPath, serial, false);
-      await NetworkManager.setNetworkThrottle(adbPath, serial, 'normal');
-      await NetworkManager.simulateErrorState(adbPath, serial, 'none');
+      const { failedSteps } = await NetworkManager.restoreDefaults(adbPath, serial);
 
-      this.ctx.postStatus('🔄 All network overrides & simulations reset to normal', 'success');
-      vscode.window.showInformationMessage('🔄 All network overrides & simulations reset to normal.');
+      if (failedSteps.length === 0) {
+        this.ctx.postStatus('🔄 Network restored to defaults', 'success');
+        vscode.window.showInformationMessage('🔄 Network restored to defaults.');
+      } else {
+        const detail = Array.from(new Set(failedSteps)).join(', ');
+        this.ctx.postStatus(`⚠️ Network restore partly failed: ${detail}`, 'warning');
+        vscode.window.showWarningMessage(`⚠️ Some steps did not restore: ${detail}`);
+      }
+
       await this.handleGetNetworkState();
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to reset network simulation: ${msg}`);
+      this.ctx.showErrorMessage(`Failed to restore network defaults: ${msg}`);
+      this.ctx.postStatus(`❌ Network restore failed: ${msg}`, 'error');
     }
   }
 

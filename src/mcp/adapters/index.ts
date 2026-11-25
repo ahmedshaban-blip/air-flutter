@@ -15,14 +15,22 @@ import {
   windsurfAdapter
 } from './mcpServersAdapters';
 import {
+  agentPluginsAdapter,
+  amazonQAdapter,
+  antigravityPluginAdapter,
   autoGenAdapter,
   autoGptAdapter,
+  claudeCodeAdapter,
+  claudeCodePluginAdapter,
   claudeDesktopAdapter,
   codexAdapter,
   continueAdapter,
   copilotAdapter,
   crewAiAdapter,
   devinAdapter,
+  geminiCliAdapter,
+  junieAdapter,
+  kiroAdapter,
   openCodeAdapter
 } from './specialAdapters';
 
@@ -32,14 +40,22 @@ export {
   cursorAdapter,
   rooCodeAdapter,
   windsurfAdapter,
+  agentPluginsAdapter,
+  amazonQAdapter,
+  antigravityPluginAdapter,
   autoGenAdapter,
   autoGptAdapter,
+  claudeCodeAdapter,
+  claudeCodePluginAdapter,
   claudeDesktopAdapter,
   codexAdapter,
   continueAdapter,
   copilotAdapter,
   crewAiAdapter,
   devinAdapter,
+  geminiCliAdapter,
+  junieAdapter,
+  kiroAdapter,
   openCodeAdapter
 };
 
@@ -47,10 +63,18 @@ export {
 export const AGENT_ADAPTERS: McpAgentAdapter[] = [
   copilotAdapter,
   cursorAdapter,
+  claudeCodeAdapter,
   clineAdapter,
   rooCodeAdapter,
   windsurfAdapter,
   antigravityAdapter,
+  antigravityPluginAdapter,
+  agentPluginsAdapter,
+  claudeCodePluginAdapter,
+  geminiCliAdapter,
+  kiroAdapter,
+  junieAdapter,
+  amazonQAdapter,
   claudeDesktopAdapter,
   continueAdapter,
   devinAdapter,

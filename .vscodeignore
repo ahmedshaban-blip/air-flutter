@@ -20,6 +20,7 @@ AGENTS.md
 PRODUCT.md
 DESIGN.md
 .impeccable/**
+.agents/**
 docs/**
 
 # Docs assets live on GitHub; README points at raw.githubusercontent.com URLs
@@ -30,7 +31,6 @@ screenshots/**
 
 # Local verification scratch directories (never shipped)
 /vsix-*/
-/*.tmp.js
-/so.tmp.js
-/sv.tmp.js
-/gen-dart.tmp.js
+*.tmp.js
+**/repro-blank.js
+**/test-trace-steps.js

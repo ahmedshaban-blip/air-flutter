@@ -70,11 +70,11 @@ window.AirFlutterSslDoctorModule = class AirFlutterSslDoctorModule {
                 this.showToast('Please enter a DNS hostname.', 'error');
                 return;
             }
-            this.sendMessage('setDns', { host });
+            this.sendMessage('setPrivateDns', { host });
         });
 
         clearDnsBtn?.addEventListener('click', () => {
-            this.sendMessage('clearDns', {});
+            this.sendMessage('clearPrivateDns', {});
         });
     }
 

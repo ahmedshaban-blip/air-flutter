@@ -53,6 +53,13 @@ export class ScreenRecorder {
       child
     }
 
+    child.on('error', error => {
+      if (this.activeSession?.child === child) {
+        this.activeSession = undefined
+      }
+      console.error('Air Flutter: screen recording process failed:', error.message)
+    })
+
     child.on('exit', () => {
       this.activeSession = undefined
     })

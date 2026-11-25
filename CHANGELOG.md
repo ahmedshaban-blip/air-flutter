@@ -5,6 +5,146 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.2] - 2026-11-25
+
+### App Identity — rewrite every place the identity actually lives
+
+Bring the App Identity feature in line with the Flutter templates and platform rules, verified against the Flutter 3.47.5 `flutter create` templates and the Android/Apple/Windows/GNOME docs:
+
+- **Android `namespace` is now rewritten** alongside `applicationId`, and the
+  Kotlin/Java source tree stays in lockstep. Previously only `applicationId`
+  changed, so a source rename left `namespace` pointing at the old package and
+  the build broke.
+- **Android manifest `package=` is removed** rather than rewritten: AGP 8+
+  ignores the source attribute, and the `namespace` in `build.gradle[.kts]` is
+  the real source of truth. `applicationIdSuffix` and flavor ids are preserved.
+- **iOS and macOS keep the `.RunnerTests` suffix**: app entries become
+  `<newId>` and the test target follows as `<newId>.RunnerTests`; `$(...)`
+  flavor variables are left untouched. The macOS pbxproj test entry is updated
+  too, not just the xcconfig.
+- **Windows renames every name-bearing resource value** — `ProductName`,
+  `FileDescription`, `InternalName` and `OriginalFilename` — not just
+  `ProductName`, and keeps each `"\0"` terminator.
+- **Apple bundle-id rule** (letters, digits, hyphen and dot; no underscore) is
+  enforced when iOS or macOS is selected; the stricter rule is surfaced live in
+  the modal.
+- **Android `namespace` is shown** on the platform chip, and a Firebase warning
+  appears after an id change so `google-services.json` / `GoogleService-Info.plist`
+  are regenerated.
+
+## [3.6.1] - 2026-11-25
+
+### Fix — the panel no longer gets stuck on its loading screen
+
+- **Bounded initial hydration**: opening the panel awaits device discovery, whose
+  LAN scan (mDNS plus an ARP/port probe) can run long on some networks with no
+  timeout. The panel-open completion never ran in that case, so the loading
+  overlay stayed up indefinitely. The initial hydration now races an 8-second
+  timeout and always clears the overlay.
+- **Hydration errors no longer block the panel**: a failing hydration step is
+  logged instead of aborting the sequence, and device lists keep streaming in as
+  their messages arrive once discovery finishes.
+
+## [3.6.0] - 2026-11-25
+
+### App Identity Studio — Change App ID & Display Name Across Every Platform
+
+- **One modal owns both identities**: the application id (Android
+  `applicationId`/`namespace`, iOS & macOS `PRODUCT_BUNDLE_IDENTIFIER`, Linux
+  `APPLICATION_ID`) and the display name (Android `android:label` /
+  `app_name`, iOS `CFBundleDisplayName`, macOS `PRODUCT_NAME`, Windows window
+  title + `ProductName` resource, Linux GTK window title, Web `manifest.json`
+  + `index.html`).
+- **Identity ribbon + live change plan**: the modal opens on the identifiers the
+  app currently answers to, read from every platform, and lists each file that
+  will change with its exact `before → after` as you type.
+- **Per-platform chips**: each target platform reads as a state chip
+  (available? current id? current name?) instead of a hidden wizard step.
+- **Android source rename**: optionally relocates Kotlin/Java package folders to
+  the new id and rewrites their `package` declarations.
+- **Backup before write**: every edited file is copied to a timestamped
+  `.airflutter-backup-*` next to the original first.
+- Reachable from the Workspace panel (**Release &amp; ship → App Identity**),
+  the command palette (`airFlutter.openAppIdentityModal`), and the panel `/`
+  jump field.
+
+### App Icon & Splash Studio — No Duplicate Artwork, Guided Config Conflicts
+
+- **Images already in the project are reused, not copied**: when the image the
+  studio is about to write is one the project already ships (for example
+  `assets/images/logo_croped.png` selected from the project), the generated config
+  points at that existing file and the studio skips writing a duplicate under
+  `assets/air_flutter_icon/`. A freshly chosen source always regenerates its own
+  masters — a stale path from an older config is never reused in its place.
+- **`adaptive_icon_foreground` no longer drifts from the rendered artwork**: the
+  studio now owns every studio-written image key in package mode
+  (`image_path`, `image_path_android`, `image_path_ios`, `adaptive_icon_foreground`,
+  `adaptive_icon_background`, `adaptive_icon_monochrome`). A value hydrated from a
+  saved studio record — which could still point at an image from an earlier run —
+  is overwritten by the freshly rendered master, so the adaptive icon can no longer
+  show a different image than the one just generated. User settings in the same
+  config (min SDK, alpha handling, web/windows/macos blocks) are untouched.
+- **Choosing the separate config file explains the clash**: writing
+  `flutter_launcher_icons.yaml` / `flutter_native_splash.yaml` while the pubspec
+  still holds the block now opens a modal with "Remove the pubspec block
+  automatically" (reversible, only the target block is removed) or "I will remove
+  it myself", instead of failing with an instruction-only error. A standalone file
+  that would shadow a requested pubspec block is reported but never auto-deleted.
+
+### GitHub Actions Workflow Builder — Round-Trip Editing
+
+- **The builder reads the workflow that is already in the project**: opening the
+  modal parses `.github/workflows/*.yml`, offers a picker when several files
+  exist, and fills every control it can recognize so existing settings are
+  editable instead of being re-entered by hand.
+- **Partial imports say what they dropped**: a file that Air Flutter did not
+  generate loads whatever is recognizable and lists the values or trigger
+  filters that would not survive a re-generate, rather than silently inventing
+  settings.
+- **Flutter SDK and Java versions are now editable**: CI can track a channel or
+  pin an exact release (`flutter-version: '3.24.0'`), and the JDK version is a
+  form field instead of being fixed at 17.
+- **Replacing an existing workflow asks first**: generation rewrites the whole
+  file, so overwriting an existing `build_*.yml` requires confirmation.
+
+### MCP & AI Agent Hub — Windows Shim Launch Corrected
+
+- **`.bat`/`.cmd` servers now actually launch on Windows**: `resolveStdioCommand`
+  used to hand cmd.exe a pre-quoted shim path, but Node escapes those quotes while
+  building the command line, so cmd.exe saw a literal `"` inside the file name and
+  answered "is not recognized". Every `npx`-based server was affected wherever Node
+  lives under a path with a space — `C:\Program Files\nodejs\npx.cmd` is the
+  default install. The launch is now `cmd.exe /d /c call <shim> <args…>`, with the
+  shim path left unquoted; a shim path and arguments containing spaces both survive.
+  Covered by `test/test-mcp-stdio-launch.js`, which launches the generated command
+  for real.
+- **Generated files carry `# Generated by Air Flutter`** so later imports can
+  tell their own output from a hand-written pipeline.
+- **The Flutter and JDK fields read this machine**: the builder probes the
+  installed Flutter SDK (including an FVM-pinned project) and the JDK the Android
+  toolchain actually builds with (`flutter config`, then `flutter doctor -v`,
+  then `JAVA_HOME`/`PATH`), and offers "Use 3.35.1" / "Use stable" / "Use 17"
+  next to the detected value. Detection never changes a field on its own, and a
+  note points out when CI would build with a version this machine does not run.
+
+### MCP & AI Agent Hub — Antigravity & Windows Launch Fixes
+
+- **Antigravity global config now targets the file the IDE actually reads**:
+  the global scope writes to `~/.gemini/antigravity/mcp_config.json` (confirmed
+  live) instead of `~/.gemini/config/mcp_config.json`. Workspace scope keeps
+  `.agents/mcp_config.json`.
+- **Windows stdio commands are now launchable**: a bare command that resolves
+  only to a `.bat`/`.cmd` shim (such as the `marionette_mcp` bridge installed by
+  `dart pub global activate`) is rewritten to a `cmd.exe /d /c "<abs shim>"`
+  launch, because Node/Electron agents cannot spawn such a shim directly. This
+  applies to every agent adapter through the shared stdio builder.
+- **Marionette bridge prerequisite check**: the hub now verifies `marionette_mcp`
+  itself (not just the Flutter/Dart SDK) and reports the exact
+  `dart pub global activate marionette_mcp` command when it is missing.
+- **Clearer Marionette setup guide**: documents the Antigravity registration
+  step and the requirement that the Flutter app is running in debug mode before
+  Marionette tools appear.
+
 ## [3.0.0] - 2026-11-09
 
 ### Engineering Tools Suite (New Feature Cockpits & Labs)

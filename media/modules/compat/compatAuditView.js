@@ -66,7 +66,7 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
 
         if (outputBtn) {
             outputBtn.addEventListener('click', () => {
-                this.sendMessage('runFlutterCommand', { commandId: 'airFlutter.runCompatDoctor' });
+                this.sendMessage('showCompatDoctorOutput', {});
             });
         }
 
@@ -136,8 +136,8 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
         const loadingEl = document.getElementById('compatDoctorLoading');
         const contentAudit = document.getElementById('tabContentCompatAudit');
         const contentConfig = document.getElementById('tabContentCompatConfig');
-        const reScanBtn = document.getElementById('compatReScanBtn');
-        const autoUpgradeBtn = document.getElementById('compatAutoUpgradeBtn');
+        const reScanBtn = document.getElementById('reScanCompatDoctorBtn');
+        const autoUpgradeBtn = document.getElementById('autoUpgradeStackBtn');
 
         if (reScanBtn) {
             reScanBtn.disabled = Boolean(loading);

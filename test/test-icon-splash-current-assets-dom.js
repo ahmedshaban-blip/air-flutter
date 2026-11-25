@@ -141,6 +141,35 @@ try {
   console.error(`  ✗ clear both: ${error.message}`);
 }
 
+// 7. Existing project assets are editable but cannot be deleted as Air Flutter output.
+try {
+  moduleInstance.handleIconStudioProjectInfo({
+    appName: 'existing_project',
+    savedIcon: {
+      source: 'project',
+      mode: 'packages',
+      applyAndroid: true,
+      applyIos: true,
+      backgroundMode: 'color',
+      backgroundColorHex: '#FFFFFF',
+      foregroundImagePath: 'assets/images/foreground.png',
+      foregroundDataUrl: 'data:image/png;base64,AAAA',
+      detectedFrom: 'flutter_launcher_icons',
+      generatedAt: new Date().toISOString()
+    }
+  });
+  const projectCard = byId('currentAssetsGrid').querySelector('.is-current-card[data-asset="icon"]');
+  assert.ok(projectCard, 'existing icon card is visible');
+  assert.ok(projectCard.textContent.includes('Existing project asset'), 'origin is identified');
+  assert.ok(projectCard.querySelector('[data-asset-action="edit"]'), 'existing asset can be loaded for editing');
+  assert.strictEqual(projectCard.querySelector('[data-asset-action="delete"]'), null, 'existing project asset has no delete action');
+  assert.strictEqual(byId('deleteBothAssetsBtn').hidden, true, 'bulk delete is hidden for project-owned assets');
+  console.log('  ✓ existing project assets are shown without destructive actions');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ existing project asset safety: ${error.message}`);
+}
+
 if (failed) {
   console.error('\n❌ current assets DOM test FAILED');
   process.exit(1);

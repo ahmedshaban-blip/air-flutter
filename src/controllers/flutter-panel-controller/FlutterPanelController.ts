@@ -16,7 +16,9 @@ import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
+import { WorkflowBuildTarget } from '../../domain/workflow-generator/workflowImporter';
 import { FlavorManager } from '../../domain/flavor-manager';
+import { IdentityPlatform } from '../../domain/app-identity-studio';
 import { ScreenRecorder } from '../../domain/screen-recorder';
 import { NetworkManager } from '../../domain/network-manager';
 import { AgentScaffolder, AgentScaffoldOptions } from '../../domain/agent-scaffolder';
@@ -27,6 +29,7 @@ import { getPanelWebviewContent } from './views/panelHtml';
 import { getTroubleshootingContent } from './views/troubleshootingHtml';
 import { PanelCompatHandler, PanelHandlerContext } from './handlers/panelCompatHandler';
 import { PanelFlavorHandler } from './handlers/panelFlavorHandler';
+import { PanelAppIdentityHandler } from './handlers/panelAppIdentityHandler';
 import { PanelNetworkHandler, PanelDeviceContext } from './handlers/panelNetworkHandler';
 import { PanelWorkflowHandler } from './handlers/panelWorkflowHandler';
 import { PanelAgentHandler } from './handlers/panelAgentHandler';
@@ -96,6 +99,7 @@ export class FlutterPanelController extends ADBBaseController {
   private readonly extensionVersion: string;
   private readonly compatHandler: PanelCompatHandler;
   private readonly flavorHandler: PanelFlavorHandler;
+  private readonly appIdentityHandler: PanelAppIdentityHandler;
   private readonly networkHandler: PanelNetworkHandler;
   private readonly workflowHandler: PanelWorkflowHandler;
   private readonly agentHandler: PanelAgentHandler;
@@ -156,6 +160,7 @@ export class FlutterPanelController extends ADBBaseController {
 
     this.compatHandler = new PanelCompatHandler(handlerCtx);
     this.flavorHandler = new PanelFlavorHandler(handlerCtx);
+    this.appIdentityHandler = new PanelAppIdentityHandler(handlerCtx);
     this.networkHandler = new PanelNetworkHandler(handlerCtx);
     this.workflowHandler = new PanelWorkflowHandler(handlerCtx);
     this.agentHandler = new PanelAgentHandler(handlerCtx);
@@ -211,6 +216,7 @@ export class FlutterPanelController extends ADBBaseController {
       .registerCommand('airFlutter.generateWorkflow', () => this.openWorkflowModal())
       .registerCommand('airFlutter.openSigningKeyModal', () => this.openSigningKeyModal())
       .registerCommand('airFlutter.openFlavorsModal', () => this.withNativeProgress('Detecting Flutter flavors…', () => this.openFlavorsModal()))
+      .registerCommand('airFlutter.openAppIdentityModal', () => this.withNativeProgress('Reading app identity…', () => this.openAppIdentityModal()))
       .registerCommand('airFlutter.openProxyModal', () => this.withNativeProgress('Reading network settings…', () => this.openProxyModal()))
       .registerCommand('airFlutter.toggleOfflineMode', () => this.withNativeProgress('Toggling offline mode…', () => this.networkHandler.handleToggleOffline()))
       .registerCommand('airFlutter.toggleSlowNetwork', () => this.withNativeProgress('Toggling network throttle…', () => this.networkHandler.handleSetNetworkThrottle('delay3s')))
@@ -316,9 +322,6 @@ export class FlutterPanelController extends ADBBaseController {
       }
     );
 
-    console.log('📝 FlutterPanelController: Setting webview HTML content...')
-    this.currentPanel.webview.html = this.getWebviewContent(this.currentPanel);
-
     // Announce the running extension version so a stale install is obvious
     setTimeout(() => {
       if (this.currentPanel) {
@@ -417,6 +420,12 @@ export class FlutterPanelController extends ADBBaseController {
             case 'selectWorkflowProject':
               await this.selectWorkflowProject();
               break;
+            case 'importWorkflowSettings':
+              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget);
+              break;
+            case 'detectLocalToolchain':
+              await this.detectLocalToolchain(message.projectPath, message.force);
+              break;
             case 'generateWorkflow':
               await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
               break;
@@ -449,6 +458,21 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'buildAllFlavors':
               await this.handleBuildAllFlavors(message.projectPath, message.flavors);
+              break;
+            case 'openAppIdentityModal':
+              await this.openAppIdentityModal();
+              break;
+            case 'selectAppIdentityProject':
+              await this.selectAppIdentityProject();
+              break;
+            case 'detectAppIdentity':
+              await this.handleDetectAppIdentity(message.projectPath);
+              break;
+            case 'planAppIdentity':
+              await this.handlePlanAppIdentity(message);
+              break;
+            case 'applyAppIdentity':
+              await this.handleApplyAppIdentity(message);
               break;
             case 'openProxyModal':
               await this.openProxyModal();
@@ -553,6 +577,9 @@ export class FlutterPanelController extends ADBBaseController {
             case 'runCompatDoctorScan':
               await this.handleRunCompatDoctorScan(message.projectPath);
               break;
+            case 'showCompatDoctorOutput':
+              CompatibilityModule.showOutput();
+              break;
             case 'applyCompatUpgrades':
               await this.handleApplyCompatUpgrades(message.projectPath);
               break;
@@ -603,6 +630,9 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'deleteUnusedDartFile':
               await this.codeCleanupHandler.deleteUnusedDartFile(message.file);
+              break;
+            case 'deleteAllUnusedDartFiles':
+              await this.codeCleanupHandler.deleteAllUnusedDartFiles();
               break;
             case 'loadAndroidPermissions':
               await this.permissionHandler.handleLoadPermissions('android');
@@ -886,6 +916,11 @@ export class FlutterPanelController extends ADBBaseController {
       }
     );
 
+    this.initialLoadPending = true;
+    // Register the host bridge first: webview modules send hydration requests as soon as their HTML executes.
+    console.log('📝 FlutterPanelController: Setting webview HTML content...')
+    this.currentPanel.webview.html = this.getWebviewContent(this.currentPanel);
+
     this.currentPanel.onDidDispose(() => {
       console.log('🗑️ FlutterPanelController: Panel disposed')
       this.mockGpsHandler.dispose();
@@ -894,16 +929,19 @@ export class FlutterPanelController extends ADBBaseController {
     });
 
     // Initial state hydration uses the indicator already rendered in the HTML.
+    // Network discovery can be slow (mDNS plus a LAN port scan), so the
+    // overlay is cleared on a timeout as well: a slow scan must never leave the
+    // panel stuck on its loading screen. Device lists keep streaming in as
+    // their messages arrive once discovery finishes.
     console.log('🔄 FlutterPanelController: Performing initial device refresh...')
     const initialOperationId = 'panel-initial-load';
-    this.initialLoadPending = true;
-    try {
-      await this.refreshConnectedDevices();
-      this.pushLocalhostBridgeState();
-      this.publishMirroringState();
-      await this.pushAppStatePackage();
-      this.deepLinkHandler.load();
-    } finally {
+    const INITIAL_HYDRATION_TIMEOUT_MS = 8000;
+    let hydrationSettled = false;
+    const clearInitialLoading = () => {
+      if (hydrationSettled) {
+        return;
+      }
+      hydrationSettled = true;
       this.initialLoadPending = false;
       this.currentPanel?.webview.postMessage({
         command: 'operationLoading',
@@ -911,6 +949,19 @@ export class FlutterPanelController extends ADBBaseController {
         operation: 'initialLoad',
         loading: false
       });
+    };
+    const hydrationTimeout = setTimeout(clearInitialLoading, INITIAL_HYDRATION_TIMEOUT_MS);
+    try {
+      await this.refreshConnectedDevices();
+      this.pushLocalhostBridgeState();
+      this.publishMirroringState();
+      await this.pushAppStatePackage();
+      this.deepLinkHandler.load();
+    } catch (error) {
+      console.error('❌ FlutterPanelController: Initial hydration failed:', error);
+    } finally {
+      clearTimeout(hydrationTimeout);
+      clearInitialLoading();
     }
     
     console.log('✅ FlutterPanelController: Panel opened successfully')
@@ -1730,6 +1781,14 @@ export class FlutterPanelController extends ADBBaseController {
     return this.workflowHandler.selectWorkflowProject();
   }
 
+  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget) {
+    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget);
+  }
+
+  private async detectLocalToolchain(projectPath?: string, force?: boolean) {
+    return this.workflowHandler.detectLocalToolchain(projectPath, force);
+  }
+
   private async handleGenerateWorkflow(options: WorkflowOptions) {
     return this.workflowHandler.handleGenerateWorkflow(options);
   }
@@ -1833,6 +1892,51 @@ export class FlutterPanelController extends ADBBaseController {
 
   private async handleBuildAllFlavors(projectPath?: string, flavors?: string[]) {
     return this.flavorHandler.handleBuildAllFlavors(projectPath, flavors);
+  }
+
+  // --- App Identity Handler Delegations ---
+  private async openAppIdentityModal(projectPath?: string) {
+    return this.appIdentityHandler.openModal(projectPath);
+  }
+
+  private async selectAppIdentityProject() {
+    return this.appIdentityHandler.selectProject();
+  }
+
+  private async handleDetectAppIdentity(projectPath?: string) {
+    return this.appIdentityHandler.handleDetect(projectPath);
+  }
+
+  private async handlePlanAppIdentity(message: {
+    projectPath?: string;
+    platforms?: IdentityPlatform[];
+    appId?: string;
+    displayName?: string;
+    renameAndroidSource?: boolean;
+  }) {
+    return this.appIdentityHandler.handlePlan({
+      projectPath: message.projectPath || this.getInitialProjectPath(),
+      platforms: message.platforms || [],
+      appId: message.appId,
+      displayName: message.displayName,
+      renameAndroidSource: message.renameAndroidSource
+    });
+  }
+
+  private async handleApplyAppIdentity(message: {
+    projectPath?: string;
+    platforms?: IdentityPlatform[];
+    appId?: string;
+    displayName?: string;
+    renameAndroidSource?: boolean;
+  }) {
+    return this.appIdentityHandler.handleApply({
+      projectPath: message.projectPath || this.getInitialProjectPath(),
+      platforms: message.platforms || [],
+      appId: message.appId,
+      displayName: message.displayName,
+      renameAndroidSource: message.renameAndroidSource
+    });
   }
 
   // --- Network / Proxy Handler Delegations ---

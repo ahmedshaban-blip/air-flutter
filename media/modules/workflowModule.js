@@ -31,6 +31,25 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         const artifactNameTemplateSelect = document.getElementById('workflowArtifactNameTemplate');
         const manualTriggerToggle = document.getElementById('workflowTriggerManual');
         const latestReleaseField = document.getElementById('workflowLatestReleaseField');
+        const flutterVersionSelect = document.getElementById('workflowFlutterVersion');
+        const flutterVersionCustomInput = document.getElementById('workflowFlutterVersionCustom');
+        const javaVersionSelect = document.getElementById('workflowJavaVersion');
+        const javaVersionCustomInput = document.getElementById('workflowJavaVersionCustom');
+        const importField = document.getElementById('workflowImportField');
+        const importBadge = document.getElementById('workflowImportBadge');
+        const importPickerField = document.getElementById('workflowImportPickerField');
+        const importFileSelect = document.getElementById('workflowImportFileSelect');
+        const importReloadBtn = document.getElementById('workflowImportReloadBtn');
+        const importStatus = document.getElementById('workflowImportStatus');
+        const importWarnings = document.getElementById('workflowImportWarnings');
+        const localToolchainField = document.getElementById('localToolchainField');
+        const localFlutterValue = document.getElementById('localFlutterValue');
+        const localFlutterChannelBtn = document.getElementById('localFlutterChannelBtn');
+        const localFlutterVersionBtn = document.getElementById('localFlutterVersionBtn');
+        const localJavaValue = document.getElementById('localJavaValue');
+        const localJavaBtn = document.getElementById('localJavaBtn');
+        const localToolchainNote = document.getElementById('localToolchainNote');
+        const localToolchainRefreshBtn = document.getElementById('localToolchainRefreshBtn');
 
         const templateValue = (selectId, customInputId) => {
             const select = document.getElementById(selectId);
@@ -130,6 +149,36 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             if (layoutField) layoutField.hidden = target !== 'both';
         };
 
+        const resolveFlutterVersion = () => {
+            const selected = flutterVersionSelect?.value || 'stable';
+            return selected === 'custom'
+                ? flutterVersionCustomInput?.value?.trim() || ''
+                : selected;
+        };
+
+        const syncFlutterVersionVisibility = () => {
+            if (flutterVersionCustomInput) flutterVersionCustomInput.hidden = flutterVersionSelect?.value !== 'custom';
+        };
+        if (flutterVersionSelect) {
+            flutterVersionSelect.addEventListener('change', syncFlutterVersionVisibility);
+        }
+        syncFlutterVersionVisibility();
+
+        const resolveJavaVersion = () => {
+            const selected = javaVersionSelect?.value || '17';
+            return selected === 'custom'
+                ? javaVersionCustomInput?.value?.trim() || ''
+                : selected;
+        };
+
+        const syncJavaVersionVisibility = () => {
+            if (javaVersionCustomInput) javaVersionCustomInput.hidden = javaVersionSelect?.value !== 'custom';
+        };
+        if (javaVersionSelect) {
+            javaVersionSelect.addEventListener('change', syncJavaVersionVisibility);
+        }
+        syncJavaVersionVisibility();
+
         const closeModal = () => {
             modal.hidden = true;
         };
@@ -189,6 +238,343 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             input.addEventListener('change', syncAndroidToolsState);
         });
         syncAndroidToolsState();
+
+        // --- Existing workflow import ------------------------------------
+
+        const importState = { file: undefined };
+
+        const setImportSource = parts => {
+            if (!importStatus) return;
+            importStatus.textContent = '';
+            parts.forEach(part => {
+                if (typeof part === 'string') {
+                    importStatus.append(document.createTextNode(part));
+                } else {
+                    const code = document.createElement('code');
+                    code.textContent = part.code;
+                    importStatus.append(code);
+                }
+            });
+        };
+
+        const renderImportFiles = files => {
+            if (!importFileSelect) return;
+            importFileSelect.textContent = '';
+            files.forEach(file => {
+                const option = document.createElement('option');
+                option.value = file.name;
+                option.textContent = file.matched ? `${file.name} — Air Flutter` : file.name;
+                importFileSelect.append(option);
+            });
+            if (importPickerField) importPickerField.hidden = files.length < 2;
+        };
+
+        const setImportCheckbox = (element, value) => {
+            if (element && value !== undefined) element.checked = Boolean(value);
+        };
+
+        const setImportNumber = (id, value) => {
+            const element = document.getElementById(id);
+            if (element && value !== undefined) element.value = String(value);
+        };
+
+        const setImportRadio = (name, value) => {
+            if (!value) return;
+            const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
+            if (input && !input.disabled) input.checked = true;
+        };
+
+        const setImportTemplate = (selectId, customInputId, value) => {
+            if (!value) return;
+            const select = document.getElementById(selectId);
+            if (!select) return;
+            const hasOption = Array.from(select.options).some(option => option.value === value);
+            if (hasOption) {
+                select.value = value;
+            } else {
+                select.value = 'custom';
+                const customInput = document.getElementById(customInputId);
+                if (customInput) customInput.value = value;
+            }
+        };
+
+        const renderImport = result => {
+            const resolved = result || {};
+            const files = resolved.files || [];
+            const file = resolved.file;
+            importState.file = file;
+            renderImportFiles(files);
+
+            const status = resolved.status || 'empty';
+            let state = 'empty';
+            if (status === 'invalid') {
+                state = 'unreadable';
+                if (importBadge) importBadge.textContent = 'Unreadable';
+                setImportSource(['Could not read ', { code: file || 'the workflow file' }, '. The form keeps its current values.']);
+            } else if (status === 'imported') {
+                state = resolved.matched ? 'loaded' : 'partial';
+                if (importBadge) importBadge.textContent = resolved.matched ? 'Loaded' : 'Partial';
+                setImportSource(resolved.matched
+                    ? ['Settings loaded from ', { code: file }, '.']
+                    : ['Loaded what could be recognized from ', { code: file }, ' — this file was not generated by Air Flutter.']);
+            } else {
+                if (importBadge) importBadge.textContent = 'Not found';
+                setImportSource(['No workflow in .github/workflows yet — the form starts from defaults.']);
+            }
+            if (importField) importField.dataset.state = state;
+            if (importFileSelect && file) importFileSelect.value = file;
+
+            const warnings = resolved.warnings || [];
+            if (importWarnings) {
+                importWarnings.textContent = '';
+                warnings.forEach(warning => {
+                    const item = document.createElement('li');
+                    item.textContent = warning;
+                    importWarnings.append(item);
+                });
+                importWarnings.hidden = warnings.length === 0;
+            }
+        };
+
+        const applyImport = result => {
+            renderImport(result);
+            const settings = result?.settings || {};
+
+            const branchInput = document.getElementById('workflowBranchInput');
+            if (branchInput && settings.branch) branchInput.value = settings.branch;
+            setImportCheckbox(document.getElementById('workflowTriggerPush'), settings.triggerOnPush);
+            setImportCheckbox(document.getElementById('workflowTriggerPr'), settings.triggerOnPr);
+            setImportCheckbox(document.getElementById('workflowTriggerManual'), settings.triggerManual);
+            setImportRadio('workflowBuildTarget', settings.buildTarget);
+            setImportRadio('workflowBuildMode', settings.buildMode);
+
+            if (settings.flutterVersion && flutterVersionSelect) {
+                if (['stable', 'beta', 'dev', 'master'].includes(settings.flutterVersion)) {
+                    flutterVersionSelect.value = settings.flutterVersion;
+                } else {
+                    flutterVersionSelect.value = 'custom';
+                    if (flutterVersionCustomInput) flutterVersionCustomInput.value = settings.flutterVersion;
+                }
+            }
+            syncFlutterVersionVisibility();
+
+            if (settings.javaVersion && javaVersionSelect) {
+                if (['17', '21'].includes(settings.javaVersion)) {
+                    javaVersionSelect.value = settings.javaVersion;
+                } else {
+                    javaVersionSelect.value = 'custom';
+                    if (javaVersionCustomInput) javaVersionCustomInput.value = settings.javaVersion;
+                }
+            }
+            syncJavaVersionVisibility();
+
+            setImportCheckbox(preinstalledNdkToggle, settings.usePreinstalledNdk);
+            setImportCheckbox(installAndroidToolsToggle, settings.installAndroidTools);
+            if (settings.ndkVersion) {
+                if (preinstalledNdkInput) preinstalledNdkInput.value = settings.ndkVersion;
+                const installedNdkInput = document.getElementById('workflowInstalledNdkVersion');
+                if (installedNdkInput) installedNdkInput.value = settings.ndkVersion;
+            }
+            const cmakeInput = document.getElementById('workflowCmakeVersion');
+            if (cmakeInput && settings.cmakeVersion) cmakeInput.value = settings.cmakeVersion;
+
+            setImportCheckbox(limitGradleMemoryToggle, settings.limitGradleMemory);
+            setImportNumber('workflowGradleHeapMb', settings.gradleHeapMb);
+            setImportNumber('workflowGradleMetaspaceMb', settings.gradleMetaspaceMb);
+            setImportNumber('workflowGradleWorkers', settings.gradleWorkers);
+            setImportCheckbox(document.getElementById('workflowDisableGradleParallel'), settings.disableGradleParallel);
+            setImportCheckbox(document.getElementById('workflowDisableGradleDaemon'), settings.disableGradleDaemon);
+
+            setImportCheckbox(flutterCacheToggle, settings.flutterCache);
+            setImportRadio('workflowGradleCacheProvider', settings.gradleCacheProvider);
+
+            setImportCheckbox(signingToggle, settings.enableSigning);
+            if (signingToggle && secretsBox) secretsBox.hidden = !signingToggle.checked;
+
+            setImportCheckbox(publishToReleasesToggle, settings.publishToReleases);
+            if (releaseNameSource && settings.releaseNameSource) releaseNameSource.value = settings.releaseNameSource;
+            if (releaseVersionSource && settings.releaseVersionSource) releaseVersionSource.value = settings.releaseVersionSource;
+            const customNameInput = document.getElementById('workflowReleaseCustomName');
+            if (customNameInput && settings.releaseCustomName) customNameInput.value = settings.releaseCustomName;
+            const customVersionInput = document.getElementById('workflowReleaseCustomVersion');
+            if (customVersionInput && settings.releaseCustomVersion) customVersionInput.value = settings.releaseCustomVersion;
+            setImportTemplate('workflowReleaseNameTemplate', 'workflowReleaseNameCustomTemplate', settings.releaseNameTemplate);
+            setImportTemplate('workflowReleaseTagTemplate', 'workflowReleaseTagCustomTemplate', settings.releaseTagTemplate);
+            setImportTemplate('workflowArtifactNameTemplate', 'workflowArtifactNameCustomTemplate', settings.artifactNameTemplate);
+            setImportRadio('workflowLatestReleaseTarget', settings.latestReleaseTarget);
+            setImportNumber('workflowRetentionDays', settings.retentionDays);
+            setImportNumber('workflowTimeoutMinutes', settings.timeoutMinutes);
+
+            syncWorkflowLayoutVisibility();
+            syncAndroidToolsState();
+            syncReleaseSettings();
+        };
+
+        this._renderWorkflowImport = renderImport;
+        this._applyWorkflowImport = applyImport;
+
+        if (importFileSelect) {
+            importFileSelect.addEventListener('change', () => this.requestWorkflowImport(importFileSelect.value));
+        }
+        if (importReloadBtn) {
+            importReloadBtn.addEventListener('click', () => this.requestWorkflowImport(importFileSelect?.value || importState.file));
+        }
+        document.getElementById('workflowProjectPathInput')?.addEventListener('change', () => {
+            this.requestWorkflowImport();
+            this.requestLocalToolchain(false);
+        });
+
+        // --- Local machine toolchain -------------------------------------
+
+        let localToolchain = null;
+
+        const flutterSelection = () => {
+            const selected = flutterVersionSelect?.value || 'stable';
+            return selected === 'custom'
+                ? { channel: null, version: flutterVersionCustomInput?.value?.trim() || null }
+                : { channel: selected, version: null };
+        };
+
+        const setLocalValue = (element, text, isMissing) => {
+            if (!element) return;
+            element.textContent = text;
+            element.classList.toggle('is-missing', Boolean(isMissing));
+        };
+
+        const renderLocalToolchain = result => {
+            localToolchain = result || null;
+
+            // Nothing detected yet: stay in the "checking" state rather than claiming
+            // the toolchain is missing (a re-render can happen while detection runs).
+            if (!localToolchain) {
+                setLocalValue(localFlutterValue, 'Checking…', false);
+                setLocalValue(localJavaValue, 'Checking…', false);
+                [localFlutterChannelBtn, localFlutterVersionBtn, localJavaBtn].forEach(button => {
+                    if (button) button.hidden = true;
+                });
+                if (localToolchainNote) {
+                    localToolchainNote.hidden = true;
+                    localToolchainNote.textContent = '';
+                }
+                return;
+            }
+
+            const flutter = result?.flutter || {};
+            const java = result?.java || {};
+
+            const flutterTags = [];
+            if (flutter.channel) flutterTags.push(flutter.channel);
+            if (flutter.source === 'fvm') flutterTags.push('FVM');
+            else if (flutter.source === 'configured') flutterTags.push('via setting');
+            const flutterKnown = Boolean(flutter.version || flutter.channel);
+            setLocalValue(
+                localFlutterValue,
+                flutterKnown
+                    ? `${flutter.version || `channel ${flutter.channel}`}${flutterTags.length ? ` (${flutterTags.join(', ')})` : ''}`
+                    : 'not found',
+                !flutterKnown
+            );
+
+            const javaSourceLabels = {
+                'flutter-config': 'via Flutter config',
+                'flutter-doctor': 'via Flutter',
+                'java-home': 'via JAVA_HOME',
+                'android-studio': 'via Android Studio',
+                'path': 'via PATH'
+            };
+            const javaKnown = Boolean(java.version);
+            setLocalValue(
+                localJavaValue,
+                javaKnown ? `${java.version}${java.source ? ` (${javaSourceLabels[java.source] || java.source})` : ''}` : 'not found',
+                !javaKnown
+            );
+
+            if (localFlutterChannelBtn) {
+                localFlutterChannelBtn.hidden = !flutter.channel;
+                if (flutter.channel) {
+                    localFlutterChannelBtn.dataset.value = flutter.channel;
+                    localFlutterChannelBtn.textContent = `Use ${flutter.channel}`;
+                    localFlutterChannelBtn.disabled = flutterSelection().channel === flutter.channel;
+                }
+            }
+            if (localFlutterVersionBtn) {
+                localFlutterVersionBtn.hidden = !flutter.version;
+                if (flutter.version) {
+                    localFlutterVersionBtn.dataset.value = flutter.version;
+                    localFlutterVersionBtn.textContent = `Use ${flutter.version}`;
+                    localFlutterVersionBtn.disabled = flutterSelection().version === flutter.version;
+                }
+            }
+            if (localJavaBtn) {
+                localJavaBtn.hidden = !java.version;
+                if (java.version) {
+                    localJavaBtn.dataset.value = java.version;
+                    localJavaBtn.textContent = `Use ${java.version}`;
+                    localJavaBtn.disabled = resolveJavaVersion() === java.version;
+                }
+            }
+
+            const notes = [];
+            const selection = flutterSelection();
+            if (selection.version && flutter.version && selection.version !== flutter.version) {
+                notes.push(`CI pins Flutter ${selection.version}; this machine runs ${flutter.version}.`);
+            } else if (selection.channel && flutter.channel && selection.channel !== flutter.channel) {
+                notes.push(`CI tracks the ${selection.channel} channel; this machine runs ${flutter.channel}.`);
+            }
+            const javaSelection = resolveJavaVersion();
+            if (javaSelection && java.version && javaSelection !== java.version) {
+                notes.push(`CI uses JDK ${javaSelection}; this machine runs ${java.version}.`);
+            }
+            if (localToolchainNote) {
+                localToolchainNote.textContent = notes.join(' ');
+                localToolchainNote.hidden = notes.length === 0;
+            }
+        };
+
+        this._renderLocalToolchain = renderLocalToolchain;
+
+        if (localFlutterChannelBtn) {
+            localFlutterChannelBtn.addEventListener('click', () => {
+                if (!flutterVersionSelect) return;
+                flutterVersionSelect.value = localFlutterChannelBtn.dataset.value || 'stable';
+                syncFlutterVersionVisibility();
+                renderLocalToolchain(localToolchain);
+            });
+        }
+        if (localFlutterVersionBtn) {
+            localFlutterVersionBtn.addEventListener('click', () => {
+                if (!flutterVersionSelect) return;
+                flutterVersionSelect.value = 'custom';
+                if (flutterVersionCustomInput) flutterVersionCustomInput.value = localFlutterVersionBtn.dataset.value || '';
+                syncFlutterVersionVisibility();
+                renderLocalToolchain(localToolchain);
+            });
+        }
+        if (localJavaBtn) {
+            localJavaBtn.addEventListener('click', () => {
+                if (!javaVersionSelect) return;
+                const value = localJavaBtn.dataset.value || '';
+                if (value === '17' || value === '21') {
+                    javaVersionSelect.value = value;
+                } else {
+                    javaVersionSelect.value = 'custom';
+                    if (javaVersionCustomInput) javaVersionCustomInput.value = value;
+                }
+                syncJavaVersionVisibility();
+                renderLocalToolchain(localToolchain);
+            });
+        }
+        if (localToolchainRefreshBtn) {
+            localToolchainRefreshBtn.addEventListener('click', () => {
+                renderLocalToolchain(null);
+                this.requestLocalToolchain(true);
+            });
+        }
+        [flutterVersionSelect, javaVersionSelect, flutterVersionCustomInput, javaVersionCustomInput]
+            .filter(Boolean)
+            .forEach(element => {
+                element.addEventListener(element.tagName === 'SELECT' ? 'change' : 'input', () => renderLocalToolchain(localToolchain));
+            });
 
         [publishToReleasesToggle, releaseNameSource, releaseVersionSource, manualTriggerToggle,
             releaseNameTemplateSelect, releaseTagTemplateSelect, artifactNameTemplateSelect]
@@ -258,9 +644,24 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 const latestReleaseTarget = document.querySelector('input[name="workflowLatestReleaseTarget"]:checked')?.value || 'apk';
                 const retentionDays = Number(document.getElementById('workflowRetentionDays')?.value ?? 14);
                 const timeoutMinutes = Number(document.getElementById('workflowTimeoutMinutes')?.value ?? 60);
+                const flutterVersion = resolveFlutterVersion();
+                const javaVersion = resolveJavaVersion();
 
                 if (!projectPath) {
                     this.showToast('Please select a valid project path', 'error');
+                    return;
+                }
+
+                if (!flutterVersion) {
+                    this.showToast('Enter a Flutter release version or choose a channel', 'error');
+                    return;
+                }
+                if (!/^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(flutterVersion)) {
+                    this.showToast('Flutter version may only contain letters, numbers, dots, dashes, and plus signs', 'error');
+                    return;
+                }
+                if (!javaVersion || !/^\d+$/.test(javaVersion)) {
+                    this.showToast('Java version must be a whole number such as 17 or 21', 'error');
                     return;
                 }
 
@@ -340,7 +741,9 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     artifactNameTemplate,
                     latestReleaseTarget,
                     retentionDays,
-                    timeoutMinutes
+                    timeoutMinutes,
+                    flutterVersion,
+                    javaVersion
                 });
             });
         }
@@ -357,11 +760,46 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             } else if (!input?.value) {
                 this.sendMessage('getWorkflowInitialPath', {});
             }
+            this.requestWorkflowImport();
+            this.requestLocalToolchain(false);
             const submitBtn = document.getElementById('generateWorkflowSubmitBtn');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = '<i class="fas fa-magic"></i> Generate Workflow';
             }
+        }
+    }
+
+    /** Asks the extension host for the settings already stored in the project's workflow files. */
+    requestWorkflowImport(fileName) {
+        const projectPath = document.getElementById('workflowProjectPathInput')?.value?.trim();
+        if (!projectPath) {
+            if (typeof this._renderWorkflowImport === 'function') {
+                this._renderWorkflowImport({ status: 'empty', files: [], matched: false, settings: {}, warnings: [] });
+            }
+            return;
+        }
+        const buildTarget = document.querySelector('input[name="workflowBuildTarget"]:checked')?.value || 'universal_apk';
+        this.sendMessage('importWorkflowSettings', { projectPath, buildTarget, fileName });
+    }
+
+    /** Applies an imported workflow to the form. Falls back to a no-op before the modal is initialized. */
+    applyWorkflowImport(result) {
+        if (typeof this._applyWorkflowImport === 'function') {
+            this._applyWorkflowImport(result);
+        }
+    }
+
+    /** Asks the extension host which Flutter and JDK versions this machine has installed. */
+    requestLocalToolchain(force) {
+        const projectPath = document.getElementById('workflowProjectPathInput')?.value?.trim();
+        this.sendMessage('detectLocalToolchain', { projectPath, force: Boolean(force) });
+    }
+
+    /** Renders the local versions. Falls back to a no-op before the modal is initialized. */
+    applyLocalToolchain(result) {
+        if (typeof this._renderLocalToolchain === 'function') {
+            this._renderLocalToolchain(result);
         }
     }
 

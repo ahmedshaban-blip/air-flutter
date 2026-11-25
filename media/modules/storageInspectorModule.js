@@ -41,24 +41,7 @@ window.AirFlutterStorageInspectorModule = class AirFlutterStorageInspectorModule
 
         // New key in SharedPreferences
         document.getElementById('storagePrefAddKeyBtn')?.addEventListener('click', () => {
-            const key = prompt('Enter new Preference Key:');
-            if (!key) return;
-            const val = prompt('Enter Value:');
-            if (val === null) return;
-            const type = prompt('Enter Type (string, int, long, float, boolean):', 'string');
-            if (!type) return;
-
-            const pkg = document.getElementById('storagePackageInput')?.value?.trim();
-            const fileName = this.activeStorageFile?.name;
-            if (pkg && fileName) {
-                this.sendMessage('storageInspectorSavePref', {
-                    packageId: pkg,
-                    fileName,
-                    key,
-                    value: val,
-                    type
-                });
-            }
+            void this.promptNewPreference();
         });
 
         // Query run button for SQLite
@@ -277,42 +260,198 @@ window.AirFlutterStorageInspectorModule = class AirFlutterStorageInspectorModule
 
         items.forEach(item => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td class="pref-key"><code>${item.key}</code></td>
-                <td><span class="pref-type">${item.type}</span></td>
-                <td class="pref-val"><code>${item.value}</code></td>
-                <td class="pref-actions">
-                    <button class="btn btn-quiet btn-xs pref-edit-btn" type="button"><i class="fas fa-pen"></i></button>
-                    <button class="btn btn-danger btn-xs pref-del-btn" type="button"><i class="fas fa-trash"></i></button>
-                </td>
-            `;
 
-            tr.querySelector('.pref-edit-btn')?.addEventListener('click', () => {
-                const newVal = prompt(`Edit value for "${item.key}":`, item.value);
-                if (newVal !== null && newVal !== item.value) {
-                    const pkg = document.getElementById('storagePackageInput')?.value?.trim();
-                    this.sendMessage('storageInspectorSavePref', {
-                        packageId: pkg,
-                        fileName: this.activeStorageFile.name,
-                        key: item.key,
-                        value: newVal,
-                        type: item.type
-                    });
-                }
+            const keyTd = document.createElement('td');
+            keyTd.className = 'pref-key';
+            const keyCode = document.createElement('code');
+            keyCode.textContent = item.key;
+            keyTd.appendChild(keyCode);
+
+            const typeTd = document.createElement('td');
+            const typeSpan = document.createElement('span');
+            typeSpan.className = 'pref-type';
+            typeSpan.textContent = item.type;
+            typeTd.appendChild(typeSpan);
+
+            const valTd = document.createElement('td');
+            valTd.className = 'pref-val';
+            const valCode = document.createElement('code');
+            valCode.textContent = item.value;
+            valTd.appendChild(valCode);
+
+            const actionsTd = document.createElement('td');
+            actionsTd.className = 'pref-actions';
+            const editBtn = document.createElement('button');
+            editBtn.className = 'btn btn-quiet btn-xs pref-edit-btn';
+            editBtn.type = 'button';
+            editBtn.setAttribute('aria-label', `Edit preference ${item.key}`);
+            editBtn.title = 'Edit value';
+            editBtn.innerHTML = '<i class="fas fa-pen" aria-hidden="true"></i>';
+            const delBtn = document.createElement('button');
+            delBtn.className = 'btn btn-danger btn-xs pref-del-btn';
+            delBtn.type = 'button';
+            delBtn.setAttribute('aria-label', `Delete preference ${item.key}`);
+            delBtn.title = 'Delete key';
+            delBtn.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
+            actionsTd.appendChild(editBtn);
+            actionsTd.appendChild(delBtn);
+
+            tr.appendChild(keyTd);
+            tr.appendChild(typeTd);
+            tr.appendChild(valTd);
+            tr.appendChild(actionsTd);
+
+            editBtn.addEventListener('click', () => {
+                void this.editPreference(item);
             });
 
-            tr.querySelector('.pref-del-btn')?.addEventListener('click', () => {
-                if (confirm(`Delete key "${item.key}"?`)) {
-                    const pkg = document.getElementById('storagePackageInput')?.value?.trim();
-                    this.sendMessage('storageInspectorDeletePref', {
-                        packageId: pkg,
-                        fileName: this.activeStorageFile.name,
-                        key: item.key
-                    });
-                }
+            delBtn.addEventListener('click', () => {
+                void this.deletePreference(item);
             });
 
             tbody.appendChild(tr);
+        });
+    }
+
+    async editPreference(item) {
+        const newVal = await this.showStorageDialog({
+            title: `Edit "${item.key}"`,
+            label: 'Value',
+            value: item.value ?? '',
+            confirmLabel: 'Save value'
+        });
+        if (newVal === null || newVal === item.value) return;
+        const pkg = document.getElementById('storagePackageInput')?.value?.trim();
+        this.sendMessage('storageInspectorSavePref', {
+            packageId: pkg,
+            fileName: this.activeStorageFile.name,
+            key: item.key,
+            value: newVal,
+            type: item.type
+        });
+    }
+
+    async deletePreference(item) {
+        const confirmed = await this.confirmStorageDialog({
+            title: 'Delete key',
+            message: `Delete "${item.key}"? This cannot be undone.`,
+            confirmLabel: 'Delete key'
+        });
+        if (!confirmed) return;
+        const pkg = document.getElementById('storagePackageInput')?.value?.trim();
+        this.sendMessage('storageInspectorDeletePref', {
+            packageId: pkg,
+            fileName: this.activeStorageFile.name,
+            key: item.key
+        });
+    }
+
+    async promptNewPreference() {
+        const key = await this.showStorageDialog({
+            title: 'New preference',
+            label: 'Key',
+            confirmLabel: 'Next'
+        });
+        if (!key) return;
+        const val = await this.showStorageDialog({
+            title: `Value for "${key}"`,
+            label: 'Value',
+            confirmLabel: 'Next'
+        });
+        if (val === null) return;
+        const type = await this.showStorageDialog({
+            title: `Type for "${key}"`,
+            label: 'Type (string, int, long, float, boolean)',
+            value: 'string',
+            confirmLabel: 'Save'
+        });
+        if (!type) return;
+
+        const pkg = document.getElementById('storagePackageInput')?.value?.trim();
+        const fileName = this.activeStorageFile?.name;
+        if (pkg && fileName) {
+            this.sendMessage('storageInspectorSavePref', {
+                packageId: pkg,
+                fileName,
+                key,
+                value: val,
+                type
+            });
+        }
+    }
+
+    showStorageDialog({ title, label, value = '', confirmLabel = 'OK' }) {
+        return new Promise(resolve => {
+            const overlay = document.createElement('div');
+            overlay.className = 'asset-modal-overlay';
+            overlay.innerHTML = `
+                <div class="asset-modal-content" role="dialog" aria-modal="true">
+                    <div class="asset-modal-head">
+                        <h3>${this.escapeHtml(title)}</h3>
+                    </div>
+                    <div class="asset-modal-body">
+                        <label class="asset-modal-label">${this.escapeHtml(label)}
+                            <input type="text" class="storage-dialog-input" value="${this.escapeHtml(value)}" />
+                        </label>
+                    </div>
+                    <div class="asset-modal-foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+                        <button class="btn btn-quiet" type="button" data-dialog-cancel>Cancel</button>
+                        <button class="btn btn-primary" type="button" data-dialog-confirm>${this.escapeHtml(confirmLabel)}</button>
+                    </div>
+                </div>`;
+
+            const input = overlay.querySelector('.storage-dialog-input');
+            const cleanup = result => {
+                overlay.remove();
+                document.removeEventListener('keydown', onKeydown);
+                resolve(result);
+            };
+            const onKeydown = event => {
+                if (event.key === 'Escape') cleanup(null);
+                if (event.key === 'Enter' && document.activeElement === input) cleanup(input.value);
+            };
+
+            overlay.querySelector('[data-dialog-cancel]')?.addEventListener('click', () => cleanup(null));
+            overlay.querySelector('[data-dialog-confirm]')?.addEventListener('click', () => cleanup(input.value));
+            document.addEventListener('keydown', onKeydown);
+            document.body.appendChild(overlay);
+            input?.focus();
+            input?.select();
+        });
+    }
+
+    confirmStorageDialog({ title, message, confirmLabel = 'Confirm' }) {
+        return new Promise(resolve => {
+            const overlay = document.createElement('div');
+            overlay.className = 'asset-modal-overlay';
+            overlay.innerHTML = `
+                <div class="asset-modal-content" role="dialog" aria-modal="true">
+                    <div class="asset-modal-head">
+                        <h3>${this.escapeHtml(title)}</h3>
+                    </div>
+                    <div class="asset-modal-body">
+                        <p>${this.escapeHtml(message)}</p>
+                    </div>
+                    <div class="asset-modal-foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+                        <button class="btn btn-quiet" type="button" data-dialog-cancel>Cancel</button>
+                        <button class="btn btn-danger" type="button" data-dialog-confirm>${this.escapeHtml(confirmLabel)}</button>
+                    </div>
+                </div>`;
+
+            const cleanup = result => {
+                overlay.remove();
+                document.removeEventListener('keydown', onKeydown);
+                resolve(result);
+            };
+            const onKeydown = event => {
+                if (event.key === 'Escape') cleanup(false);
+            };
+
+            overlay.querySelector('[data-dialog-cancel]')?.addEventListener('click', () => cleanup(false));
+            overlay.querySelector('[data-dialog-confirm]')?.addEventListener('click', () => cleanup(true));
+            document.addEventListener('keydown', onKeydown);
+            document.body.appendChild(overlay);
+            overlay.querySelector('[data-dialog-confirm]')?.focus();
         });
     }
 

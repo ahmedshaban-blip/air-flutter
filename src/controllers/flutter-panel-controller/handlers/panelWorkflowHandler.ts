@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
 import * as path from 'path';
 import { WorkflowGenerator, WorkflowOptions } from '../../../domain/workflow-generator';
+import { WorkflowImporter, WorkflowBuildTarget } from '../../../domain/workflow-generator/workflowImporter';
+import { LocalToolchainDetector, LocalToolchainResult } from '../../../domain/local-toolchain';
 import { PanelHandlerContext } from './panelCompatHandler';
 
 export class PanelWorkflowHandler {
@@ -40,11 +43,75 @@ export class PanelWorkflowHandler {
     }
   }
 
+  /**
+   * Reports the Flutter and JDK toolchains installed on this machine so the form
+   * can offer "use what I have" next to each version field.
+   */
+  public async detectLocalToolchain(projectPath?: string, force?: boolean): Promise<void> {
+    const flutterPath = vscode.workspace.getConfiguration('airFlutter').get<string>('flutterPath');
+    let result: LocalToolchainResult;
+    try {
+      result = await LocalToolchainDetector.detect({
+        projectPath,
+        flutterPath: flutterPath && flutterPath.trim().length > 0 ? flutterPath.trim() : undefined,
+        force
+      });
+    } catch {
+      // A failed probe must never break the modal: report "not found" and move on.
+      result = {
+        flutter: { version: null, channel: null, source: null },
+        java: { version: null, fullVersion: null, source: null }
+      };
+    }
+    this.ctx.getPanel()?.webview.postMessage({
+      command: 'localToolchainDetected',
+      result
+    });
+  }
+
+  public async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget): Promise<void> {
+    try {
+      const result = WorkflowImporter.read(projectPath || '', fileName, buildTarget);
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'workflowSettingsImported',
+        result
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'workflowSettingsImported',
+        result: {
+          status: 'invalid',
+          files: [],
+          matched: false,
+          settings: {},
+          warnings: [msg]
+        }
+      });
+    }
+  }
+
   public async handleGenerateWorkflow(options: WorkflowOptions): Promise<void> {
     try {
+      const targetFileNames = WorkflowGenerator.getWorkflowFileNames(options);
+      const workflowsDir = WorkflowImporter.getWorkflowsDir(options.projectPath);
+      const existingFiles = targetFileNames.filter(fileName => fs.existsSync(path.join(workflowsDir, fileName)));
+
+      if (existingFiles.length > 0) {
+        const label = existingFiles.join(', ');
+        const detail = existingFiles.length === 1
+          ? `${label} already exists. Generating replaces the file, so custom steps or edits that this form does not represent are lost.`
+          : `${label} already exist. Generating replaces both files, so custom steps or edits that this form does not represent are lost.`;
+        const choice = await vscode.window.showWarningMessage(detail, { modal: true }, 'Replace');
+        if (choice !== 'Replace') {
+          this.ctx.postStatus('Workflow generation cancelled.', 'info');
+          return;
+        }
+      }
+
       this.ctx.postStatus('⚙️ Generating GitHub Actions workflow…', 'info');
       const result = await WorkflowGenerator.writeWorkflowFiles(options);
-      
+
       this.ctx.getPanel()?.webview.postMessage({
         command: 'workflowGenerated',
         message: result.workflowPaths.length === 1
