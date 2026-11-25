@@ -1,0 +1,368 @@
+/* ==========================================================================
+   App Identity Studio — change the application id and display name across
+   every platform from one modal.
+
+   Design notes (Signal Deck): the modal opens on an "identity ribbon" — the
+   identifiers the app answers to today, set large in mono. Below it, the app's
+   platforms read as state chips rather than numbered steps, because platforms
+   are a set, not a sequence. Colour is spent in one place: a field that will
+   change turns accent; everything else stays quiet.
+   ========================================================================== */
+
+.app-identity-body {
+    gap: 16px;
+}
+
+/* --- Identity ribbon ---------------------------------------------------- */
+
+.app-identity-ribbon {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--well);
+    border: 1px solid var(--well-rule);
+    border-left: 2px solid var(--accent);
+    border-radius: 3px;
+}
+
+.app-identity-ribbon-row {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.app-identity-ribbon-label {
+    font-family: var(--font-cond);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--well-muted);
+    text-transform: uppercase;
+}
+
+.app-identity-ribbon-value {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--well-ink);
+    overflow-wrap: anywhere;
+}
+
+.app-identity-ribbon-value[data-state="empty"] {
+    color: var(--well-muted);
+    font-style: italic;
+}
+
+/* --- Two-field editor --------------------------------------------------- */
+
+.app-identity-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+@media (max-width: 560px) {
+    .app-identity-fields {
+        grid-template-columns: 1fr;
+    }
+}
+
+.app-identity-fields input.is-invalid {
+    border-color: var(--err);
+}
+
+.app-identity-validation {
+    margin: 0;
+    font-size: 12px;
+    color: var(--err);
+    display: flex;
+    gap: 6px;
+}
+
+.app-identity-validation[hidden] {
+    display: none !important;
+}
+
+/* --- Platform chips ----------------------------------------------------- */
+
+.app-identity-platform-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.app-identity-platform-actions {
+    display: flex;
+    gap: 12px;
+}
+
+.app-identity-platform-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.app-identity-chip {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    cursor: pointer;
+    font: inherit;
+    color: var(--ink);
+    transition: border-color 120ms var(--ease), background 120ms var(--ease);
+}
+
+.app-identity-chip:hover:not(:disabled) {
+    border-color: var(--rule-strong);
+}
+
+.app-identity-chip.is-selected {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.app-identity-chip.is-unavailable {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: transparent;
+    border-style: dashed;
+}
+
+.app-identity-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.app-identity-chip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.app-identity-chip-name {
+    font-family: var(--font-cond);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.app-identity-chip-off {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.app-identity-chip-values {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.app-identity-chip-id {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+}
+
+.app-identity-chip-display {
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.app-identity-none {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.app-identity-chip-note {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+/* --- Android source-rename option --------------------------------------- */
+
+.app-identity-option {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.app-identity-option input {
+    margin-top: 3px;
+    accent-color: var(--accent);
+}
+
+.app-identity-option-title {
+    display: block;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.app-identity-option-desc {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.app-identity-option-desc code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--surface-2);
+    padding: 0 3px;
+    border-radius: 2px;
+}
+
+/* --- Change plan -------------------------------------------------------- */
+
+.app-identity-plan {
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.app-identity-plan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--rule);
+}
+
+.app-identity-plan-title {
+    font-family: var(--font-cond);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.app-identity-plan-summary {
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.app-identity-plan-summary[data-state="ready"] {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.app-identity-plan-list {
+    max-height: 190px;
+    overflow-y: auto;
+    padding: 4px 0;
+}
+
+.app-identity-edit {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    grid-row-gap: 2px;
+    column-gap: 8px;
+    padding: 6px 12px;
+    align-items: baseline;
+}
+
+.app-identity-edit + .app-identity-edit {
+    border-top: 1px solid var(--rule);
+}
+
+.app-identity-edit-kind {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-align: center;
+    padding: 1px 0;
+    border-radius: 2px;
+    background: var(--surface-2);
+    color: var(--muted);
+    align-self: center;
+}
+
+.app-identity-edit[data-kind="appId"] .app-identity-edit-kind {
+    color: var(--accent);
+}
+
+.app-identity-edit-file {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+}
+
+.app-identity-edit-values {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+}
+
+.app-identity-before {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.app-identity-arrow {
+    color: var(--muted);
+}
+
+.app-identity-after {
+    color: var(--accent);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.app-identity-empty {
+    margin: 0;
+    padding: 14px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+}
+
+/* --- Warning ------------------------------------------------------------ */
+
+.app-identity-warn {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-soft);
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--warn) 10%, transparent);
+    border-left: 2px solid var(--warn);
+    border-radius: 0 3px 3px 0;
+}
+
+.app-identity-warn i {
+    color: var(--warn);
+    margin-right: 4px;
+}
+
+/* --- Foot --------------------------------------------------------------- */
+
+.app-identity-plan-count {
+    margin-right: auto;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.app-identity-plan-count strong {
+    color: var(--ink);
+    font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-identity-chip {
+        transition: none;
+    }
+}

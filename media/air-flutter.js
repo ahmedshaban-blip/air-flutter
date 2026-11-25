@@ -46,6 +46,7 @@ class AirFlutterWebview {
             this.bindDeviceActions('devicesList');
             this.initWorkflowModal();
             this.initFlavorsModal();
+            this.initAppIdentityModal?.();
             this.initProxyModal();
             this.initRecording();
             this.initAgentScaffoldModal();
@@ -613,6 +614,21 @@ class AirFlutterWebview {
                 case 'flavorsDetected':
                     this.renderFlavors(message.data);
                     break;
+                case 'openAppIdentityModal':
+                    this.openAppIdentityModal(message.projectPath);
+                    break;
+                case 'appIdentityDetected':
+                    this.renderSnapshot(message.snapshot);
+                    break;
+                case 'appIdentityPlanned':
+                    this.renderPlan(message.edits);
+                    break;
+                case 'appIdentityApplied':
+                    this.renderApplied(message.result);
+                    break;
+                case 'appIdentityEditsError':
+                    this.renderEditsError(message.message);
+                    break;
                 case 'openProxyModal':
                     this.openProxyModal();
                     break;
@@ -1032,6 +1048,7 @@ function mixinModule(targetClass, moduleClass) {
 
 mixinModule(AirFlutterWebview, window.AirFlutterWorkflowModule);
 mixinModule(AirFlutterWebview, window.AirFlutterFlavorsModule);
+mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityModule);
 mixinModule(AirFlutterWebview, window.AirFlutterProxyModule);
 mixinModule(AirFlutterWebview, window.AirFlutterRecorderModule);
 mixinModule(AirFlutterWebview, window.AirFlutterAgentScaffoldModule);

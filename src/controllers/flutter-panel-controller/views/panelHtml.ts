@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { getWorkflowModalHtml } from './modals/workflowModalHtml';
 import { getFlavorsModalHtml } from './modals/flavorsModalHtml';
-import { getProxyModalHtml } from './modals/proxyModalHtml';
+import { getAppIdentityModalHtml } from './modals/appIdentityModalHtml';import { getProxyModalHtml } from './modals/proxyModalHtml';
 import { getMirrorSetupModalHtml } from './modals/mirrorSetupModalHtml';
 import { getAgentScaffoldModalHtml } from './modals/agentScaffoldModalHtml';
 import { getCompatDoctorModalHtml } from './modals/compatDoctorModalHtml';
@@ -54,9 +54,11 @@ export function getPanelWebviewContent(
   const localizationCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localization.css')));
   const sslDoctorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'ssl-doctor.css')));
   const panelNavCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'panel-nav.css')));
+  const appIdentityCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'app-identity.css')));
   const airFlutterCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.css')));
   const workflowModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'workflowModule.js')));
   const flavorsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'flavorsModule.js')));
+  const appIdentityModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appIdentityModule.js')));
   const proxyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'proxyModule.js')));
   const recorderModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'recorderModule.js')));
   const agentScaffoldModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'agentScaffoldModule.js')));
@@ -113,7 +115,8 @@ export function getPanelWebviewContent(
     'device-environment.css',
     'localization.css',
     'ssl-doctor.css',
-    'panel-nav.css'
+    'panel-nav.css',
+    'app-identity.css'
   ];
 
   let embeddedPanelCss = '';
@@ -185,6 +188,7 @@ export function getPanelWebviewContent(
         <link href="${localizationCssUri}" rel="stylesheet">
         <link href="${sslDoctorCssUri}" rel="stylesheet">
         <link href="${panelNavCssUri}" rel="stylesheet">
+        <link href="${appIdentityCssUri}" rel="stylesheet">
         <link href="${airFlutterCssUri}" rel="stylesheet">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -486,6 +490,11 @@ export function getPanelWebviewContent(
                                     <button class="cmd" type="button" data-command="flavorsModal" onclick="airFlutter.openFlavorsModal()">
                                         <i class="cmd-icon fas fa-layer-group"></i>
                                         <span><span class="cmd-label">Flutter Flavors</span><span class="cmd-run">manage, run &amp; build</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="appIdentityModal" onclick="airFlutter.openAppIdentityModal()">
+                                        <i class="cmd-icon fas fa-fingerprint"></i>
+                                        <span><span class="cmd-label">App Identity</span><span class="cmd-run">app id &amp; name across platforms</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
                                     <button class="cmd" type="button" data-command="apkSizeModal" onclick="airFlutter.openApkSizeModal()">
@@ -897,6 +906,7 @@ ${getSslDoctorViewHtml()}
 
 ${getWorkflowModalHtml()}
 ${getFlavorsModalHtml()}
+${getAppIdentityModalHtml()}
 ${getProxyModalHtml()}
 ${getAgentScaffoldModalHtml()}
 ${getCompatDoctorModalHtml()}
@@ -941,6 +951,9 @@ ${getPubHealthModalHtml()}
                 },
                 openFlavorsModal: function () {
                     this.delegate('openFlavorsModal', 'openFlavorsModal');
+                },
+                openAppIdentityModal: function () {
+                    this.delegate('openAppIdentityModal', 'openAppIdentityModal');
                 },
                 openProxyModal: function () {
                     this.delegate('openProxyModal', 'openProxyModal');
@@ -1084,6 +1097,7 @@ ${getPubHealthModalHtml()}
 
         <script src="${workflowModuleUri}"></script>
         <script src="${flavorsModuleUri}"></script>
+        <script src="${appIdentityModuleUri}"></script>
         <script src="${proxyModuleUri}"></script>
         <script src="${recorderModuleUri}"></script>
         <script src="${agentScaffoldModuleUri}"></script>

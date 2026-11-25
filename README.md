@@ -121,6 +121,16 @@ Effortlessly manage, configure, run, and batch-build multi-environment Flutter a
 
 ---
 
+### 5b. 🪪 App Identity Studio — one rename, every platform
+Change the application id (bundle identifier / package name) and the display name from one modal, across Android, iOS, macOS, Windows, Linux and Web:
+- **Identity Ribbon**: Opens on the identifiers the app answers to today, read straight from every platform's config, so the starting point is never a guess.
+- **Live Change Plan**: As you type, every file that will change is listed with its exact `before → after`, and an identity ribbon turns accent where the value will move.
+- **Per-Platform Chips**: Each target platform reads as a state chip (available? current id? current name?), selectable in one click, rather than a hidden multi-step wizard.
+- **Android Source Rename**: Optionally relocate Kotlin/Java package folders (`com/example/app`) and rewrite their `package` declarations.
+- **Backup Before Write**: Every edited file is copied to a timestamped `.airflutter-backup-*` next to the original first.
+
+---
+
 ### 6. 🎬 Screen Recording for PRs (MP4)
 Record silky-smooth demo videos directly from your Android phone for Pull Requests, bug reports, and UX reviews:
 - **One-Click Start/Stop**: Record high-bitrate video via ADB `screenrecord`.

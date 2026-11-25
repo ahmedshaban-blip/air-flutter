@@ -5,7 +5,28 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
-## [Unreleased]
+## [3.6.0] - 2026-11-25
+
+### App Identity Studio — Change App ID & Display Name Across Every Platform
+
+- **One modal owns both identities**: the application id (Android
+  `applicationId`/`namespace`, iOS & macOS `PRODUCT_BUNDLE_IDENTIFIER`, Linux
+  `APPLICATION_ID`) and the display name (Android `android:label` /
+  `app_name`, iOS `CFBundleDisplayName`, macOS `PRODUCT_NAME`, Windows window
+  title + `ProductName` resource, Linux GTK window title, Web `manifest.json`
+  + `index.html`).
+- **Identity ribbon + live change plan**: the modal opens on the identifiers the
+  app currently answers to, read from every platform, and lists each file that
+  will change with its exact `before → after` as you type.
+- **Per-platform chips**: each target platform reads as a state chip
+  (available? current id? current name?) instead of a hidden wizard step.
+- **Android source rename**: optionally relocates Kotlin/Java package folders to
+  the new id and rewrites their `package` declarations.
+- **Backup before write**: every edited file is copied to a timestamped
+  `.airflutter-backup-*` next to the original first.
+- Reachable from the Workspace panel (**Release &amp; ship → App Identity**),
+  the command palette (`airFlutter.openAppIdentityModal`), and the panel `/`
+  jump field.
 
 ### App Icon & Splash Studio — No Duplicate Artwork, Guided Config Conflicts
 

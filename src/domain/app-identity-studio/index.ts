@@ -1,0 +1,863 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { backupBeforeWrite } from '../../infra/fs-backup';
+
+/**
+ * App Identity Studio — read and rewrite the two identities every Flutter app
+ * carries across platforms:
+ *
+ *   - the **application id** (Android applicationId / iOS & macOS bundle
+ *     identifier / Linux APPLICATION_ID),
+ *   - the **display name** (Android label / iOS CFBundleDisplayName / Windows
+ *     window title & ProductName / Linux gtk window title / Web manifest name).
+ *
+ * Everything here is pure filesystem work so it can be exercised in Node under
+ * a temporary project tree. The extension host owns the calls; the webview
+ * never touches disk.
+ */
+
+export type IdentityPlatform = 'android' | 'ios' | 'macos' | 'windows' | 'linux' | 'web';
+
+export const IDENTITY_PLATFORMS: IdentityPlatform[] = ['android', 'ios', 'macos', 'windows', 'linux', 'web'];
+
+/** A single file the studio intends to change, shown to the user before apply. */
+export interface PlannedEdit {
+  platform: IdentityPlatform;
+  /** Path relative to the project root, using forward slashes. */
+  relativePath: string;
+  /** What kind of change this is, for grouping in the UI. */
+  kind: 'appId' | 'displayName';
+  /** The value currently on disk ('' when the key is absent). */
+  before: string;
+  /** The value that will be written. */
+  after: string;
+  /** True when before === after; kept so the UI can show "unchanged". */
+  noop: boolean;
+}
+
+export interface PlatformIdentity {
+  platform: IdentityPlatform;
+  /** True when the platform directory exists in the project. */
+  available: boolean;
+  /** The primary files the platform keeps its identity in, relative to root. */
+  files: string[];
+  /** Current application id / bundle identifier, when the platform stores one. */
+  currentAppId?: string;
+  /** Current display name, when the platform stores one. */
+  currentDisplayName?: string;
+  /** Notes about the platform (e.g. web has no real bundle id). */
+  notes?: string;
+}
+
+export interface IdentitySnapshot {
+  projectPath: string;
+  appName: string;
+  platforms: PlatformIdentity[];
+  /** Every app id discovered, de-duplicated. */
+  appIds: string[];
+  /** Every display name discovered, de-duplicated. */
+  displayNames: string[];
+  warnings: string[];
+}
+
+export interface ApplyIdentityRequest {
+  projectPath: string;
+  platforms: IdentityPlatform[];
+  /** When set, every selected platform's app id is rewritten to this value. */
+  appId?: string;
+  /** When set, every selected platform's display name is rewritten to this. */
+  displayName?: string;
+  /** Android only: also rename Kotlin/Java source package folders. */
+  renameAndroidSource?: boolean;
+}
+
+export interface ApplyIdentityResult {
+  applied: PlannedEdit[];
+  skipped: PlannedEdit[];
+  renamedPaths: string[];
+  backups: string[];
+  warnings: string[];
+  errors: string[];
+}
+
+/** Reserved Android package segments that are not valid Java identifiers. */
+const ANDROID_RESERVED_WORDS = new Set([
+  'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char',
+  'class', 'const', 'continue', 'default', 'do', 'double', 'else', 'enum',
+  'extends', 'final', 'finally', 'float', 'for', 'goto', 'if', 'implements',
+  'import', 'instanceof', 'int', 'interface', 'long', 'native', 'new', 'package',
+  'private', 'protected', 'public', 'return', 'short', 'static', 'strictfp',
+  'super', 'switch', 'synchronized', 'this', 'throw', 'throws', 'transient',
+  'try', 'void', 'volatile', 'while'
+]);
+
+export class AppIdentityStudio {
+  // --- project + platform discovery ---------------------------------------
+
+  public static isFlutterProject(projectPath: string): boolean {
+    return Boolean(projectPath) && fs.existsSync(path.join(projectPath, 'pubspec.yaml'));
+  }
+
+  /** Best-effort app name from pubspec (`name:`), falling back to the folder. */
+  public static readAppName(projectPath: string): string {
+    try {
+      const pubspec = fs.readFileSync(path.join(projectPath, 'pubspec.yaml'), 'utf8');
+      const match = pubspec.match(/^name:\s*([\w-]+)/m);
+      if (match && match[1]) return match[1];
+    } catch {
+      /* fall through */
+    }
+    return path.basename(projectPath || '');
+  }
+
+  /**
+   * Detects which platforms exist for a project by checking for their runner
+   * directories. This is the single source of truth the UI uses to gate rows.
+   */
+  public static getAvailablePlatforms(projectPath: string): Record<IdentityPlatform, boolean> {
+    const has = (rel: string) => fs.existsSync(path.join(projectPath, rel));
+    return {
+      android: has('android/app/src/main') || has('android/app'),
+      ios: has('ios/Runner'),
+      macos: has('macos/Runner'),
+      windows: has('windows/runner'),
+      linux: has('linux/runner') || has('linux/CMakeLists.txt'),
+      web: has('web')
+    };
+  }
+
+  /** Reads the identities of every available platform for the snapshot. */
+  public static read(projectPath: string): IdentitySnapshot {
+    const warnings: string[] = [];
+    const available = AppIdentityStudio.getAvailablePlatforms(projectPath);
+    const platforms: PlatformIdentity[] = [];
+    const appIds = new Set<string>();
+    const displayNames = new Set<string>();
+
+    for (const platform of IDENTITY_PLATFORMS) {
+      if (!available[platform]) {
+        platforms.push({ platform, available: false, files: AppIdentityStudio.platformFiles(platform) });
+        continue;
+      }
+      const identity = AppIdentityStudio.readPlatform(projectPath, platform, warnings);
+      platforms.push(identity);
+      if (identity.currentAppId) appIds.add(identity.currentAppId);
+      if (identity.currentDisplayName) displayNames.add(identity.currentDisplayName);
+    }
+
+    return {
+      projectPath,
+      appName: AppIdentityStudio.readAppName(projectPath),
+      platforms,
+      appIds: Array.from(appIds),
+      displayNames: Array.from(displayNames),
+      warnings
+    };
+  }
+
+  /** The files a platform keeps its identity in, relative to the project root. */
+  public static platformFiles(platform: IdentityPlatform): string[] {
+    switch (platform) {
+      case 'android':
+        return ['android/app/build.gradle', 'android/app/build.gradle.kts', 'android/app/src/main/AndroidManifest.xml'];
+      case 'ios':
+        return ['ios/Runner.xcodeproj/project.pbxproj', 'ios/Runner/Info.plist'];
+      case 'macos':
+        return ['macos/Runner/Configs/AppInfo.xcconfig', 'macos/Runner/Info.plist'];
+      case 'windows':
+        return ['windows/runner/Runner.rc', 'windows/runner/main.cpp'];
+      case 'linux':
+        return ['linux/CMakeLists.txt', 'linux/runner/my_application.cc'];
+      case 'web':
+        return ['web/manifest.json', 'web/index.html'];
+    }
+  }
+
+  // --- per-platform readers -----------------------------------------------
+
+  private static readPlatform(
+    projectPath: string,
+    platform: IdentityPlatform,
+    warnings: string[]
+  ): PlatformIdentity {
+    const files = AppIdentityStudio.platformFiles(platform);
+    const read = (rel: string): string | undefined => {
+      const full = path.join(projectPath, rel);
+      try {
+        return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+
+    switch (platform) {
+      case 'android': {
+        const gradlePath = AppIdentityStudio.androidGradlePath(projectPath);
+        const gradle = gradlePath ? read(path.relative(projectPath, gradlePath).replace(/\\/g, '/')) : undefined;
+        const manifest = read('android/app/src/main/AndroidManifest.xml');
+        const appId = gradle ? AppIdentityStudio.extractApplicationId(gradle) : undefined;
+        const label = manifest ? AppIdentityStudio.extractAndroidLabel(manifest) : undefined;
+        if (!gradlePath) warnings.push('android/app/build.gradle not found; Android applicationId cannot be detected.');
+        return { platform, available: true, files, currentAppId: appId, currentDisplayName: label };
+      }
+      case 'ios': {
+        const pbxproj = read('ios/Runner.xcodeproj/project.pbxproj');
+        const plist = read('ios/Runner/Info.plist');
+        const bundleId = pbxproj ? AppIdentityStudio.extractBundleId(pbxproj) : undefined;
+        const display = plist
+          ? AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') ||
+            AppIdentityStudio.extractPlistString(plist, 'CFBundleName')
+          : undefined;
+        return { platform, available: true, files, currentAppId: bundleId, currentDisplayName: display };
+      }
+      case 'macos': {
+        const xcconfig = read('macos/Runner/Configs/AppInfo.xcconfig');
+        const plist = read('macos/Runner/Info.plist');
+        const bundleId = xcconfig ? AppIdentityStudio.extractXcconfigValue(xcconfig, 'PRODUCT_BUNDLE_IDENTIFIER') : undefined;
+        const productName = xcconfig ? AppIdentityStudio.extractXcconfigValue(xcconfig, 'PRODUCT_NAME') : undefined;
+        const display = productName ||
+          (plist ? AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || AppIdentityStudio.extractPlistString(plist, 'CFBundleName') : undefined);
+        return { platform, available: true, files, currentAppId: bundleId, currentDisplayName: display };
+      }
+      case 'windows': {
+        const rc = read('windows/runner/Runner.rc');
+        const cpp = read('windows/runner/main.cpp');
+        const productName = rc ? AppIdentityStudio.extractRcValue(rc, 'ProductName') : undefined;
+        const windowTitle = cpp ? AppIdentityStudio.extractCppWindowTitle(cpp) : undefined;
+        return {
+          platform,
+          available: true,
+          files,
+          currentAppId: undefined,
+          currentDisplayName: windowTitle || productName,
+          notes: 'Windows has no bundle identifier; only the window title and file metadata carry the app name.'
+        };
+      }
+      case 'linux': {
+        const cmake = read('linux/CMakeLists.txt');
+        const cc = read('linux/runner/my_application.cc');
+        const appId = cmake ? AppIdentityStudio.extractLinuxApplicationId(cmake) : undefined;
+        const title = cc ? AppIdentityStudio.extractGtkWindowTitle(cc) : undefined;
+        return { platform, available: true, files, currentAppId: appId, currentDisplayName: title };
+      }
+      case 'web': {
+        const manifest = read('web/manifest.json');
+        const html = read('web/index.html');
+        let name = manifest ? AppIdentityStudio.extractJsonString(manifest, 'short_name') || AppIdentityStudio.extractJsonString(manifest, 'name') : undefined;
+        if (!name && html) name = AppIdentityStudio.extractHtmlTitle(html);
+        return {
+          platform,
+          available: true,
+          files,
+          currentAppId: undefined,
+          currentDisplayName: name,
+          notes: 'The web build has no package identifier; it exposes a display name only.'
+        };
+      }
+    }
+  }
+
+  // --- path helpers --------------------------------------------------------
+
+  public static androidGradlePath(projectPath: string): string | undefined {
+    const groovy = path.join(projectPath, 'android', 'app', 'build.gradle');
+    const kts = path.join(projectPath, 'android', 'app', 'build.gradle.kts');
+    if (fs.existsSync(groovy)) return groovy;
+    if (fs.existsSync(kts)) return kts;
+    return undefined;
+  }
+
+  // --- extractors (pure, exported for tests) ------------------------------
+
+  public static extractApplicationId(content: string): string | undefined {
+    const pattern = /applicationId\s*(?:=)?\s*["']([^"']+)["']/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(content)) !== null) {
+      const candidate = match[1].trim();
+      if (candidate) return candidate;
+    }
+    return undefined;
+  }
+
+  public static extractAndroidLabel(manifest: string): string | undefined {
+    const application = manifest.match(/<application\b[^>]*>/i);
+    if (application) {
+      const label = AppIdentityStudio.readXmlAttribute(application[0], 'android:label');
+      if (label && !label.startsWith('@')) return label;
+    }
+    return undefined;
+  }
+
+  public static extractBundleId(pbxproj: string): string | undefined {
+    const match = pbxproj.match(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\r\n]+)"?\s*;/);
+    // Prefer a value without build-variable placeholders.
+    const all = Array.from(pbxproj.matchAll(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\r\n]+)"?\s*;/g)).map(m => m[1].trim());
+    const literal = all.find(value => value && !value.includes('$'));
+    return literal || (match ? match[1].trim() : undefined) || all[0];
+  }
+
+  public static extractPlistString(plist: string, key: string): string | undefined {
+    const pattern = new RegExp(`<key>\\s*${AppIdentityStudio.escapeRegExp(key)}\\s*</key>\\s*<string>([^<]*)</string>`, 'i');
+    const match = plist.match(pattern);
+    return match ? AppIdentityStudio.decodeXmlEntities(match[1]) : undefined;
+  }
+
+  public static extractXcconfigValue(content: string, key: string): string | undefined {
+    const pattern = new RegExp(`^\\s*${AppIdentityStudio.escapeRegExp(key)}\\s*=\\s*(.+?)\\s*$`, 'm');
+    const match = content.match(pattern);
+    return match ? match[1].trim() : undefined;
+  }
+
+  public static extractRcValue(rc: string, key: string): string | undefined {
+    const pattern = new RegExp(`VALUE\\s+"${AppIdentityStudio.escapeRegExp(key)}"\\s*,\\s*"([^"]*)"`);
+    const match = rc.match(pattern);
+    return match ? match[1] : undefined;
+  }
+
+  public static extractCppWindowTitle(cpp: string): string | undefined {
+    const match = cpp.match(/window\.Create\(\s*L"([^"]*)"/);
+    return match ? match[1] : undefined;
+  }
+
+  public static extractLinuxApplicationId(cmake: string): string | undefined {
+    const match = cmake.match(/set\s*\(\s*APPLICATION_ID\s+"([^"]+)"/);
+    return match ? match[1] : undefined;
+  }
+
+  public static extractGtkWindowTitle(cc: string): string | undefined {
+    const match = cc.match(/gtk_window_set_title\s*\(\s*window\s*,\s*"([^"]*)"/);
+    if (match) return match[1];
+    const header = cc.match(/gtk_header_bar_set_title\s*\(\s*header_bar\s*,\s*"([^"]*)"/);
+    return header ? header[1] : undefined;
+  }
+
+  public static extractJsonString(json: string, key: string): string | undefined {
+    try {
+      const parsed = JSON.parse(json);
+      if (parsed && typeof parsed[key] === 'string') return parsed[key];
+    } catch {
+      /* fall back to a lenient regex for partially-typed files */
+      const match = json.match(new RegExp(`"${AppIdentityStudio.escapeRegExp(key)}"\\s*:\\s*"([^"]*)"`));
+      if (match) return match[1];
+    }
+    return undefined;
+  }
+
+  public static extractHtmlTitle(html: string): string | undefined {
+    const match = html.match(/<title>([^<]*)<\/title>/i);
+    return match ? AppIdentityStudio.decodeXmlEntities(match[1]).trim() : undefined;
+  }
+
+  public static extractStringResource(xml: string, name: string): string | undefined {
+    const pattern = new RegExp(`<string\\s+name=["']${AppIdentityStudio.escapeRegExp(name)}["']\\s*>([^<]*)</string>`, 'i');
+    const match = xml.match(pattern);
+    return match ? AppIdentityStudio.decodeXmlEntities(match[1]) : undefined;
+  }
+
+  // --- validation ----------------------------------------------------------
+
+  /** Android/iOS/Linux-style reverse-DNS identifier. */
+  public static isValidBundleId(value: string): boolean {
+    if (!value || value.length > 255) return false;
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) return false;
+    const segments = value.split('.');
+    return segments.every(segment => !ANDROID_RESERVED_WORDS.has(segment.toLowerCase()));
+  }
+
+  /** A non-empty, single-line display name with no control characters. */
+  public static validateDisplayName(value: string): { valid: boolean; error?: string } {
+    const name = (value || '').trim();
+    if (!name) return { valid: false, error: 'Display name cannot be empty.' };
+    if (name.length > 120) return { valid: false, error: 'Display name is too long (120 characters max).' };
+    if (/[\u0000-\u001F\u007F]/.test(name)) return { valid: false, error: 'Display name cannot contain control characters.' };
+    return { valid: true };
+  }
+
+  /** Explains why a bundle id is rejected, for the UI hint line. */
+  public static describeBundleIdProblem(value: string): string | undefined {
+    if (!value) return 'Enter an application id.';
+    if (value.length > 255) return 'Identifiers are limited to 255 characters.';
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) {
+      return 'Use a reverse-DNS identifier such as com.example.app (letters, digits, underscore; at least two segments).';
+    }
+    const segments = value.split('.');
+    const reserved = segments.find(segment => ANDROID_RESERVED_WORDS.has(segment.toLowerCase()));
+    if (reserved) return `"${reserved}" is a reserved word and cannot be a package segment.`;
+    return undefined;
+  }
+
+  // --- planning ------------------------------------------------------------
+
+  /**
+   * Builds the full list of edits without touching disk, so the UI can preview
+   * every before/after pair and the host can decide to apply or not.
+   */
+  public static plan(request: ApplyIdentityRequest): PlannedEdit[] {
+    const { projectPath } = request;
+    const selected = new Set(request.platforms);
+    const edits: PlannedEdit[] = [];
+
+    const push = (platform: IdentityPlatform, rel: string, kind: PlannedEdit['kind'], before: string, after: string) => {
+      edits.push({ platform, relativePath: rel, kind, before, after, noop: before === after });
+    };
+
+    if (selected.has('android')) {
+      const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
+      if (gradleRel && request.appId) {
+        push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractApplicationId(c) || '') || '', request.appId);
+      }
+      const manifestRel = 'android/app/src/main/AndroidManifest.xml';
+      if (fs.existsSync(path.join(projectPath, manifestRel))) {
+        const manifest = AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || '';
+        const currentPackage = AppIdentityStudio.readXmlAttribute(manifest, 'package') || '';
+        if (request.appId && currentPackage) {
+          push('android', manifestRel, 'appId', currentPackage, request.appId);
+        }
+        if (request.displayName) {
+          push('android', manifestRel, 'displayName', AppIdentityStudio.extractAndroidLabel(manifest) || '', request.displayName);
+        }
+      }
+      // When the manifest points at @string/app_name, that resource is the
+      // real label; keep it in sync so the launcher does not show a stale name.
+      const manifestContent = fs.existsSync(path.join(projectPath, manifestRel))
+        ? AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || ''
+        : '';
+      const usesStringRef = /android:label\s*=\s*["']@string\/app_name["']/.test(manifestContent);
+      const stringsRel = 'android/app/src/main/res/values/strings.xml';
+      if (request.displayName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
+        if (fs.existsSync(path.join(projectPath, stringsRel))) {
+          push('android', stringsRel, 'displayName', AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '', request.displayName);
+        }
+      }
+    }
+
+    if (selected.has('ios')) {
+      const pbxRel = 'ios/Runner.xcodeproj/project.pbxproj';
+      if (fs.existsSync(path.join(projectPath, pbxRel)) && request.appId) {
+        push('ios', pbxRel, 'appId', AppIdentityStudio.readRel(projectPath, pbxRel, AppIdentityStudio.extractBundleId) || '', request.appId);
+      }
+      const plistRel = 'ios/Runner/Info.plist';
+      if (fs.existsSync(path.join(projectPath, plistRel)) && request.displayName) {
+        const plist = AppIdentityStudio.readRel(projectPath, plistRel, c => c) || '';
+        const before = AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || '';
+        push('ios', plistRel, 'displayName', before, request.displayName);
+      }
+    }
+
+    if (selected.has('macos')) {
+      const xcconfigRel = 'macos/Runner/Configs/AppInfo.xcconfig';
+      if (fs.existsSync(path.join(projectPath, xcconfigRel))) {
+        const content = AppIdentityStudio.readRel(projectPath, xcconfigRel, c => c) || '';
+        if (request.appId) {
+          push('macos', xcconfigRel, 'appId', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_BUNDLE_IDENTIFIER') || '', request.appId);
+        }
+        if (request.displayName) {
+          push('macos', xcconfigRel, 'displayName', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_NAME') || '', request.displayName);
+        }
+      }
+    }
+
+    if (selected.has('windows') && request.displayName) {
+      const rcRel = 'windows/runner/Runner.rc';
+      if (fs.existsSync(path.join(projectPath, rcRel))) {
+        push('windows', rcRel, 'displayName', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'ProductName') || '') || '', request.displayName);
+      }
+      const cppRel = 'windows/runner/main.cpp';
+      if (fs.existsSync(path.join(projectPath, cppRel))) {
+        push('windows', cppRel, 'displayName', AppIdentityStudio.readRel(projectPath, cppRel, c => AppIdentityStudio.extractCppWindowTitle(c) || '') || '', request.displayName);
+      }
+    }
+
+    if (selected.has('linux')) {
+      const cmakeRel = 'linux/CMakeLists.txt';
+      if (fs.existsSync(path.join(projectPath, cmakeRel)) && request.appId) {
+        push('linux', cmakeRel, 'appId', AppIdentityStudio.readRel(projectPath, cmakeRel, c => AppIdentityStudio.extractLinuxApplicationId(c) || '') || '', request.appId);
+      }
+      const ccRel = 'linux/runner/my_application.cc';
+      if (fs.existsSync(path.join(projectPath, ccRel)) && request.displayName) {
+        push('linux', ccRel, 'displayName', AppIdentityStudio.readRel(projectPath, ccRel, c => AppIdentityStudio.extractGtkWindowTitle(c) || '') || '', request.displayName);
+      }
+    }
+
+    if (selected.has('web') && request.displayName) {
+      const manifestRel = 'web/manifest.json';
+      if (fs.existsSync(path.join(projectPath, manifestRel))) {
+        push('web', manifestRel, 'displayName', AppIdentityStudio.readRel(projectPath, manifestRel, c => AppIdentityStudio.extractJsonString(c, 'short_name') || AppIdentityStudio.extractJsonString(c, 'name') || '') || '', request.displayName);
+      }
+      const htmlRel = 'web/index.html';
+      if (fs.existsSync(path.join(projectPath, htmlRel))) {
+        push('web', htmlRel, 'displayName', AppIdentityStudio.readRel(projectPath, htmlRel, c => AppIdentityStudio.extractHtmlTitle(c) || '') || '', request.displayName);
+      }
+    }
+
+    return edits;
+  }
+
+  // --- applying ------------------------------------------------------------
+
+  public static async apply(request: ApplyIdentityRequest): Promise<ApplyIdentityResult> {
+    const result: ApplyIdentityResult = { applied: [], skipped: [], renamedPaths: [], backups: [], warnings: [], errors: [] };
+
+    if (!AppIdentityStudio.isFlutterProject(request.projectPath)) {
+      result.errors.push('Selected folder is not a Flutter project (pubspec.yaml missing).');
+      return result;
+    }
+    if (request.appId && !AppIdentityStudio.isValidBundleId(request.appId)) {
+      result.errors.push(AppIdentityStudio.describeBundleIdProblem(request.appId) || 'Invalid application id.');
+      return result;
+    }
+    if (request.displayName) {
+      const check = AppIdentityStudio.validateDisplayName(request.displayName);
+      if (!check.valid) {
+        result.errors.push(check.error || 'Invalid display name.');
+        return result;
+      }
+    }
+
+    const edits = AppIdentityStudio.plan(request);
+    const { projectPath } = request;
+
+    // Group edits by file so we read/write each file once.
+    const byFile = new Map<string, PlannedEdit[]>();
+    for (const edit of edits) {
+      if (edit.noop) {
+        result.skipped.push(edit);
+        continue;
+      }
+      const list = byFile.get(edit.relativePath) || [];
+      list.push(edit);
+      byFile.set(edit.relativePath, list);
+    }
+
+    for (const [rel, fileEdits] of byFile) {
+      const full = path.join(projectPath, rel);
+      try {
+        const original = await fs.promises.readFile(full, 'utf8');
+        let next = original;
+        for (const edit of fileEdits) {
+          next = AppIdentityStudio.applyEditToContent(next, edit, request.displayName);
+        }
+        if (next === original) {
+          fileEdits.forEach(edit => result.skipped.push(edit));
+          continue;
+        }
+        const backup = await backupBeforeWrite(full);
+        if (backup) result.backups.push(path.relative(projectPath, backup).replace(/\\/g, '/'));
+        await fs.promises.writeFile(full, next, 'utf8');
+        fileEdits.forEach(edit => result.applied.push(edit));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        result.errors.push(`${rel}: ${message}`);
+      }
+    }
+
+    // Android source-package folder rename runs after config is written.
+    if (request.renameAndroidSource && request.appId && request.platforms.includes('android')) {
+      try {
+        const renamed = await AppIdentityStudio.renameAndroidSource(projectPath, request.appId);
+        result.renamedPaths.push(...renamed);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        result.warnings.push(`Android source rename skipped: ${message}`);
+      }
+    }
+
+    return result;
+  }
+
+  /** Applies a single planned edit to in-memory file content. */
+  public static applyEditToContent(content: string, edit: PlannedEdit, displayName?: string): string {
+    const { relativePath, kind } = edit;
+
+    if (relativePath.endsWith('AndroidManifest.xml')) {
+      if (kind === 'appId') return AppIdentityStudio.setXmlAttribute(content, 'manifest', 'package', edit.after);
+      return AppIdentityStudio.setAndroidLabel(content, edit.after);
+    }
+    if (/(^|\/)strings\.xml$/.test(relativePath)) {
+      return AppIdentityStudio.setStringResource(content, 'app_name', edit.after);
+    }
+    if (relativePath.endsWith('build.gradle') || relativePath.endsWith('build.gradle.kts')) {
+      return AppIdentityStudio.setApplicationId(content, edit.after);
+    }
+    if (relativePath.endsWith('build.gradle.kts')) {
+      return AppIdentityStudio.setApplicationId(content, edit.after);
+    }
+    if (relativePath.endsWith('project.pbxproj')) {
+      return AppIdentityStudio.setBundleId(content, edit.after);
+    }
+    if (relativePath.endsWith('Info.plist')) {
+      return AppIdentityStudio.setPlistString(content, 'CFBundleDisplayName', edit.after);
+    }
+    if (relativePath.endsWith('AppInfo.xcconfig')) {
+      if (kind === 'appId') return AppIdentityStudio.setXcconfigValue(content, 'PRODUCT_BUNDLE_IDENTIFIER', edit.after);
+      return AppIdentityStudio.setXcconfigValue(content, 'PRODUCT_NAME', edit.after);
+    }
+    if (relativePath.endsWith('Runner.rc')) {
+      return AppIdentityStudio.setRcValue(content, 'ProductName', edit.after);
+    }
+    if (relativePath.endsWith('main.cpp')) {
+      return content.replace(/window\.Create\(\s*L"[^"]*"/, `window.Create(L"${AppIdentityStudio.escapeCpp(edit.after)}"`);
+    }
+    if (relativePath.endsWith('CMakeLists.txt')) {
+      return content.replace(/(set\s*\(\s*APPLICATION_ID\s+")[^"]*(")/, `$1${edit.after}$2`);
+    }
+    if (relativePath.endsWith('my_application.cc')) {
+      let out = content.replace(/(gtk_window_set_title\s*\(\s*window\s*,\s*")[^"]*(")/, `$1${AppIdentityStudio.escapeC(edit.after)}$2`);
+      out = out.replace(/(gtk_header_bar_set_title\s*\(\s*header_bar\s*,\s*")[^"]*(")/, `$1${AppIdentityStudio.escapeC(edit.after)}$2`);
+      return out;
+    }
+    if (relativePath.endsWith('manifest.json')) {
+      return AppIdentityStudio.setJsonName(content, edit.after);
+    }
+    if (relativePath.endsWith('index.html')) {
+      return AppIdentityStudio.setHtmlTitle(content, edit.after);
+    }
+    return content;
+  }
+
+  // --- writers (pure, exported for tests) ---------------------------------
+
+  public static setApplicationId(content: string, value: string): string {
+    return content.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+  }
+
+  public static setBundleId(content: string, value: string): string {
+    return content.replace(/(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?)[^";\r\n]*("?\s*;)/g, `$1${value}$2`);
+  }
+
+  public static setXcconfigValue(content: string, key: string, value: string): string {
+    const pattern = new RegExp(`^(\\s*${AppIdentityStudio.escapeRegExp(key)}\\s*=\\s*).+?\\s*$`, 'm');
+    if (pattern.test(content)) return content.replace(pattern, `$1${value}`);
+    return `${content.trimEnd()}\n${key} = ${value}\n`;
+  }
+
+  public static setRcValue(content: string, key: string, value: string): string {
+    const pattern = new RegExp(`(VALUE\\s+"${AppIdentityStudio.escapeRegExp(key)}"\\s*,\\s*")[^"]*(")`);
+    return content.replace(pattern, `$1${value}$2`);
+  }
+
+  public static setPlistString(content: string, key: string, value: string): string {
+    const escaped = AppIdentityStudio.escapeXml(value);
+    const pattern = new RegExp(`(<key>\\s*${AppIdentityStudio.escapeRegExp(key)}\\s*</key>\\s*<string>)([^<]*)(</string>)`, 'i');
+    if (pattern.test(content)) return content.replace(pattern, `$1${escaped}$3`);
+    // Insert a new CFBundleDisplayName just before the closing </dict>.
+    const insertion = `\t<key>${key}</key>\n\t<string>${escaped}</string>\n`;
+    return content.replace(/<\/dict>\s*<\/plist>/, `${insertion}</dict>\n</plist>`);
+  }
+
+  public static setAndroidLabel(content: string, value: string): string {
+    const escaped = AppIdentityStudio.escapeXml(value);
+    const application = content.match(/<application\b[^>]*>/i);
+    if (application) {
+      let tag = application[0];
+      if (/android:label\s*=\s*["'][^"']*["']/.test(tag)) {
+        tag = tag.replace(/android:label\s*=\s*["'][^"']*["']/, `android:label="${escaped}"`);
+      } else {
+        tag = tag.replace(/<application\b/, `<application android:label="${escaped}"`);
+      }
+      return content.replace(application[0], tag);
+    }
+    // No <application> tag: leave untouched rather than corrupt the manifest.
+    return content;
+  }
+
+  public static setJsonName(content: string, value: string): string {
+    try {
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === 'object') {
+        parsed.name = value;
+        parsed.short_name = value;
+        return `${JSON.stringify(parsed, null, 2)}\n`;
+      }
+    } catch {
+      /* fall through to regex */
+    }
+    let out = content.replace(/("name"\s*:\s*")[^"]*(")/, `$1${AppIdentityStudio.escapeJson(value)}$2`);
+    out = out.replace(/("short_name"\s*:\s*")[^"]*(")/, `$1${AppIdentityStudio.escapeJson(value)}$2`);
+    return out;
+  }
+
+  public static setStringResource(content: string, name: string, value: string): string {
+    const escaped = AppIdentityStudio.escapeXml(value);
+    const pattern = new RegExp(`(<string\\s+name=["']${AppIdentityStudio.escapeRegExp(name)}["']\\s*>)([^<]*)(</string>)`, 'i');
+    if (pattern.test(content)) return content.replace(pattern, `$1${escaped}$3`);
+    // Insert a new app_name string before the closing </resources>.
+    const insertion = `    <string name="${name}">${escaped}</string>\n`;
+    return content.replace(/<\/resources>/, `${insertion}</resources>`);
+  }
+
+  public static setHtmlTitle(content: string, value: string): string {
+    const escaped = AppIdentityStudio.escapeXml(value);
+    let out = content.replace(/(<title>)([^<]*)(<\/title>)/i, `$1${escaped}$3`);
+    out = out.replace(/(<meta\s+name=["']apple-mobile-web-app-title["']\s+content=["'])[^"']*(["'])/i, `$1${escaped}$2`);
+    out = out.replace(/(<meta\s+name=["']description["']\s+content=["'])[^"']*(["'])/i, `$1${escaped}$2`);
+    return out;
+  }
+
+  public static setXmlAttribute(content: string, tag: string, attribute: string, value: string): string {
+    const escaped = AppIdentityStudio.escapeXml(value);
+    const tagPattern = new RegExp(`<${tag}\\b[^>]*>`, 'i');
+    const match = content.match(tagPattern);
+    if (!match) return content;
+    let openTag = match[0];
+    const attrPattern = new RegExp(`${AppIdentityStudio.escapeRegExp(attribute)}\\s*=\\s*["'][^"']*["']`);
+    if (attrPattern.test(openTag)) {
+      openTag = openTag.replace(attrPattern, `${attribute}="${escaped}"`);
+    } else {
+      openTag = openTag.replace(new RegExp(`<${tag}\\b`), `<${tag} ${attribute}="${escaped}"`);
+    }
+    return content.replace(match[0], openTag);
+  }
+
+  // --- Android source package rename --------------------------------------
+
+  /**
+   * Moves Kotlin/Java sources from the old package folder tree to the new one
+   * and rewrites the `package` declaration in each moved file. Returns the
+   * relative paths that actually moved.
+   */
+  public static async renameAndroidSource(projectPath: string, newAppId: string): Promise<string[]> {
+    const roots = [
+      path.join(projectPath, 'android', 'app', 'src', 'main', 'kotlin'),
+      path.join(projectPath, 'android', 'app', 'src', 'main', 'java')
+    ];
+    const renamed: string[] = [];
+
+    for (const root of roots) {
+      if (!fs.existsSync(root)) continue;
+      const candidates = AppIdentityStudio.findPackageDirs(root);
+      for (const dir of candidates) {
+        await AppIdentityStudio.movePackageDir(dir, root, newAppId, renamed);
+      }
+    }
+    return renamed;
+  }
+
+  /** Directories under a source root whose path looks like a package tree. */
+  private static findPackageDirs(root: string): string[] {
+    const results: string[] = [];
+    const walk = (dir: string, depth: number): void => {
+      if (depth > 6) return;
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      const hasSource = entries.some(e => e.isFile() && /\.(kt|java)$/.test(e.name));
+      if (depth >= 2 && hasSource) {
+        results.push(dir);
+        return; // do not descend past a package leaf
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory() && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(entry.name)) {
+          walk(path.join(dir, entry.name), depth + 1);
+        }
+      }
+    };
+    walk(root, 0);
+    return results;
+  }
+
+  private static async movePackageDir(
+    dir: string,
+    root: string,
+    newAppId: string,
+    renamed: string[]
+  ): Promise<void> {
+    const relative = path.relative(root, dir).split(path.sep);
+    // Only rewrite when the existing tree looks like a reverse-DNS package.
+    if (relative.length < 2) return;
+    const oldAppId = relative.join('.');
+    if (oldAppId === newAppId) return;
+
+    const target = path.join(root, ...newAppId.split('.'));
+    if (fs.existsSync(target)) return; // never merge into an existing package
+
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.rename(dir, target);
+
+    // Rewrite the package declaration in every moved source file.
+    const files = fs.readdirSync(target, { withFileTypes: true });
+    for (const entry of files) {
+      if (!entry.isFile() || !/\.(kt|java)$/.test(entry.name)) continue;
+      const filePath = path.join(target, entry.name);
+      const content = await fs.promises.readFile(filePath, 'utf8');
+      const updated = content.replace(/(^\s*package\s+)[A-Za-z0-9_.]+(\s*;?)/m, `$1${newAppId}$2`);
+      if (updated !== content) {
+        await fs.promises.writeFile(filePath, updated, 'utf8');
+      }
+    }
+
+    // Prune now-empty parent directories up to the source root.
+    let parent = path.dirname(dir);
+    while (parent.startsWith(root) && parent !== root) {
+      try {
+        if (fs.readdirSync(parent).length === 0) {
+          await fs.promises.rmdir(parent);
+          parent = path.dirname(parent);
+        } else {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+
+    renamed.push(path.relative(path.dirname(root), target).replace(/\\/g, '/'));
+  }
+
+  // --- misc helpers --------------------------------------------------------
+
+  private static readXmlAttribute(xml: string, name: string): string | undefined {
+    const match = xml.match(new RegExp(`${AppIdentityStudio.escapeRegExp(name)}\\s*=\\s*["']([^"']+)["']`, 'i'));
+    return match ? match[1] : undefined;
+  }
+
+  private static readRel(projectPath: string, rel: string, project: (content: string) => string | undefined): string | undefined {
+    try {
+      const full = path.join(projectPath, rel);
+      if (!fs.existsSync(full)) return undefined;
+      return project(fs.readFileSync(full, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private static relIfExists(projectPath: string, candidates: string[]): string | undefined {
+    return candidates.find(rel => fs.existsSync(path.join(projectPath, rel)));
+  }
+
+  public static escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  public static escapeXml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  public static decodeXmlEntities(value: string): string {
+    return value
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+  }
+
+  public static escapeCpp(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  public static escapeC(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  public static escapeJson(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+}
