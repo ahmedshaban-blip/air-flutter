@@ -169,6 +169,13 @@
     overflow-wrap: anywhere;
 }
 
+.app-identity-chip-ns {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
 .app-identity-chip-display {
     font-size: 11.5px;
     color: var(--muted);

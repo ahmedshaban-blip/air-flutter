@@ -43,6 +43,8 @@ export interface PlatformIdentity {
   files: string[];
   /** Current application id / bundle identifier, when the platform stores one. */
   currentAppId?: string;
+  /** Android only: the AGP `namespace` (the source package), when present. */
+  currentNamespace?: string;
   /** Current display name, when the platform stores one. */
   currentDisplayName?: string;
   /** Notes about the platform (e.g. web has no real bundle id). */
@@ -196,9 +198,10 @@ export class AppIdentityStudio {
         const gradle = gradlePath ? read(path.relative(projectPath, gradlePath).replace(/\\/g, '/')) : undefined;
         const manifest = read('android/app/src/main/AndroidManifest.xml');
         const appId = gradle ? AppIdentityStudio.extractApplicationId(gradle) : undefined;
+        const namespace = gradle ? AppIdentityStudio.extractNamespace(gradle) : undefined;
         const label = manifest ? AppIdentityStudio.extractAndroidLabel(manifest) : undefined;
         if (!gradlePath) warnings.push('android/app/build.gradle not found; Android applicationId cannot be detected.');
-        return { platform, available: true, files, currentAppId: appId, currentDisplayName: label };
+        return { platform, available: true, files, currentAppId: appId, currentNamespace: namespace, currentDisplayName: label };
       }
       case 'ios': {
         const pbxproj = read('ios/Runner.xcodeproj/project.pbxproj');
@@ -279,6 +282,20 @@ export class AppIdentityStudio {
     return undefined;
   }
 
+  /** Reads the AGP `namespace` from a Groovy or Kotlin DSL build script. */
+  public static extractNamespace(content: string): string | undefined {
+    const pattern = /namespace\s*(?:=)?\s*["']([^"']+)["']/;
+    const match = content.match(pattern);
+    return match ? match[1].trim() : undefined;
+  }
+
+  /** Every `applicationId` / `applicationIdSuffix` occurrence, for flavor awareness. */
+  public static extractApplicationIdOccurrences(content: string): string[] {
+    return Array.from(content.matchAll(/applicationId(?:Suffix)?\s*(?:=)?\s*["']([^"']+)["']/g))
+      .map(m => m[1].trim())
+      .filter(Boolean);
+  }
+
   public static extractAndroidLabel(manifest: string): string | undefined {
     const application = manifest.match(/<application\b[^>]*>/i);
     if (application) {
@@ -294,6 +311,12 @@ export class AppIdentityStudio {
     const all = Array.from(pbxproj.matchAll(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\r\n]+)"?\s*;/g)).map(m => m[1].trim());
     const literal = all.find(value => value && !value.includes('$'));
     return literal || (match ? match[1].trim() : undefined) || all[0];
+  }
+
+  /** The `<id>.RunnerTests` value from a pbxproj, when a test target has one. */
+  public static extractTestBundleId(pbxproj: string): string | undefined {
+    const match = pbxproj.match(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\r\n]*\.RunnerTests)"?\s*;/);
+    return match ? match[1].trim() : undefined;
   }
 
   public static extractPlistString(plist: string, key: string): string | undefined {
@@ -356,12 +379,34 @@ export class AppIdentityStudio {
 
   // --- validation ----------------------------------------------------------
 
-  /** Android/iOS/Linux-style reverse-DNS identifier. */
+  /**
+   * Reverse-DNS identifier valid for Android and Linux: letters, digits and
+   * underscores, at least two segments, no reserved word segment.
+   */
   public static isValidBundleId(value: string): boolean {
     if (!value || value.length > 255) return false;
     if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) return false;
     const segments = value.split('.');
     return segments.every(segment => !ANDROID_RESERVED_WORDS.has(segment.toLowerCase()));
+  }
+
+  /**
+   * Apple's stricter uniform-type-identifier rule: alphanumerics, hyphen and
+   * period only (no underscore), reverse-DNS, at least two non-empty segments,
+   * no segment that is all digits.
+   */
+  public static isValidAppleBundleId(value: string): boolean {
+    if (!value || value.length > 255) return false;
+    if (!/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(value)) return false;
+    return value.split('.').every(segment => !/^\d+$/.test(segment));
+  }
+
+  /** True when the identifier is valid for every selected platform. */
+  public static isValidBundleIdForPlatforms(value: string, platforms: IdentityPlatform[]): boolean {
+    if (!AppIdentityStudio.isValidBundleId(value)) return false;
+    const needsApple = platforms.includes('ios') || platforms.includes('macos');
+    if (needsApple && !AppIdentityStudio.isValidAppleBundleId(value)) return false;
+    return true;
   }
 
   /** A non-empty, single-line display name with no control characters. */
@@ -374,7 +419,7 @@ export class AppIdentityStudio {
   }
 
   /** Explains why a bundle id is rejected, for the UI hint line. */
-  public static describeBundleIdProblem(value: string): string | undefined {
+  public static describeBundleIdProblem(value: string, platforms?: IdentityPlatform[]): string | undefined {
     if (!value) return 'Enter an application id.';
     if (value.length > 255) return 'Identifiers are limited to 255 characters.';
     if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) {
@@ -383,6 +428,9 @@ export class AppIdentityStudio {
     const segments = value.split('.');
     const reserved = segments.find(segment => ANDROID_RESERVED_WORDS.has(segment.toLowerCase()));
     if (reserved) return `"${reserved}" is a reserved word and cannot be a package segment.`;
+    if (platforms && (platforms.includes('ios') || platforms.includes('macos')) && !AppIdentityStudio.isValidAppleBundleId(value)) {
+      return 'For iOS and macOS use only letters, digits, hyphens and dots (no underscore) in a reverse-DNS identifier.';
+    }
     return undefined;
   }
 
@@ -455,6 +503,16 @@ export class AppIdentityStudio {
           push('macos', xcconfigRel, 'displayName', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_NAME') || '', request.displayName);
         }
       }
+      // The macOS test target keeps its identifier in the pbxproj, not the
+      // xcconfig, and must follow the app id (`<id>.RunnerTests`).
+      const macPbxRel = 'macos/Runner.xcodeproj/project.pbxproj';
+      if (fs.existsSync(path.join(projectPath, macPbxRel)) && request.appId) {
+        const pbx = AppIdentityStudio.readRel(projectPath, macPbxRel, c => c) || '';
+        const before = AppIdentityStudio.extractTestBundleId(pbx) || '';
+        if (before) {
+          push('macos', macPbxRel, 'appId', before, request.appId);
+        }
+      }
     }
 
     if (selected.has('windows') && request.displayName) {
@@ -502,8 +560,8 @@ export class AppIdentityStudio {
       result.errors.push('Selected folder is not a Flutter project (pubspec.yaml missing).');
       return result;
     }
-    if (request.appId && !AppIdentityStudio.isValidBundleId(request.appId)) {
-      result.errors.push(AppIdentityStudio.describeBundleIdProblem(request.appId) || 'Invalid application id.');
+    if (request.appId && !AppIdentityStudio.isValidBundleIdForPlatforms(request.appId, request.platforms)) {
+      result.errors.push(AppIdentityStudio.describeBundleIdProblem(request.appId, request.platforms) || 'Invalid application id.');
       return result;
     }
     if (request.displayName) {
@@ -570,7 +628,10 @@ export class AppIdentityStudio {
     const { relativePath, kind } = edit;
 
     if (relativePath.endsWith('AndroidManifest.xml')) {
-      if (kind === 'appId') return AppIdentityStudio.setXmlAttribute(content, 'manifest', 'package', edit.after);
+      // AGP 8+ ignores a source `package=` attribute and warns; the namespace in
+      // build.gradle[.kts] is the real source of truth. Drop the stale attribute
+      // rather than rewrite it, so the manifest stops contradicting the build.
+      if (kind === 'appId') return AppIdentityStudio.removeManifestPackage(content);
       return AppIdentityStudio.setAndroidLabel(content, edit.after);
     }
     if (/(^|\/)strings\.xml$/.test(relativePath)) {
@@ -593,7 +654,7 @@ export class AppIdentityStudio {
       return AppIdentityStudio.setXcconfigValue(content, 'PRODUCT_NAME', edit.after);
     }
     if (relativePath.endsWith('Runner.rc')) {
-      return AppIdentityStudio.setRcValue(content, 'ProductName', edit.after);
+      return AppIdentityStudio.setWindowsResourceName(content, edit.after);
     }
     if (relativePath.endsWith('main.cpp')) {
       return content.replace(/window\.Create\(\s*L"[^"]*"/, `window.Create(L"${AppIdentityStudio.escapeCpp(edit.after)}"`);
@@ -617,12 +678,35 @@ export class AppIdentityStudio {
 
   // --- writers (pure, exported for tests) ---------------------------------
 
+  /**
+   * Rewrites both `namespace` and `applicationId` in a Groovy or Kotlin DSL
+   * build script. The two must stay in lockstep with the Kotlin/Java source
+   * package tree, so `namespace` is rewritten whenever it is present; an
+   * `applicationIdSuffix` is deliberately left alone (it is a flavor choice).
+   */
   public static setApplicationId(content: string, value: string): string {
-    return content.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+    let next = content.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+    // `namespace` only — never touch `applicationIdSuffix` (different key).
+    next = next.replace(/(\bnamespace\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+    return next;
   }
 
+  /**
+   * Rewrites every `PRODUCT_BUNDLE_IDENTIFIER` in a pbxproj, keeping the test
+   * target's `.RunnerTests` suffix intact: app entries become `<value>` and
+   * test entries become `<value>.RunnerTests`. Entries that already reference a
+   * build variable (`$(...)`) are left untouched — those are flavor schemes.
+   */
   public static setBundleId(content: string, value: string): string {
-    return content.replace(/(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?)[^";\r\n]*("?\s*;)/g, `$1${value}$2`);
+    return content.replace(
+      /(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?)([^";\r\n]*?)("?\s*;)/g,
+      (match, prefix: string, current: string, suffix: string) => {
+        if (current.includes('$(')) return match; // flavor variable — leave it
+        const isTests = /\.RunnerTests\s*$/.test(current);
+        const next = isTests ? `${value}.RunnerTests` : value;
+        return `${prefix}${next}${suffix}`;
+      }
+    );
   }
 
   public static setXcconfigValue(content: string, key: string, value: string): string {
@@ -634,6 +718,22 @@ export class AppIdentityStudio {
   public static setRcValue(content: string, key: string, value: string): string {
     const pattern = new RegExp(`(VALUE\\s+"${AppIdentityStudio.escapeRegExp(key)}"\\s*,\\s*")[^"]*(")`);
     return content.replace(pattern, `$1${value}$2`);
+  }
+
+  /**
+   * Renames every user-visible and identity string in the Windows version
+   * resource: `ProductName` and `FileDescription` are what Task Manager and
+   * Explorer show, `InternalName` and `OriginalFilename` follow the module
+   * name. Version values and the `"\0"` terminators are preserved.
+   */
+  public static setWindowsResourceName(content: string, value: string): string {
+    let next = content;
+    for (const key of ['ProductName', 'FileDescription', 'InternalName']) {
+      next = AppIdentityStudio.setRcValue(next, key, value);
+    }
+    // OriginalFilename is the exe name; keep it in step with the module name.
+    next = AppIdentityStudio.setRcValue(next, 'OriginalFilename', `${value}.exe`);
+    return next;
   }
 
   public static setPlistString(content: string, key: string, value: string): string {
@@ -692,6 +792,14 @@ export class AppIdentityStudio {
     out = out.replace(/(<meta\s+name=["']apple-mobile-web-app-title["']\s+content=["'])[^"']*(["'])/i, `$1${escaped}$2`);
     out = out.replace(/(<meta\s+name=["']description["']\s+content=["'])[^"']*(["'])/i, `$1${escaped}$2`);
     return out;
+  }
+
+  /** Drops the `package=` attribute from `<manifest>` (ignored under AGP 8+). */
+  public static removeManifestPackage(content: string): string {
+    const manifest = content.match(/<manifest\b[^>]*>/i);
+    if (!manifest) return content;
+    const cleaned = manifest[0].replace(/\s+package\s*=\s*["'][^"']*["']/i, '');
+    return content.replace(manifest[0], cleaned);
   }
 
   public static setXmlAttribute(content: string, tag: string, attribute: string, value: string): string {

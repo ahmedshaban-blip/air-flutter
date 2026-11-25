@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AppIdentityStudio, ApplyIdentityRequest, IdentityPlatform } from '../../../domain/app-identity-studio';
 import { WorkflowGenerator } from '../../../domain/workflow-generator';
 import { PanelHandlerContext } from './panelCompatHandler';
@@ -89,6 +91,14 @@ export class PanelAppIdentityHandler {
         if (result.renamedPaths.length) {
           this.ctx.postStatus(`↪️ Moved ${result.renamedPaths.length} source folder(s).`, 'info');
         }
+        // A changed id invalidates Firebase config files, which pin the package
+        // name / bundle id. Warn so the user regenerates them before building.
+        if (request.appId) {
+          const firebaseFiles = this.detectFirebaseConfigs(projectPath);
+          if (firebaseFiles.length) {
+            this.ctx.postStatus(`⚠️ App id changed — regenerate ${firebaseFiles.join(', ')} from Firebase (the package name is immutable there).`, 'warning');
+          }
+        }
       }
       this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityApplied', result });
       await this.handleDetect(projectPath);
@@ -102,5 +112,15 @@ export class PanelAppIdentityHandler {
 
   private platformCount(platforms?: IdentityPlatform[]): number {
     return platforms ? platforms.length : 0;
+  }
+
+  /** Firebase config files that pin the package name / bundle id. */
+  private detectFirebaseConfigs(projectPath: string): string[] {
+    const candidates = [
+      ['android/app/google-services.json', () => fs.existsSync(path.join(projectPath, 'android', 'app', 'google-services.json'))],
+      ['ios/Runner/GoogleService-Info.plist', () => fs.existsSync(path.join(projectPath, 'ios', 'Runner', 'GoogleService-Info.plist'))],
+      ['macos/Runner/GoogleService-Info.plist', () => fs.existsSync(path.join(projectPath, 'macos', 'Runner', 'GoogleService-Info.plist'))]
+    ] as Array<[string, () => boolean]>;
+    return candidates.filter(([, present]) => present()).map(([rel]) => rel);
   }
 }

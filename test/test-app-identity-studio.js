@@ -21,11 +21,11 @@ function mkProject() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'air-flutter-identity-'));
   fs.writeFileSync(path.join(root, 'pubspec.yaml'), 'name: my_app\nversion: 1.0.0\n', 'utf8');
 
-  // --- Android ---
+  // --- Android (current Flutter template: Kotlin DSL, namespace + applicationId) ---
   fs.mkdirSync(path.join(root, 'android', 'app', 'src', 'main', 'res', 'values'), { recursive: true });
   fs.writeFileSync(
-    path.join(root, 'android', 'app', 'build.gradle'),
-    `android {\n    defaultConfig {\n        applicationId "com.example.my_app"\n        minSdkVersion 21\n    }\n}\n`,
+    path.join(root, 'android', 'app', 'build.gradle.kts'),
+    `android {\n    namespace = "com.example.my_app"\n    compileSdk = 34\n\n    defaultConfig {\n        applicationId = "com.example.my_app"\n        minSdk = 21\n    }\n}\n`,
     'utf8'
   );
   fs.writeFileSync(
@@ -42,33 +42,47 @@ function mkProject() {
   fs.mkdirSync(ktDir, { recursive: true });
   fs.writeFileSync(path.join(ktDir, 'MainActivity.kt'), 'package com.example.my_app\n\nclass MainActivity\n', 'utf8');
 
-  // --- iOS ---
+  // --- iOS (6 PRODUCT_BUNDLE_IDENTIFIER: app x3 + RunnerTests x3) ---
   fs.mkdirSync(path.join(root, 'ios', 'Runner.xcodeproj'), { recursive: true });
   fs.mkdirSync(path.join(root, 'ios', 'Runner'), { recursive: true });
   fs.writeFileSync(
     path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'),
-    'buildSettings = {\n\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;\n\tPRODUCT_NAME = "$(TARGET_NAME)";\n};\n',
+    [
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;',
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;',
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;',
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;',
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;',
+      '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;',
+      ''
+    ].join('\n'),
     'utf8'
   );
   fs.writeFileSync(
     path.join(root, 'ios', 'Runner', 'Info.plist'),
-    `<plist version="1.0">\n<dict>\n\t<key>CFBundleName</key>\n\t<string>my_app</string>\n</dict>\n</plist>\n`,
+    `<plist version="1.0">\n<dict>\n\t<key>CFBundleDisplayName</key>\n\t<string>My App</string>\n\t<key>CFBundleName</key>\n\t<string>my_app</string>\n</dict>\n</plist>\n`,
     'utf8'
   );
 
-  // --- macOS ---
+  // --- macOS (AppInfo.xcconfig + pbxproj RunnerTests entry) ---
   fs.mkdirSync(path.join(root, 'macos', 'Runner', 'Configs'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'macos', 'Runner.xcodeproj'), { recursive: true });
   fs.writeFileSync(
     path.join(root, 'macos', 'Runner', 'Configs', 'AppInfo.xcconfig'),
     'PRODUCT_NAME = my_app\nPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp\nPRODUCT_COPYRIGHT = Copyright\n',
     'utf8'
   );
+  fs.writeFileSync(
+    path.join(root, 'macos', 'Runner.xcodeproj', 'project.pbxproj'),
+    '\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;\n',
+    'utf8'
+  );
 
-  // --- Windows ---
+  // --- Windows (Runner.rc with all name-bearing values + main.cpp) ---
   fs.mkdirSync(path.join(root, 'windows', 'runner'), { recursive: true });
   fs.writeFileSync(
     path.join(root, 'windows', 'runner', 'Runner.rc'),
-    `BLOCK "040904e4"\nBEGIN\n    VALUE "ProductName",      "my_app" "\\0"\n    VALUE "FileDescription",  "my_app" "\\0"\nEND\n`,
+    `BLOCK "040904e4"\nBEGIN\n    VALUE "CompanyName",      "com.example" "\\0"\n    VALUE "FileDescription",  "my_app" "\\0"\n    VALUE "InternalName",     "my_app" "\\0"\n    VALUE "OriginalFilename", "my_app.exe" "\\0"\n    VALUE "ProductName",      "my_app" "\\0"\nEND\n`,
     'utf8'
   );
   fs.writeFileSync(
@@ -129,7 +143,7 @@ ok('reads the full identity snapshot', () => {
   assert.strictEqual(byPlatform.android.currentAppId, 'com.example.my_app');
   assert.strictEqual(byPlatform.android.currentDisplayName, 'My App');
   assert.strictEqual(byPlatform.ios.currentAppId, 'com.example.myApp');
-  assert.strictEqual(byPlatform.ios.currentDisplayName, 'my_app');
+  assert.strictEqual(byPlatform.ios.currentDisplayName, 'My App');
   assert.strictEqual(byPlatform.macos.currentAppId, 'com.example.myApp');
   assert.strictEqual(byPlatform.macos.currentDisplayName, 'my_app');
   assert.strictEqual(byPlatform.windows.currentDisplayName, 'my_app');
@@ -185,7 +199,8 @@ ok('validates display names', () => {
 
 ok('plans edits for every selected platform without touching disk', () => {
   const root = mkProject();
-  const before = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8');
+  const gradleRel = path.join(root, 'android', 'app', 'build.gradle.kts');
+  const before = fs.readFileSync(gradleRel, 'utf8');
   const plan = AppIdentityStudio.plan({
     projectPath: root,
     platforms: ['android', 'ios', 'macos', 'windows', 'linux', 'web'],
@@ -194,7 +209,7 @@ ok('plans edits for every selected platform without touching disk', () => {
   });
   assert.ok(plan.length >= 10, `expected many edits, got ${plan.length}`);
   // Nothing on disk should have moved yet.
-  assert.strictEqual(fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8'), before);
+  assert.strictEqual(fs.readFileSync(gradleRel, 'utf8'), before);
   assert.ok(plan.every(edit => !edit.noop));
   assert.ok(plan.some(e => e.relativePath.endsWith('project.pbxproj') && e.kind === 'appId'));
   assert.ok(plan.some(e => e.relativePath.endsWith('Runner.rc') && e.kind === 'displayName'));
@@ -257,6 +272,89 @@ ok('updates both Linux gtk title calls', () => {
   assert.strictEqual((out.match(/"New"/g) || []).length, 2);
 });
 
+// --- corrections from the platform research -------------------------------
+
+ok('setApplicationId rewrites namespace AND applicationId (Kotlin DSL)', () => {
+  const kts = 'android {\n    namespace = "com.example.old"\n    defaultConfig {\n        applicationId = "com.example.old"\n    }\n}';
+  const out = AppIdentityStudio.setApplicationId(kts, 'dev.acme.newapp');
+  assert.ok(out.includes('namespace = "dev.acme.newapp"'), 'namespace must change');
+  assert.ok(out.includes('applicationId = "dev.acme.newapp"'));
+});
+
+ok('setApplicationId rewrites namespace AND applicationId (Groovy)', () => {
+  const groovy = 'android {\n    namespace "com.example.old"\n    defaultConfig {\n        applicationId "com.example.old"\n    }\n}';
+  const out = AppIdentityStudio.setApplicationId(groovy, 'dev.acme.new');
+  assert.ok(out.includes('namespace "dev.acme.new"'));
+  assert.ok(out.includes('applicationId "dev.acme.new"'));
+});
+
+ok('setApplicationId never touches applicationIdSuffix', () => {
+  const kts = 'defaultConfig {\n    applicationId = "com.a.b"\n    applicationIdSuffix = ".dev"\n}';
+  const out = AppIdentityStudio.setApplicationId(kts, 'com.new.id');
+  assert.ok(out.includes('applicationIdSuffix = ".dev"'), 'suffix must be preserved');
+  assert.ok(out.includes('applicationId = "com.new.id"'));
+});
+
+ok('setBundleId preserves the .RunnerTests suffix', () => {
+  const pbx = [
+    'PRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;',
+    'PRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;',
+    'PRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.RunnerTests;',
+    'PRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;'
+  ].join('\n');
+  const out = AppIdentityStudio.setBundleId(pbx, 'dev.acme.newapp');
+  assert.strictEqual((out.match(/= dev\.acme\.newapp;/g) || []).length, 2, 'app entries');
+  assert.strictEqual((out.match(/= dev\.acme\.newapp\.RunnerTests;/g) || []).length, 2, 'test entries');
+  assert.ok(!out.includes('com.example.myApp'));
+});
+
+ok('setBundleId leaves $(...) flavor variables untouched', () => {
+  const pbx = 'PRODUCT_BUNDLE_IDENTIFIER = $(PRODUCT_BUNDLE_IDENTIFIER_FREE);\nPRODUCT_BUNDLE_IDENTIFIER = com.example.myApp;';
+  const out = AppIdentityStudio.setBundleId(pbx, 'dev.acme.newapp');
+  assert.ok(out.includes('$(PRODUCT_BUNDLE_IDENTIFIER_FREE)'), 'variable must be preserved');
+  assert.ok(out.includes('dev.acme.newapp'));
+});
+
+ok('setWindowsResourceName renames every visible value and keeps "\\0"', () => {
+  const rc = 'BLOCK "040904e4"\nBEGIN\n    VALUE "FileDescription",  "old" "\\0"\n    VALUE "InternalName",     "old" "\\0"\n    VALUE "OriginalFilename", "old.exe" "\\0"\n    VALUE "ProductName",      "old" "\\0"\nEND\n';
+  const out = AppIdentityStudio.setWindowsResourceName(rc, 'Acme');
+  assert.ok(out.includes('VALUE "ProductName",      "Acme" "\\0"'));
+  assert.ok(out.includes('VALUE "FileDescription",  "Acme" "\\0"'));
+  assert.ok(out.includes('VALUE "InternalName",     "Acme" "\\0"'));
+  assert.ok(out.includes('VALUE "OriginalFilename", "Acme.exe" "\\0"'));
+});
+
+ok('removeManifestPackage drops the stale package attribute', () => {
+  const manifest = '<manifest xmlns:android="http://x" package="com.example.old">\n</manifest>';
+  const out = AppIdentityStudio.removeManifestPackage(manifest);
+  assert.ok(!out.includes('package='), 'package attribute must be gone');
+  assert.ok(out.includes('xmlns:android="http://x"'), 'other attributes kept');
+});
+
+ok('Apple bundle-id rule rejects underscores and all-digit segments', () => {
+  assert.strictEqual(AppIdentityStudio.isValidAppleBundleId('com.example.app'), true);
+  assert.strictEqual(AppIdentityStudio.isValidAppleBundleId('com.example.my_app'), false);
+  assert.strictEqual(AppIdentityStudio.isValidAppleBundleId('com.123.app'), false);
+  assert.strictEqual(AppIdentityStudio.isValidAppleBundleId('com.example'), true);
+});
+
+ok('platform-aware validation requires the Apple rule only when iOS/macOS selected', () => {
+  assert.strictEqual(AppIdentityStudio.isValidBundleIdForPlatforms('com.example.my_app', ['android']), true);
+  assert.strictEqual(AppIdentityStudio.isValidBundleIdForPlatforms('com.example.my_app', ['android', 'ios']), false);
+});
+
+ok('extractNamespace reads the AGP namespace', () => {
+  assert.strictEqual(AppIdentityStudio.extractNamespace('android {\n namespace = "com.a.b"\n}'), 'com.a.b');
+  assert.strictEqual(AppIdentityStudio.extractNamespace('android {\n namespace "com.c.d"\n}'), 'com.c.d');
+});
+
+ok('extractApplicationIdOccurrences finds suffixes and flavors', () => {
+  const kts = 'applicationId = "com.a.base"\napplicationIdSuffix = ".dev"';
+  const all = AppIdentityStudio.extractApplicationIdOccurrences(kts);
+  assert.ok(all.includes('com.a.base'));
+  assert.ok(all.includes('.dev'));
+});
+
 // --- applying: read-back round trip ---------------------------------------
 
 async function asyncChecks() {
@@ -289,6 +387,27 @@ async function asyncChecks() {
     assert.ok(fs.existsSync(movedKt), 'Kotlin source should have been relocated');
     assert.ok(fs.readFileSync(movedKt, 'utf8').includes('package dev.ahmed.renamed'));
     assert.ok(!fs.existsSync(path.join(root, 'android', 'app', 'src', 'main', 'kotlin', 'com')));
+
+    // The reported bug: namespace must follow the moved source tree.
+    const kts = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
+    assert.ok(kts.includes('namespace = "dev.ahmed.renamed"'), 'namespace must match the new id');
+    assert.ok(kts.includes('applicationId = "dev.ahmed.renamed"'));
+
+    // Manifest package= must be dropped (AGP 8 ignores it), label rewritten.
+    const manifest = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    assert.ok(!/package\s*=\s*["']/.test(manifest), 'manifest package= must be removed');
+    assert.ok(manifest.includes('android:label="Renamed App"'));
+
+    // iOS: app entries new id, test entries keep the .RunnerTests suffix.
+    const iosPbx = fs.readFileSync(path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    assert.strictEqual((iosPbx.match(/= dev\.ahmed\.renamed;/g) || []).length, 3, 'iOS app entries');
+    assert.strictEqual((iosPbx.match(/= dev\.ahmed\.renamed\.RunnerTests;/g) || []).length, 3, 'iOS test entries');
+
+    // macOS: xcconfig app id + pbxproj test id.
+    const macXc = fs.readFileSync(path.join(root, 'macos', 'Runner', 'Configs', 'AppInfo.xcconfig'), 'utf8');
+    assert.ok(macXc.includes('PRODUCT_BUNDLE_IDENTIFIER = dev.ahmed.renamed'));
+    const macPbx = fs.readFileSync(path.join(root, 'macos', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    assert.ok(macPbx.includes('dev.ahmed.renamed.RunnerTests'), 'macOS test id must follow');
   });
 
   await okAsync('preserves the Windows .rc "\\0" terminator', async () => {
@@ -296,6 +415,9 @@ async function asyncChecks() {
     await AppIdentityStudio.apply({ projectPath: root, platforms: ['windows'], displayName: 'Win App' });
     const rc = fs.readFileSync(path.join(root, 'windows', 'runner', 'Runner.rc'), 'utf8');
     assert.ok(/VALUE "ProductName",\s*"Win App" "\\0"/.test(rc), `rc was: ${rc}`);
+    assert.ok(/VALUE "FileDescription",\s*"Win App" "\\0"/.test(rc));
+    assert.ok(/VALUE "InternalName",\s*"Win App" "\\0"/.test(rc));
+    assert.ok(/VALUE "OriginalFilename",\s*"Win App\.exe" "\\0"/.test(rc));
   });
 
   await okAsync('creates backups before overwriting', async () => {
@@ -307,11 +429,19 @@ async function asyncChecks() {
 
   await okAsync('refuses an invalid bundle id before writing anything', async () => {
     const root = mkProject();
-    const before = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8');
+    const gradleRel = path.join(root, 'android', 'app', 'build.gradle.kts');
+    const before = fs.readFileSync(gradleRel, 'utf8');
     const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], appId: 'not a valid id' });
     assert.ok(result.errors.length >= 1);
     assert.strictEqual(result.applied.length, 0);
-    assert.strictEqual(fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8'), before);
+    assert.strictEqual(fs.readFileSync(gradleRel, 'utf8'), before);
+  });
+
+  await okAsync('refuses an underscore id when iOS is selected', async () => {
+    const root = mkProject();
+    const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['ios'], appId: 'com.example.my_app' });
+    assert.ok(result.errors.length >= 1, 'underscore must be rejected for Apple');
+    assert.strictEqual(result.applied.length, 0);
   });
 
   await okAsync('rejects a non-Flutter folder', async () => {
@@ -320,18 +450,13 @@ async function asyncChecks() {
     assert.ok(result.errors.length >= 1);
   });
 
-  await okAsync('rewrites applicationId in a Kotlin DSL build script', async () => {
+  await okAsync('rewrites namespace and applicationId in a Kotlin DSL build script', async () => {
     const root = mkProject();
-    fs.rmSync(path.join(root, 'android', 'app', 'build.gradle'));
-    fs.writeFileSync(
-      path.join(root, 'android', 'app', 'build.gradle.kts'),
-      'android {\n    defaultConfig {\n        applicationId = "com.example.my_app"\n    }\n}\n',
-      'utf8'
-    );
     const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], appId: 'com.kts.newid' });
     assert.deepStrictEqual(result.errors, []);
     const kts = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
     assert.ok(kts.includes('applicationId = "com.kts.newid"'));
+    assert.ok(kts.includes('namespace = "com.kts.newid"'));
   });
 }
 

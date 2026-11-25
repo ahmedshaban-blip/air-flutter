@@ -5,6 +5,33 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.2] - 2026-11-25
+
+### App Identity — rewrite every place the identity actually lives
+
+Bring the App Identity feature in line with the Flutter templates and platform rules, verified against the Flutter 3.47.5 `flutter create` templates and the Android/Apple/Windows/GNOME docs:
+
+- **Android `namespace` is now rewritten** alongside `applicationId`, and the
+  Kotlin/Java source tree stays in lockstep. Previously only `applicationId`
+  changed, so a source rename left `namespace` pointing at the old package and
+  the build broke.
+- **Android manifest `package=` is removed** rather than rewritten: AGP 8+
+  ignores the source attribute, and the `namespace` in `build.gradle[.kts]` is
+  the real source of truth. `applicationIdSuffix` and flavor ids are preserved.
+- **iOS and macOS keep the `.RunnerTests` suffix**: app entries become
+  `<newId>` and the test target follows as `<newId>.RunnerTests`; `$(...)`
+  flavor variables are left untouched. The macOS pbxproj test entry is updated
+  too, not just the xcconfig.
+- **Windows renames every name-bearing resource value** — `ProductName`,
+  `FileDescription`, `InternalName` and `OriginalFilename` — not just
+  `ProductName`, and keeps each `"\0"` terminator.
+- **Apple bundle-id rule** (letters, digits, hyphen and dot; no underscore) is
+  enforced when iOS or macOS is selected; the stricter rule is surfaced live in
+  the modal.
+- **Android `namespace` is shown** on the platform chip, and a Firebase warning
+  appears after an id change so `google-services.json` / `GoogleService-Info.plist`
+  are regenerated.
+
 ## [3.6.1] - 2026-11-25
 
 ### Fix — the panel no longer gets stuck on its loading screen

@@ -158,6 +158,7 @@
                     else this.identitySelected.add(platform);
                     chip.classList.toggle('is-selected', this.identitySelected.has(platform));
                     chip.setAttribute('aria-pressed', this.identitySelected.has(platform) ? 'true' : 'false');
+                    this.renderValidation();
                     this.requestPlan();
                 });
             });
@@ -169,6 +170,9 @@
             const idText = p.currentAppId ? this.escapeHtml(p.currentAppId) : '<span class="app-identity-none">no id</span>';
             const nameText = p.currentDisplayName ? this.escapeHtml(p.currentDisplayName) : '<span class="app-identity-none">no name</span>';
             const unavailable = p.available ? '' : ' is-unavailable';
+            const ns = p.currentNamespace
+                ? `<span class="app-identity-chip-ns">namespace ${this.escapeHtml(p.currentNamespace)}</span>`
+                : '';
             return `
                 <button type="button" class="app-identity-chip${selected ? ' is-selected' : ''}${unavailable}"
                         data-platform="${p.platform}" data-available="${p.available ? 'true' : 'false'}"
@@ -179,6 +183,7 @@
                     </span>
                     <span class="app-identity-chip-values">
                         <span class="app-identity-chip-id mono">${idText}</span>
+                        ${ns}
                         <span class="app-identity-chip-display">${nameText}</span>
                     </span>
                     ${p.notes ? `<span class="app-identity-chip-note">${this.escapeHtml(p.notes)}</span>` : ''}
@@ -200,8 +205,7 @@
             if (appId) {
                 const problem = this.describeBundleId(appId);
                 if (problem) { messages.push(problem); invalid = true; }
-            }
-            if (name) {
+            }            if (name) {
                 const nameProblem = this.describeName(name);
                 if (nameProblem) { messages.push(nameProblem); invalid = true; }
             }
@@ -227,6 +231,11 @@
             if (value.length > 255) return 'Identifiers are limited to 255 characters.';
             if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) {
                 return 'Use a reverse-DNS identifier such as com.example.app.';
+            }
+            // iOS and macOS follow Apple's stricter UTI rule: no underscores.
+            const needsApple = this.identitySelected.has('ios') || this.identitySelected.has('macos');
+            if (needsApple && !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(value)) {
+                return 'For iOS and macOS, use only letters, digits, hyphens and dots (no underscore).';
             }
             return undefined;
         }
@@ -302,11 +311,11 @@
                     chip.setAttribute('aria-pressed', on ? 'true' : 'false');
                 });
             }
+            this.renderValidation();
             this.requestPlan();
         }
 
-        applyIdentity() {
-            const appIdInput = document.getElementById('appIdentityAppIdInput');
+        applyIdentity() {            const appIdInput = document.getElementById('appIdentityAppIdInput');
             const nameInput = document.getElementById('appIdentityNameInput');
             const appId = (appIdInput?.value || '').trim() || undefined;
             const displayName = (nameInput?.value || '').trim() || undefined;

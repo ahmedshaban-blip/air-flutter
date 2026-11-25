@@ -105,6 +105,18 @@ setTimeout(() => {
   ok('invalid id disables Apply', d.getElementById('applyAppIdentityBtn').disabled === true);
   ok('invalid id shows a hint', d.getElementById('appIdentityValidation').hidden === false);
 
+  // Platform-aware: an underscore id is fine for Android alone but not with iOS.
+  // iOS is selected by default, so deselect it first.
+  const iosChip = d.querySelector('.app-identity-chip[data-platform="ios"]');
+  if (iosChip.classList.contains('is-selected')) iosChip.click();
+  idInput.value = 'com.example.my_app';
+  idInput.dispatchEvent(new w.Event('input', { bubbles: true }));
+  ok('underscore id allowed for Android only', d.getElementById('applyAppIdentityBtn').disabled === false);
+  // Select iOS too, then re-check.
+  iosChip.click();
+  ok('underscore id rejected once iOS is selected', d.getElementById('applyAppIdentityBtn').disabled === true);
+  ok('hint explains the Apple rule', d.getElementById('appIdentityValidation').textContent.includes('iOS'));
+
   // Plan renderer shows before → after rows.
   w.airFlutterApp.renderPlan([
     { platform: 'android', relativePath: 'android/app/build.gradle', kind: 'appId', before: 'com.example.a', after: 'dev.new.id', noop: false },
