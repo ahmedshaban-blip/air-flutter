@@ -47,6 +47,15 @@ try {
   ok('no scratch directories leaked', !entries.some((e) => /extension\/vsix-/.test(e)));
   ok('test harness excluded', !entries.some((e) => /extension\/test\//.test(e)));
   ok('runtime deps present', entries.some((e) => e.includes('node_modules/js-yaml/')) && entries.some((e) => e.includes('node_modules/smol-toml/')));
+  // The extension host requires every runtime dependency at activation; a VSIX
+  // built with `--no-dependencies` silently drops node_modules and the whole
+  // extension fails to load. Guard the ones imported from the entry path.
+  ok(
+    'activation-critical deps present (local-devices, adm-zip, diff)',
+    entries.some((e) => e.includes('node_modules/local-devices/')) &&
+      entries.some((e) => e.includes('node_modules/adm-zip/')) &&
+      entries.some((e) => e.includes('node_modules/diff/'))
+  );
   for (const f of [
     'out/mcp/companionPackage.js',
     'out/mcp/catalog.js',
