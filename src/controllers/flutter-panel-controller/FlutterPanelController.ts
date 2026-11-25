@@ -18,7 +18,8 @@ import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-pro
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
 import { WorkflowBuildTarget } from '../../domain/workflow-generator/workflowImporter';
 import { FlavorManager } from '../../domain/flavor-manager';
-import { IdentityPlatform } from '../../domain/app-identity-studio';import { ScreenRecorder } from '../../domain/screen-recorder';
+import { IdentityPlatform } from '../../domain/app-identity-studio';
+import { ScreenRecorder } from '../../domain/screen-recorder';
 import { NetworkManager } from '../../domain/network-manager';
 import { AgentScaffolder, AgentScaffoldOptions } from '../../domain/agent-scaffolder';
 import { CompatibilityModule } from '../../features/compatibility';
@@ -928,15 +929,19 @@ export class FlutterPanelController extends ADBBaseController {
     });
 
     // Initial state hydration uses the indicator already rendered in the HTML.
+    // Network discovery can be slow (mDNS plus a LAN port scan), so the
+    // overlay is cleared on a timeout as well: a slow scan must never leave the
+    // panel stuck on its loading screen. Device lists keep streaming in as
+    // their messages arrive once discovery finishes.
     console.log('🔄 FlutterPanelController: Performing initial device refresh...')
     const initialOperationId = 'panel-initial-load';
-    try {
-      await this.refreshConnectedDevices();
-      this.pushLocalhostBridgeState();
-      this.publishMirroringState();
-      await this.pushAppStatePackage();
-      this.deepLinkHandler.load();
-    } finally {
+    const INITIAL_HYDRATION_TIMEOUT_MS = 8000;
+    let hydrationSettled = false;
+    const clearInitialLoading = () => {
+      if (hydrationSettled) {
+        return;
+      }
+      hydrationSettled = true;
       this.initialLoadPending = false;
       this.currentPanel?.webview.postMessage({
         command: 'operationLoading',
@@ -944,6 +949,19 @@ export class FlutterPanelController extends ADBBaseController {
         operation: 'initialLoad',
         loading: false
       });
+    };
+    const hydrationTimeout = setTimeout(clearInitialLoading, INITIAL_HYDRATION_TIMEOUT_MS);
+    try {
+      await this.refreshConnectedDevices();
+      this.pushLocalhostBridgeState();
+      this.publishMirroringState();
+      await this.pushAppStatePackage();
+      this.deepLinkHandler.load();
+    } catch (error) {
+      console.error('❌ FlutterPanelController: Initial hydration failed:', error);
+    } finally {
+      clearTimeout(hydrationTimeout);
+      clearInitialLoading();
     }
     
     console.log('✅ FlutterPanelController: Panel opened successfully')
