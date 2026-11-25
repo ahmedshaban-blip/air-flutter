@@ -319,6 +319,7 @@ export function getIconSplashViewHtml(): string {
                     <label><input type="checkbox" id="deployAndroidCheckbox" checked> Android</label>
                     <label><input type="checkbox" id="deployIosCheckbox" checked> iOS</label>
                 </div>
+                <p class="is-platform-note" id="deployPlatformNote" hidden></p>
 
                 <div class="is-modes-grid" role="radiogroup" aria-label="Icon generation mode">
                     <label class="is-mode-card is-selected">

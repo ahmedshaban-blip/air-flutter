@@ -196,6 +196,56 @@ try {
   console.error(`  ✗ pubspec conflict: ${error.message}`);
 }
 
+// 8. The platform flags are always written for the platforms being applied.
+// Regression: the panel leaves android/ios blank unless the user typed a value,
+// and an absent flag makes `dart run flutter_launcher_icons` silently skip the
+// platform, producing no Android/iOS icons at all.
+try {
+  const root = makeProject(basePubspec);
+  const service = new IconSplashStudioService();
+
+  // Both platforms applied, full-control config omits the flags entirely.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/air_flutter_icon/android_legacy.png',
+    androidImagePath: 'assets/air_flutter_icon/android_legacy.png',
+    iosImagePath: 'assets/air_flutter_icon/ios_icon.png',
+    backgroundColorHex: '#121212',
+    config: { min_sdk_android: 24 }
+  });
+  const both = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(both.android, true, 'android: true is written when Android is applied');
+  assert.strictEqual(both.ios, true, 'ios: true is written when iOS is applied');
+
+  // A user-supplied flag is never overwritten.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    backgroundColorHex: '#000000',
+    config: { android: 'custom_launcher', ios: false }
+  });
+  const custom = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(custom.android, 'custom_launcher', 'a custom Android name is preserved');
+  assert.strictEqual(custom.ios, false, 'an explicit ios: false is preserved');
+
+  // Android-only apply must not advertise iOS.
+  service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/a.png',
+    android: true,
+    ios: false,
+    backgroundColorHex: '#000000',
+    config: { min_sdk_android: 21 }
+  });
+  const androidOnly = yaml.load(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8')).flutter_launcher_icons;
+  assert.strictEqual(androidOnly.android, true, 'Android stays enabled for an Android-only apply');
+  assert.strictEqual(androidOnly.ios, false, 'iOS is disabled for an Android-only apply');
+  console.log('  ✓ platform flags are always written for the applied platforms');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ platform flags: ${error.message}`);
+}
+
 if (failed) {
   console.error('\n❌ flutter_launcher_icons config test FAILED');
   process.exit(1);

@@ -11,6 +11,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             scale: 100,
             offsetX: 0,
             offsetY: 0,
+            // Native targets the open project actually has, filled from
+            // iconStudioProjectInfo. Defaults to both until the host answers.
+            platformTargets: { android: true, ios: true },
             // Per-platform transform overrides. `all` mirrors the global
             // scale/offsetX/offsetY sliders; every platform starts linked so a
             // fresh project behaves exactly like the old single-transform UI.
@@ -4045,7 +4048,41 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.iconStudioState.latestBackupPath = message.latestBackupPath || null;
         const restore = document.getElementById('restoreNativeIconsBtn');
         if (restore) restore.disabled = !message.latestBackupPath;
+        this.applyPlatformAvailability(message);
         this.applySavedAssets(message);
+    }
+
+    /**
+     * Reflects which native targets the open project actually has. An unavailable
+     * platform is unchecked and disabled, and an explanatory note is shown, so the
+     * apply action can never be offered for a target the host would reject.
+     */
+    applyPlatformAvailability(message) {
+        const hasError = Boolean(message.error);
+        const hasAndroid = !hasError && message.hasAndroidTarget !== false;
+        const hasIos = !hasError && message.hasIosTarget !== false;
+        this.iconStudioState.platformTargets = { android: hasAndroid, ios: hasIos };
+        const androidBox = document.getElementById('deployAndroidCheckbox');
+        const iosBox = document.getElementById('deployIosCheckbox');
+        if (androidBox) {
+            androidBox.disabled = !hasAndroid;
+            androidBox.checked = hasAndroid;
+        }
+        if (iosBox) {
+            iosBox.disabled = !hasIos;
+            iosBox.checked = hasIos;
+        }
+        const note = document.getElementById('deployPlatformNote');
+        if (note) {
+            const missing = [];
+            if (!hasAndroid) missing.push('Android (no android/app/src/main)');
+            if (!hasIos) missing.push('iOS (no ios/Runner)');
+            note.hidden = missing.length === 0;
+            note.textContent = missing.length
+                ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
+                : '';
+        }
+        this.updateIconApplyAvailability();
     }
 
     /** Stores the persisted previews and repaints the "Your current assets" cards. */

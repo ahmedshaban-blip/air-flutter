@@ -787,6 +787,19 @@
 
 .is-platform-choice { margin-top: 12px; }
 
+.is-platform-note {
+    margin: 8px 0 0;
+    color: var(--warn);
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
+.is-checkbox-group input:disabled + span,
+.is-checkbox-group label:has(input:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .is-modes-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
