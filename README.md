@@ -22,7 +22,7 @@
   </p>
 
   <p align="center">
-    <img src="https://img.shields.io/badge/version-1.3.0-blue?style=for-the-badge" alt="Version 1.3.0"/>
+    <img src="https://img.shields.io/badge/version-3.6.2-blue?style=for-the-badge" alt="Version 3.6.2"/>
     <img src="https://img.shields.io/badge/VS_Code-1.85.0+-373277?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code"/>
     <img src="https://img.shields.io/badge/Flutter-3.0+-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter"/>
     <img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT"/>
@@ -37,41 +37,6 @@
 **Air Flutter** bridges your physical Android phone and your desktop into a unified, wireless development environment. Connect over Wi-Fi, mirror your display with the screen turned off, record clean MP4 videos for PRs, inspect network traffic through proxies &amp; Private DNS, manage Flutter Flavors, create Android signing keys, scaffold AI Sub-Agents, and automate GitHub Actions CI/CD workflows — all from a single, beautifully designed control panel.
 
 No pairing codes. No terminal acrobatics. No manual adb commands.
-
----
-
-## Screenshots
-
-<div align="center">
-
-### The whole wireless loop &amp; command hub, in one panel
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/01-panel.png" alt="Air Flutter panel" width="880"/>
-
-### Live device diagnostics &amp; filtered logcat — right from your sidebar
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/02-sidebar-and-log.png" alt="Air Flutter sidebar" width="520"/>
-
-### GitHub Actions Workflow Builder — CI/CD without writing YAML
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/03-workflow-builder.png" alt="GitHub Actions Workflow Builder" width="560"/>
-
-### Android Signing Key Studio — upload keys, passwords never logged
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/04-signing-key.png" alt="Android Signing Key Studio" width="560"/>
-
-### Compatibility Doctor — Version Configurator with four-way auto-sync
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/05-compat-doctor.png" alt="Compatibility Doctor Version Configurator" width="600"/>
-
-### Flutter Flavors Manager — run, build &amp; batch-build every flavor
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/06-flavors.png" alt="Flutter Flavors Manager" width="560"/>
-
-### Network Proxy &amp; Private DNS in one click
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/07-proxy-dns.png" alt="Network Proxy and Private DNS" width="560"/>
-
-### AI Agent Engine — single sub-agents or full team pipelines
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/08-agent-engine.png" alt="AI Agent Engine team pipeline" width="560"/>
-
-### Aggressive log noise reduction (~27× fewer lines)
-<img src="https://raw.githubusercontent.com/ahmedshaban-blip/air-flutter/main/screenshots/09-log-filter.png" alt="Default filter vs verbose" width="820"/>
-
-</div>
 
 ---
 
