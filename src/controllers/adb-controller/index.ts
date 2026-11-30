@@ -3,6 +3,8 @@ import { ADBConnection, ADBInterfaceException } from '../../domain/adb-wrapper'
 import * as appStateKeys from '../../config/global-state-keys'
 import { IPHelpers } from '../../domain/adb-wrapper/ip-helpers'
 import { ADBBaseController } from './ADBBaseController'
+import { AndroidDeviceManager } from '../../domain/android-device-manager'
+import { DeviceToolsService } from '../../domain/device-tools'
 
 export class ADBCommandsController extends ADBBaseController {
   private adbConnInstance: ADBConnection
@@ -144,9 +146,17 @@ export class ADBCommandsController extends ADBBaseController {
       if (!filename) {
         throw new Error('Error: Invalid APK file selected')
       }
-      const adbInterfaceResult = await this.adbConnInstance.InstallApkOnDevice(
-        filename.toLocaleString()
+      // Route through DeviceToolsService so the APK lands on the owner user
+      // only (`pm install --user 0`) instead of every device profile.
+      const deviceTools = new DeviceToolsService(
+        this.context.globalState,
+        new AndroidDeviceManager(this.context.globalState)
       )
+      const serial = await deviceTools.listConnectedSerial()
+      if (!serial) {
+        throw new Error('No connected device found')
+      }
+      const adbInterfaceResult = await deviceTools.installApk(serial, filename.toLocaleString())
 
       if (adbInterfaceResult) {
         vscode.window.showInformationMessage(adbInterfaceResult)

@@ -153,7 +153,7 @@ Detect breaking version mismatches, configure custom build stacks, and apply ver
 ---
 
 ### 11. ⚡ Fast Device Actions
-- **APK Installer**: Select any `.apk` file from your machine and install it to the device via `adb install -r -d` with a single click.
+- **APK Installer**: Select any `.apk` file from your machine and install it to the device via `pm install --user 0 -r -d` with a single click, so clone/DUAL_APP profiles never get a duplicate launcher icon.
 - **Send Text / Clipboard**: Push computer clipboard content or typed text directly to the active input field on your phone.
 - **Wake Screen, Per Phone**: A wake button on every device row turns that specific phone's display on without physical button presses — target the right device in multi-device setups.
 - **Fix Wi-Fi**: Reboots device ADB services, re-pairs, and recovers lost wireless ADB connections automatically.

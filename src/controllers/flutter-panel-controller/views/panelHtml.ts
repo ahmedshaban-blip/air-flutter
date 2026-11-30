@@ -397,7 +397,7 @@ export function getPanelWebviewContent(
                                     </button>
                                     <button class="cmd" type="button" data-command="installApk" onclick="airFlutter.executeFlutterCommand('installApk')">
                                         <i class="cmd-icon fas fa-file-arrow-up"></i>
-                                        <span><span class="cmd-label">Install APK</span><span class="cmd-run">adb install -r</span></span>
+                                        <span><span class="cmd-label">Install APK</span><span class="cmd-run">pm install --user 0 -r</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
                                     <button class="cmd" type="button" data-command="cleanProject" onclick="airFlutter.executeFlutterCommand('cleanProject')">
