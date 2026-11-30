@@ -222,15 +222,15 @@ export function getSidebarWebviewHtml(
                     <legend>Performance</legend>
                     <label>
                         <input type="radio" name="mirrorProfile" value="speed">
-                        <span><strong>Fast</strong><small>120 FPS · 1024 px cap</small></span>
+                        <span><strong>Fast</strong><small>Lightest · 60 FPS · 1024 px</small></span>
                     </label>
                     <label>
                         <input type="radio" name="mirrorProfile" value="balanced" checked>
-                        <span><strong>Balanced</strong><small>60 FPS · 1600 px cap</small></span>
+                        <span><strong>Balanced</strong><small>60 FPS · 1600 px · 12 Mbps</small></span>
                     </label>
                     <label>
                         <input type="radio" name="mirrorProfile" value="ultra">
-                        <span><strong>Ultra</strong><small>Native size · 16 Mbps · up to 120 FPS*</small></span>
+                        <span><strong>Ultra</strong><small>Native size · 20 Mbps · up to 120 FPS*</small></span>
                     </label>
                 </fieldset>
                 <p class="sf-mirror-note">*Real FPS and quality depend on the device encoder, screen refresh rate and Wi&#8209;Fi. Audio forwarding needs Android 11+.</p>

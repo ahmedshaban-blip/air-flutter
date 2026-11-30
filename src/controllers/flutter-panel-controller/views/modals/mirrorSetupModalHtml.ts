@@ -26,15 +26,15 @@ export function getMirrorSetupModalHtml(): string {
                         <legend>Performance</legend>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="speed">
-                            <span><strong>Fast</strong><small>120 FPS · 1024 px cap · 8 Mbps</small></span>
+                            <span><strong>Fast</strong><small>Lightest · 60 FPS · 1024 px · 8 Mbps</small></span>
                         </label>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="balanced" checked>
-                            <span><strong>Balanced</strong><small>60 FPS · 1600 px cap · 8 Mbps</small></span>
+                            <span><strong>Balanced</strong><small>60 FPS · 1600 px · 12 Mbps</small></span>
                         </label>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="ultra">
-                            <span><strong>Ultra</strong><small>Native size · 16 Mbps · up to 120 FPS*</small></span>
+                            <span><strong>Ultra</strong><small>Native size · 20 Mbps · up to 120 FPS*</small></span>
                         </label>
                     </fieldset>
 
