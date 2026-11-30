@@ -222,7 +222,7 @@ export function getSidebarWebviewHtml(
                     <legend>Performance</legend>
                     <label>
                         <input type="radio" name="mirrorProfile" value="speed">
-                        <span><strong>Fast</strong><small>Lightest · 60 FPS · 1024 px</small></span>
+                        <span><strong>Fast</strong><small>Lightest · 60 FPS · 768 px</small></span>
                     </label>
                     <label>
                         <input type="radio" name="mirrorProfile" value="balanced" checked>

@@ -10,7 +10,7 @@ assert.deepStrictEqual(buildMirrorAudioArguments('computer'), ['--audio-source=o
 assert.deepStrictEqual(buildMirrorAudioArguments('phone'), ['--no-audio']);
 
 assert.deepStrictEqual(buildMirrorTuningArguments('speed'), [
-  '--max-size=1024', '--max-fps=60', '--video-bit-rate=8M', '--video-buffer=0', '--no-mipmaps'
+  '--max-size=768', '--max-fps=60', '--video-bit-rate=5M', '--video-buffer=0', '--no-mipmaps'
 ], 'speed must stay the lightest profile: smallest capture and a 60 fps cap');
 assert.deepStrictEqual(buildMirrorTuningArguments('balanced'), [
   '--max-size=1600', '--max-fps=60', '--video-bit-rate=12M', '--video-buffer=0'

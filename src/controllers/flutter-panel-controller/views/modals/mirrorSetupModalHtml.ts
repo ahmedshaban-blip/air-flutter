@@ -26,7 +26,7 @@ export function getMirrorSetupModalHtml(): string {
                         <legend>Performance</legend>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="speed">
-                            <span><strong>Fast</strong><small>Lightest · 60 FPS · 1024 px · 8 Mbps</small></span>
+                            <span><strong>Fast</strong><small>Lightest · 60 FPS · 768 px · 5 Mbps</small></span>
                         </label>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="balanced" checked>

@@ -20,12 +20,13 @@ interface MirrorProfile {
 }
 
 const PROFILES: Record<MirrorPerformanceProfile, MirrorProfile> = {
-  // Encoder load scales with pixels × fps. At a 1024 px cap a 1080×2400 panel
-  // encodes ~0.47M px per frame, so 60 fps keeps "Fast" at roughly half the
-  // load of "Balanced" — genuinely the lightest profile, and the smoothest on
-  // weak Wi-Fi. Asking a 1024 px stream for 120 fps halved the bits per frame
-  // (blocky, smeary motion) while heating the device encoder for nothing.
-  speed: { maxSize: 1024, maxFps: 60, videoBitRate: '8M', disableMipmaps: true },
+  // Encoder load scales with pixels × fps. At a 768 px cap a 1080×2400 panel
+  // encodes ~0.27M px per frame, so 60 fps keeps "Fast" at roughly a third of
+  // the load of "Balanced" — the lightest profile and the smoothest on weak
+  // Wi-Fi. The 5 Mbps rate matches the smaller frame area, so per-pixel
+  // quality is preserved while the network carries ~40% fewer bytes. Asking a
+  // tiny stream for 120 fps or extra bitrate only heated the device encoder.
+  speed: { maxSize: 768, maxFps: 60, videoBitRate: '5M', disableMipmaps: true },
   balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '12M', disableMipmaps: false },
   // The only profile that asks for 120 fps, with the bitrate to feed it:
   // native resolution. The device encoder, panel refresh rate and Wi-Fi
