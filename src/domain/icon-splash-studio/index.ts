@@ -1313,6 +1313,10 @@ export class IconSplashStudioService {
         // with the studio-generated masters (or the reused project image) so the
         // referenced files always exist.
         const merged: LauncherIconsConfig = { ...options.config };
+        // The package's own fallback inset is 16%; the studio standard is 0, so a
+        // blank inset is written explicitly as 0 instead of being omitted and
+        // silently picking up the package default.
+        if (merged.adaptive_icon_foreground_inset === undefined) merged.adaptive_icon_foreground_inset = 0;
         const overwrite = options.overwriteStudioPaths === true;
         if (!merged.image_path || overwrite) merged.image_path = androidPath;
         // Guarantee the platform flags the package needs to generate at all. The

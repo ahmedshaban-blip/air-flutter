@@ -397,9 +397,9 @@ export function getIconSplashViewHtml(): string {
                         iconOptionField({ key: 'adaptive_icon_foreground', label: 'Adaptive foreground', kind: 'path', placeholder: 'assets/icon/foreground.png',
                           hint: 'Transparent 108dp foreground layer.',
                           tooltip: 'Front layer of the Android adaptive icon; supply a 108dp image with the artwork inside the safe 72dp viewport circle. Default: none.' }),
-                        iconOptionField({ key: 'adaptive_icon_foreground_inset', label: 'Foreground inset (%)', kind: 'number', min: 0, max: 50, placeholder: '16',
+                        iconOptionField({ key: 'adaptive_icon_foreground_inset', label: 'Foreground inset (%)', kind: 'number', min: 0, max: 50, placeholder: '0',
                           hint: 'Shrinks the foreground inside the safe zone.',
-                          tooltip: 'Percent of padding added around the adaptive foreground. Default: 16.' }),
+                          tooltip: 'Percent of padding added around the adaptive foreground. Default: 0.' }),
                         iconOptionField({ key: 'adaptive_icon_monochrome', label: 'Monochrome (Android 13+)', kind: 'path', placeholder: 'assets/icon/mono.png',
                           hint: 'Themed icon layer for Android 13+.',
                           tooltip: 'Monochrome image Android 13+ tints for themed icons. Default: none.' })
