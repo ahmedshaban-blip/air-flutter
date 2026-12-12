@@ -59,7 +59,7 @@ described below; its other four tests pass.
 
 | Test | Result | Time | Note |
 |---|---|---|---|
-| `script: test:mcp :: test-mcp-hub` | PASS | 0s | POSIX-only failure: asserts path.isAbsolute() on a Windows fixture path |
+| `script: test:mcp :: test-mcp-hub` | PASS | 1s | POSIX-only failure: asserts path.isAbsolute() on a Windows fixture path |
 | `script: test:mcp :: test/test-mcp-companion` | PASS | 0s |  |
 | `script: test:mcp :: test/test-mcp-dom` | PASS | 0s |  |
 | `script: test:mcp :: test/test-mcp-panel-button` | PASS | 3s |  |
@@ -67,18 +67,18 @@ described below; its other four tests pass.
 | `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
 | `script: test:workflow :: test/test-workflow-dom` | PASS | 1s |  |
 | `script: test:pub-health :: test/test-pub-health` | PASS | 0s |  |
-| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 1s |  |
+| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 0s |  |
 | `script: test:app-identity :: test/test-app-identity-studio` | PASS | 0s |  |
-| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 2s |  |
+| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 3s |  |
 | `script: test:icon-splash :: test/test-panel-webview-listener-order` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-panel-loading-spinner-reduced-motion` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-existing-project` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
@@ -103,21 +103,21 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-studio-surface` | PASS | 0s |  |
 | `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
-| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 4s |  |
+| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 3s |  |
 | `standalone :: test-android-permissions` | PASS | 0s |  |
 | `standalone :: test-apk-size-analyzer` | PASS | 0s |  |
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
 | `standalone :: test-asset-assistant-pubspec-bug` | PASS | 0s |  |
-| `standalone :: test-asset-modal-dom` | PASS | 1s |  |
-| `standalone :: test-asset-preview-roots` | PASS | 0s |  |
+| `standalone :: test-asset-modal-dom` | PASS | 0s |  |
+| `standalone :: test-asset-preview-roots` | PASS | 1s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
 | `standalone :: test-bridge-surface` | PASS | 2s |  |
 | `standalone :: test-bug-report-packager` | PASS | 0s |  |
-| `standalone :: test-code-cleanup-packages` | PASS | 1s |  |
+| `standalone :: test-code-cleanup-packages` | PASS | 0s |  |
 | `standalone :: test-code-cleanup-production-scope` | PASS | 0s |  |
 | `standalone :: test-commented-code-detector` | PASS | 0s |  |
-| `standalone :: test-compat` | PASS | 0s |  |
+| `standalone :: test-compat` | PASS | 1s |  |
 | `standalone :: test-css-fouc-diagnose` | PASS | 0s |  |
 | `standalone :: test-deep-link-intent-studio` | PASS | 0s |  |
 | `standalone :: test-emulator-support` | PASS | 0s |  |
@@ -129,19 +129,19 @@ described below; its other four tests pass.
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
-| `standalone :: test-mcp-regression` | PASS | 94s |  |
+| `standalone :: test-mcp-regression` | PASS | 96s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
 | `standalone :: test-mcp-workspace-scope` | PASS | 0s | POSIX-only failure: same Windows-path assertion |
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
 | `standalone :: test-mirroring-ui` | PASS | 0s |  |
 | `standalone :: test-mock-gps` | PASS | 0s |  |
 | `standalone :: test-network-reset-defaults` | PASS | 1s |  |
-| `standalone :: test-network-state-and-permissions` | PASS | 0s |  |
-| `standalone :: test-new-tools-dom` | PASS | 1s |  |
+| `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
+| `standalone :: test-new-tools-dom` | PASS | 0s |  |
 | `standalone :: test-new-tools-suite` | PASS | 1s |  |
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
-| `standalone :: test-offline-mode-toggle` | PASS | 0s |  |
-| `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
+| `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
+| `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
 | `standalone :: test-panel-nav` | PASS | 2s |  |
 | `standalone :: test-panel-refresh-button` | PASS | 1s |  |
@@ -151,9 +151,9 @@ described below; its other four tests pass.
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
 | `standalone :: test-screen-power` | PASS | 2s |  |
 | `standalone :: test-sidebar-styles` | PASS | 0s |  |
-| `standalone :: test-sidebar-tool-filter` | PASS | 0s |  |
+| `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
-| `standalone :: test-theme-fouc` | PASS | 1s |  |
+| `standalone :: test-theme-fouc` | PASS | 0s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
 | `standalone :: test-panel-code-cleanup-handler-surface` | PASS | 0s |  |
 | `standalone :: test-panel-icon-splash-handler-surface` | PASS | 0s |  |
