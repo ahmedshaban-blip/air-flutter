@@ -74,7 +74,20 @@ No product code was touched, so no pixel, resource or generated file changed.
 
 ## 3. Splits skipped
 
-None recorded yet.
+- **`media/modules/iconSplashModule.js` stops at 557 lines on purpose.** After sixteen
+  splits it holds `initIconSplash` (a single 472-line method that wires every control in
+  the icon and splash studio), `renderIconStudio` (its render counterpart),
+  `generateDensityIcons` and the `ICON_APPEARANCES` constant. What is left is the studio's
+  lifecycle, not a bundle of concerns, so the file is finished: 557 lines, 89% below its
+  5212-line baseline, with thirteen stage modules under `media/modules/iconSplash/`
+  (icon conversion, splash options, icon transforms and appearance, splash preview, dark
+  mode, icon inspection, icon source, splash transform and bake, icon preview drawing,
+  gradient editor, icon export, record hydration, splash studio, icon paint, studio apply,
+  splash source). Breaking `initIconSplash` up would mean rewriting one method body into
+  named bind groups rather than moving a contiguous block: still behaviour-preserving in
+  principle, but a different class of change that needs its own approval, and the Definition
+  of Done allows a documented skip. If it is ever done, do it group by group with the same
+  gate.
 
 ## 4. Follow-ups
 
