@@ -8,7 +8,7 @@ const source = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts'),
   'utf8'
 );
-const openPanelStart = source.indexOf('private async openFlutterPanel()');
+const openPanelStart = source.indexOf('async openFlutterPanel()');
 const listenerIndex = source.indexOf('this.currentPanel.webview.onDidReceiveMessage(', openPanelStart);
 const htmlIndex = source.indexOf('this.currentPanel.webview.html =', openPanelStart);
 // The bridge delegates its dispatch table to this module, so it must load first.

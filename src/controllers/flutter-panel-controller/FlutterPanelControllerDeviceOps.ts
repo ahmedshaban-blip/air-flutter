@@ -18,7 +18,7 @@ import {
   NetworkDevice
 } from '../../domain/android-device-manager';
 import * as appStateKeys from '../../config/global-state-keys';
-import { FlutterPanelControllerDelegates } from './FlutterPanelControllerDelegates';
+import { FlutterPanelControllerHelpers } from './FlutterPanelControllerHelpers';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
@@ -33,23 +33,12 @@ interface Device {
   transport: 'usb' | 'wireless' | 'emulator';
 }
 
-export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelControllerDelegates {
+export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelControllerHelpers {
   protected abstract readonly _onMirroringStateChanged: vscode.EventEmitter<any>;
-  protected abstract getActiveDeviceSerial(...args: any[]): any;
-  protected abstract postStatus(...args: any[]): any;
-  protected abstract pushLocalhostBridgeState(...args: any[]): any;
-  protected abstract showErrorMessage(...args: any[]): any;
-  protected abstract showSuccessMessage(...args: any[]): any;
-  protected abstract showTroubleshootingGuide(...args: any[]): any;
 
-  protected currentPanel!: vscode.WebviewPanel | undefined;
-  protected connectedDevices: Device[] = [];
-  protected usbDevices: Device[] = [];
   protected networkDevices: NetworkDevice[] = [];
   protected adbConnection!: ADBConnection;
-  protected deviceManager!: AndroidDeviceManager;
   protected deviceTools!: DeviceToolsService;
-  protected localhostBridge!: LocalhostBridge;
   protected screenMirrorManager!: ScreenMirrorManager;
   protected screenPower = new ScreenPowerService();
 

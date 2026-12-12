@@ -42,6 +42,7 @@ export abstract class FlutterPanelControllerDelegates extends ADBBaseController 
     super(...args);
   }
 
+  
   protected abstract getInitialProjectPath(): string;
 
   protected abstract readonly compatHandler: PanelCompatHandler;

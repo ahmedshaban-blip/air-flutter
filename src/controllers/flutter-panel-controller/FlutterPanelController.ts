@@ -69,9 +69,9 @@ interface Device {
 // FlutterCommand interface removed - using direct command mapping
 
 export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
-  private screenRecorder = new ScreenRecorder();
-  private recordingTimer?: NodeJS.Timeout;
-  private readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
+  protected screenRecorder = new ScreenRecorder();
+  protected recordingTimer?: NodeJS.Timeout;
+  protected readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
   public readonly onRecordingStateChanged = this._onRecordingStateChanged.event;
   protected readonly _onMirroringStateChanged = new vscode.EventEmitter<MirroringState>();
   public readonly onMirroringStateChanged = this._onMirroringStateChanged.event;
@@ -287,7 +287,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
     return roots;
   }
 
-  private async openFlutterPanel() {
+  protected async openFlutterPanel() {
     console.log('🚀 FlutterPanelController: Opening Air Flutter Panel')
     
     const column = vscode.window.activeTextEditor
@@ -960,25 +960,11 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
     console.log('✅ FlutterPanelController: Panel opened successfully')
   }
 
-  /** Detects the applicationId and forwards it so the wiper card can show it. */
-  private async pushAppStatePackage(deviceId?: string): Promise<void> {
-    const serial = deviceId || this.getActiveDeviceSerial();
-    const projectPath = this.getInitialProjectPath();
-    const detected = projectPath ? AppStateWiper.readApplicationId(projectPath) : undefined;
-    if (detected && !AppStateWiper.isLikelySystemPackage(detected)) {
-      this.currentPanel?.webview.postMessage({
-        command: 'appStatePackageSelected',
-        deviceId: serial,
-        packageId: detected
-      });
-    }
-  }
-
   private getWebviewContent(panel: vscode.WebviewPanel): string {
     return getPanelWebviewContent(this.context, panel, this.extensionVersion);
   }
 
-  private async handleFlutterCommand(commandId: string) {
+  protected async handleFlutterCommand(commandId: string) {
     console.log(`⚡ FlutterPanelController: handleFlutterCommand called for command ID: ${commandId}`)
     
     try {
@@ -1201,322 +1187,18 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
     }
   }
 
-  protected getActiveDeviceSerial(): string | undefined {
-    return this.connectedDevices.find(d => d.status === 'online')?.id ||
-      this.usbDevices.find(d => d.status === 'online')?.id;
-  }
-
-  private getBridgeDevices(): Device[] {
-    return [...this.connectedDevices, ...this.usbDevices].filter(device => device.status === 'online');
-  }
-
-  protected pushLocalhostBridgeState(): void {
-    this.currentPanel?.webview.postMessage({
-      command: 'localhostBridgeState',
-      devices: this.getBridgeDevices(),
-      rules: this.localhostBridge.getRules()
-    });
-  }
-
-  private async refreshLocalhostBridge(): Promise<void> {
-    try {
-      const deviceIds = this.getBridgeDevices().map(device => device.id);
-      if (deviceIds.length > 0) {
-        await this.localhostBridge.refresh(deviceIds);
-      }
-      this.pushLocalhostBridgeState();
-    } catch (error) {
-      this.reportLocalhostBridgeError('Could not inspect reverse ports', error);
-    }
-  }
-
-  private async applyLocalhostBridge(deviceId: string, port: number): Promise<void> {
-    try {
-      this.requireBridgeDevice(deviceId);
-      await this.localhostBridge.apply(deviceId, port);
-      const message = `Localhost tcp:${port} is linked to ${deviceId}.`;
-      this.postStatus(`✅ ${message}`, 'success');
-      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
-    } catch (error) {
-      this.reportLocalhostBridgeError(`Could not link tcp:${port}`, error);
-    }
-  }
-
-  private async removeLocalhostBridge(deviceId: string, port: number): Promise<void> {
-    try {
-      this.requireBridgeDevice(deviceId);
-      await this.localhostBridge.remove(deviceId, port);
-      const message = `Unlinked tcp:${port} from ${deviceId}.`;
-      this.postStatus(`✅ ${message}`, 'success');
-      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
-    } catch (error) {
-      this.reportLocalhostBridgeError(`Could not unlink tcp:${port}`, error);
-    }
-  }
-
-  private async removeAllLocalhostBridges(deviceId: string): Promise<void> {
-    try {
-      this.requireBridgeDevice(deviceId);
-      await this.localhostBridge.removeAll(deviceId);
-      const message = `Removed all reverse ports from ${deviceId}.`;
-      this.postStatus(`✅ ${message}`, 'success');
-      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
-    } catch (error) {
-      this.reportLocalhostBridgeError('Could not remove reverse ports', error);
-    }
-  }
-
-  private requireBridgeDevice(deviceId: string): void {
-    if (!deviceId || !this.getBridgeDevices().some(device => device.id === deviceId)) {
-      throw new Error('Select an online Android device and try again.');
-    }
-  }
-
-  private reportLocalhostBridgeError(prefix: string, error: unknown): void {
-    const detail = error instanceof Error ? error.message : String(error);
-    const message = `${prefix}: ${detail}`;
-    this.postStatus(`❌ ${message}`, 'error');
-    this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'error' });
-    vscode.window.showErrorMessage(message);
-  }
-
-  private notifyRecordingState(isRecording: boolean, duration: number) {
-    this.currentPanel?.webview.postMessage({
-      command: 'recordingState',
-      isRecording,
-      duration
-    });
-    this._onRecordingStateChanged.fire({ isRecording, duration });
-  }
-
-  private async toggleScreenRecording() {
-    const adbPath = await this.deviceManager.getADBExecutable();
-
-    if (this.screenRecorder.isRecording()) {
-      if (this.recordingTimer) {
-        clearInterval(this.recordingTimer);
-        this.recordingTimer = undefined;
-      }
-      this.postStatus('⏹️ Stopping screen recording & finalizing MP4...', 'info');
-
-      try {
-        const rootPath = this.getInitialProjectPath() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        const outputDir = rootPath ? path.join(rootPath, 'screenshots') : path.join(process.cwd(), 'screenshots');
-
-        const videoPath = await this.screenRecorder.stopRecording(adbPath, outputDir);
-
-        this.notifyRecordingState(false, 0);
-
-        this.postStatus(`🎬 Video saved: ${path.basename(videoPath)}`, 'success');
-        const choice = await vscode.window.showInformationMessage(
-          `🎬 Screen recording saved: ${path.basename(videoPath)}`,
-          'Open Video'
-        );
-        if (choice === 'Open Video') {
-          vscode.env.openExternal(vscode.Uri.file(videoPath));
-        }
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        this.showErrorMessage(`Failed to stop recording: ${msg}`);
-        this.postStatus(`❌ Screen recording error: ${msg}`, 'error');
-        this.notifyRecordingState(false, 0);
-      }
-    } else {
-      let serial = this.getActiveDeviceSerial();
-      if (!serial) {
-        await this.refreshConnectedDevices();
-        serial = this.getActiveDeviceSerial();
-      }
-      if (!serial) {
-        this.showErrorMessage('No online device connected to record screen.');
-        return;
-      }
-
-      try {
-        await this.screenRecorder.startRecording(adbPath, serial);
-        this.postStatus('🔴 Screen recording started...', 'info');
-
-        this.notifyRecordingState(true, 0);
-
-        if (this.recordingTimer) {
-          clearInterval(this.recordingTimer);
-        }
-        this.recordingTimer = setInterval(() => {
-          if (!this.screenRecorder.isRecording()) {
-            if (this.recordingTimer) {
-              clearInterval(this.recordingTimer);
-              this.recordingTimer = undefined;
-            }
-            this.notifyRecordingState(false, 0);
-            return;
-          }
-          const duration = this.screenRecorder.getDurationSeconds();
-          this.notifyRecordingState(true, duration);
-        }, 1000);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        this.showErrorMessage(`Failed to start recording: ${msg}`);
-        this.postStatus(`❌ Screen recording error: ${msg}`, 'error');
-      }
-    }
-  }
-
-  protected postStatus(message: string, type: 'info' | 'success' | 'warning' | 'error') {
-    this.currentPanel?.webview.postMessage({
-      command: 'addStatusMessage',
-      message,
-      type
-    });
-  }
-
-  private async runFlutterApp() {
-    console.log('🚀 FlutterPanelController: runFlutterApp called')
-    await this.handleFlutterCommand('runApp');
-  }
   
-  private async runFlutterAppDirect() {
-    console.log('🚀 FlutterPanelController: runFlutterAppDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Run');
-    terminal.show();
-    terminal.sendText('flutter run');
-  }
 
-  // Removed unused methods: buildFlutterApp, hotReload, hotRestart, stopApp
-
-  private async cleanProject() {
-    console.log('🧹 FlutterPanelController: cleanProject called')
-    await this.handleFlutterCommand('cleanProject');
-  }
   
-  private async cleanProjectDirect() {
-    console.log('🧹 FlutterPanelController: cleanProjectDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Clean');
-    terminal.show();
-    terminal.sendText('flutter clean');
-  }
 
-  private async flutterDoctor() {
-    console.log('👨‍⚕️ FlutterPanelController: flutterDoctor called')
-    await this.handleFlutterCommand('runFlutterDoctor');
-  }
   
-  private async flutterDoctorDirect() {
-    console.log('👨‍⚕️ FlutterPanelController: flutterDoctorDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Doctor');
-    terminal.show();
-    terminal.sendText('flutter doctor');
-  }
 
-  private async getPackages() {
-    console.log('📦 FlutterPanelController: getPackages called')
-    await this.handleFlutterCommand('getPackages');
-  }
   
-  private async getPackagesDirect() {
-    console.log('📦 FlutterPanelController: getPackagesDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Packages');
-    terminal.show();
-    terminal.sendText('flutter pub get');
-  }
 
-  private async upgradePackages() {
-    console.log('⬆️ FlutterPanelController: upgradePackages called')
-    await this.handleFlutterCommand('upgradePackages');
-  }
   
-  private async upgradePackagesDirect() {
-    console.log('⬆️ FlutterPanelController: upgradePackagesDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Upgrade Packages');
-    terminal.show();
-    terminal.sendText('flutter pub upgrade');
-  }
 
-  private async buildAPK() {
-    console.log('📱 FlutterPanelController: buildAPK called')
-    await this.handleFlutterCommand('buildAPK');
-  }
   
-  private async buildAPKDirect() {
-    console.log('📱 FlutterPanelController: buildAPKDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Build APK');
-    terminal.show();
-    terminal.sendText('flutter build apk');
-  }
 
-  private async buildAAB() {
-    console.log('📦 FlutterPanelController: buildAAB called')
-    await this.handleFlutterCommand('buildAppBundle');
-  }
   
-  private async buildAABDirect() {
-    console.log('📦 FlutterPanelController: buildAABDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Build AAB');
-    terminal.show();
-    terminal.sendText('flutter build appbundle');
-  }
 
-  // Removed unused methods: analyzeProject, formatCode, injectResources, buildIOS, buildWeb, upgradeFlutterSDK
-
-  protected showSuccessMessage(message: string) {
-    console.log(`✅ FlutterPanelController: Success message: ${message}`)
-    vscode.window.showInformationMessage(message);
-  }
-
-  protected showErrorMessage(message: string) {
-    console.error(`❌ FlutterPanelController: Error message: ${message}`)
-    vscode.window.showErrorMessage(message);
-  }
-
-  protected async showTroubleshootingGuide() {
-    console.log('🔧 FlutterPanelController: Showing troubleshooting guide');
-    
-    const troubleshootingPanel = vscode.window.createWebviewPanel(
-      'airFlutterTroubleshooting',
-      '🔧 Air Flutter - Device Setup Guide',
-      vscode.ViewColumn.One,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [
-          vscode.Uri.joinPath(this.context.extensionUri, 'screenshots'),
-          vscode.Uri.joinPath(this.context.extensionUri, 'media')
-        ]
-      }
-    );
-
-    troubleshootingPanel.webview.html = this.getTroubleshootingContent(troubleshootingPanel);
-
-    troubleshootingPanel.webview.onDidReceiveMessage(
-      async (message) => {
-        switch (message.command) {
-          case 'backToPanel':
-            troubleshootingPanel.dispose();
-            if (this.currentPanel) {
-              this.currentPanel.reveal();
-            } else {
-              this.openFlutterPanel();
-            }
-            break;
-          case 'testConnection':
-            troubleshootingPanel.dispose();
-            await this.connectWirelessDevice();
-            break;
-        }
-      }
-    );
-  }
-
-  private getTroubleshootingContent(panel: vscode.WebviewPanel): string {
-    return getTroubleshootingContent(this.context, panel);
-  }
-
-  private isFlutterProject(workspacePath: string): boolean {
-    try {
-      const pubspecPath = path.join(workspacePath, 'pubspec.yaml');
-      return fs.existsSync(pubspecPath);
-    } catch (error) {
-      console.error('❌ FlutterPanelController: Error checking Flutter project:', error);
-      return false;
-    }
-  }
 }
