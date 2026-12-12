@@ -347,6 +347,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchFlavorsCommand(message)) return;
           if (await this.dispatchAppIdentityCommand(message)) return;
           if (await this.dispatchAgentScaffoldCommand(message)) return;
+          if (await this.dispatchCompatDoctorCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -369,24 +370,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openCompatDoctorModal':
-              await this.openCompatDoctorModal();
-              break;
-            case 'selectCompatProject':
-              await this.selectCompatProject();
-              break;
-            case 'runCompatDoctorScan':
-              await this.handleRunCompatDoctorScan(message.projectPath);
-              break;
-            case 'showCompatDoctorOutput':
-              CompatibilityModule.showOutput();
-              break;
-            case 'applyCompatUpgrades':
-              await this.handleApplyCompatUpgrades(message.projectPath);
-              break;
-            case 'applyCustomStack':
-              await this.handleApplyCustomStack(message.projectPath, message.diffs);
               break;
             case 'runCodeCleanupScan':
               await this.codeCleanupHandler.scan();
@@ -1298,6 +1281,32 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'openMcpHubModal':
               await this.openMcpHubModal();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The CompatDoctor panel commands. Returns true when it handled the message. */
+  private async dispatchCompatDoctorCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openCompatDoctorModal':
+              await this.openCompatDoctorModal();
+        return true;
+      case 'selectCompatProject':
+              await this.selectCompatProject();
+        return true;
+      case 'runCompatDoctorScan':
+              await this.handleRunCompatDoctorScan(message.projectPath);
+        return true;
+      case 'showCompatDoctorOutput':
+              CompatibilityModule.showOutput();
+        return true;
+      case 'applyCompatUpgrades':
+              await this.handleApplyCompatUpgrades(message.projectPath);
+        return true;
+      case 'applyCustomStack':
+              await this.handleApplyCustomStack(message.projectPath, message.diffs);
         return true;
       default:
         return false;
