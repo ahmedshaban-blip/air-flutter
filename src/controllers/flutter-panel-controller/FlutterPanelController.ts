@@ -353,6 +353,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchRuntimePermissionCommand(message)) return;
           if (await this.dispatchDeepLinkCommand(message)) return;
           if (await this.dispatchStorageInspectorCommand(message)) return;
+          if (await this.dispatchDebugOverlaysCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -375,18 +376,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openDebugOverlaysModal':
-              await this.debugOverlaysHandler.openModal();
-              break;
-            case 'getDebugOverlaysState':
-              this.debugOverlaysHandler.postState();
-              break;
-            case 'toggleDebugOverlay':
-              await this.debugOverlaysHandler.toggleOverlay(message.overlay);
-              break;
-            case 'resetDebugOverlays':
-              this.debugOverlaysHandler.resetAll();
               break;
             case 'openMockGpsModal':
               await this.mockGpsHandler.openModal();
@@ -1352,6 +1341,26 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'storageInspectorQueryTable':
               await this.storageInspectorHandler.querySqliteTable(message.serial, message.packageId, message.dbName, message.query);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The DebugOverlays panel commands. Returns true when it handled the message. */
+  private async dispatchDebugOverlaysCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openDebugOverlaysModal':
+              await this.debugOverlaysHandler.openModal();
+        return true;
+      case 'getDebugOverlaysState':
+              this.debugOverlaysHandler.postState();
+        return true;
+      case 'toggleDebugOverlay':
+              await this.debugOverlaysHandler.toggleOverlay(message.overlay);
+        return true;
+      case 'resetDebugOverlays':
+              this.debugOverlaysHandler.resetAll();
         return true;
       default:
         return false;
