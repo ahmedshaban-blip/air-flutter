@@ -269,4 +269,208 @@ assert.strictEqual(byId('localJavaValue').textContent, '21 (via JAVA_HOME)');
 assert.strictEqual(byId('localFlutterChannelBtn').hidden, true);
 assert.strictEqual(byId('localFlutterVersionBtn').disabled, false);
 
+// --- Platform switching -------------------------------------------------
+const platformRadio = value => window.document.querySelector(`input[name="workflowPlatform"][value="${value}"]`);
+const selectPlatform = value => {
+    const radio = platformRadio(value);
+    radio.checked = true;
+    change(radio);
+};
+
+// Android is the default: Android cards visible, platform cards hidden.
+assert.strictEqual(byId('workflowAndroidTargetField').hidden, false);
+assert.strictEqual(byId('workflowAndroidOnlyFields').hidden, false);
+assert.strictEqual(byId('workflowWebFields').hidden, true);
+assert.strictEqual(byId('workflowMacosFields').hidden, true);
+assert.strictEqual(byId('workflowQualityFields').hidden, true);
+
+selectPlatform('web');
+assert.strictEqual(byId('workflowAndroidTargetField').hidden, true);
+assert.strictEqual(byId('workflowAndroidOnlyFields').hidden, true);
+assert.strictEqual(byId('workflowWebFields').hidden, false);
+assert.strictEqual(byId('workflowMacosFields').hidden, true);
+assert.strictEqual(byId('workflowLayoutField').hidden, true);
+
+selectPlatform('macos');
+assert.strictEqual(byId('workflowMacosFields').hidden, false);
+assert.strictEqual(byId('workflowWebFields').hidden, true);
+
+selectPlatform('quality');
+assert.strictEqual(byId('workflowQualityFields').hidden, false);
+assert.strictEqual(byId('workflowMacosFields').hidden, true);
+
+// A web workflow submits its own payload and no Android build target.
+selectPlatform('web');
+byId('workflowWebWasm').checked = true;
+byId('workflowWebBaseHref').value = '/my-app/';
+window.document.querySelector('input[name="workflowWebDeployTarget"][value="pages"]').checked = true;
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const webRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(webRequest.payload.platform, 'web');
+assert.strictEqual(webRequest.payload.webWasm, true);
+assert.strictEqual(webRequest.payload.webBaseHref, '/my-app/');
+assert.strictEqual(webRequest.payload.webDeployTarget, 'pages');
+assert.strictEqual(webRequest.payload.buildMode, window.document.querySelector('input[name="workflowBuildMode"]:checked').value);
+
+// Publishing to releases is refused for non-Android platforms.
+byId('workflowPublishToReleases').checked = true;
+change(byId('workflowPublishToReleases'));
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.match(toasts.at(-1).message, /only available for Android/);
+byId('workflowPublishToReleases').checked = false;
+change(byId('workflowPublishToReleases'));
+
+// The quality gate payload carries its strictness flags.
+selectPlatform('quality');
+byId('workflowQualityUploadCoverage').checked = true;
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const qualityRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(qualityRequest.payload.platform, 'quality');
+assert.strictEqual(qualityRequest.payload.qualityEnforceFormat, true);
+assert.strictEqual(qualityRequest.payload.qualityFatalInfos, true);
+assert.strictEqual(qualityRequest.payload.qualityFatalWarnings, true);
+assert.strictEqual(qualityRequest.payload.qualityUploadCoverage, true);
+
+// Importing a web workflow switches the form to the web platform.
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_web.yml',
+    files: [{ name: 'build_web.yml', matched: true }],
+    settings: { platform: 'web', buildMode: 'release', webWasm: true, webBaseHref: '/repo/', webDeployTarget: 'pages' },
+    warnings: []
+});
+assert.strictEqual(platformRadio('web').checked, true);
+assert.strictEqual(byId('workflowWebFields').hidden, false);
+assert.strictEqual(byId('workflowAndroidOnlyFields').hidden, true);
+assert.strictEqual(byId('workflowWebWasm').checked, true);
+assert.strictEqual(byId('workflowWebBaseHref').value, '/repo/');
+assert.strictEqual(window.document.querySelector('input[name="workflowWebDeployTarget"]:checked').value, 'pages');
+
+// The import request carries the selected platform so the right file is picked.
+workflow.requestWorkflowImport();
+assert.strictEqual(messages.filter(message => message.command === 'importWorkflowSettings').at(-1).payload.platform, 'web');
+
+// Back to Android: the Android cards return.
+selectPlatform('android');
+assert.strictEqual(byId('workflowAndroidOnlyFields').hidden, false);
+assert.strictEqual(byId('workflowAndroidTargetField').hidden, false);
+assert.strictEqual(byId('workflowWebFields').hidden, true);
+
+// --- Optional desktop code signing --------------------------------------
+selectPlatform('windows');
+assert.strictEqual(byId('workflowWindowsSignFields').hidden, false);
+assert.strictEqual(byId('workflowWindowsSecretsBox').hidden, true);
+
+byId('workflowWindowsSign').checked = true;
+change(byId('workflowWindowsSign'));
+assert.strictEqual(byId('workflowWindowsSecretsBox').hidden, false);
+assert.match(byId('workflowWindowsSecretsBox').textContent, /WINDOWS_PFX_BASE64/);
+assert.match(byId('workflowWindowsSecretsBox').textContent, /WINDOWS_PFX_PASSWORD/);
+
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(messages.filter(message => message.command === 'generateWorkflow').at(-1).payload.windowsSign, true);
+
+// macOS: notarization is unavailable until signing is enabled.
+selectPlatform('macos');
+assert.strictEqual(byId('workflowMacosFields').hidden, false);
+assert.strictEqual(byId('workflowMacosSecretsBox').hidden, true);
+assert.strictEqual(byId('workflowMacosNotarizeToggle').hidden, true);
+
+byId('workflowMacosSign').checked = true;
+change(byId('workflowMacosSign'));
+assert.strictEqual(byId('workflowMacosSecretsBox').hidden, false);
+assert.strictEqual(byId('workflowMacosNotarizeToggle').hidden, false);
+assert.match(byId('workflowMacosSecretsBox').textContent, /MACOS_CERTIFICATE_BASE64/);
+assert.strictEqual(byId('workflowMacosNotarizeSecrets').hidden, true);
+
+byId('workflowMacosNotarize').checked = true;
+change(byId('workflowMacosNotarize'));
+assert.strictEqual(byId('workflowMacosNotarizeSecrets').hidden, false);
+assert.match(byId('workflowMacosSecretsBox').textContent, /APPLE_APP_SPECIFIC_PASSWORD/);
+
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const macSignRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(macSignRequest.payload.macosSign, true);
+assert.strictEqual(macSignRequest.payload.macosNotarize, true);
+
+// Turning signing off clears notarization and hides both blocks.
+byId('workflowMacosSign').checked = false;
+change(byId('workflowMacosSign'));
+assert.strictEqual(byId('workflowMacosNotarizeToggle').hidden, true);
+assert.strictEqual(byId('workflowMacosNotarize').checked, false);
+assert.strictEqual(byId('workflowMacosSecretsBox').hidden, true);
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const macUnsignedRequest = messages.filter(message => message.command === 'generateWorkflow').at(-1);
+assert.strictEqual(macUnsignedRequest.payload.macosSign, false);
+assert.strictEqual(macUnsignedRequest.payload.macosNotarize, false);
+
+// Signing options survive an import.
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_windows.yml',
+    files: [{ name: 'build_windows.yml', matched: true }],
+    settings: { platform: 'windows', buildMode: 'release', windowsSign: true },
+    warnings: []
+});
+assert.strictEqual(byId('workflowWindowsSign').checked, true);
+assert.strictEqual(byId('workflowWindowsSecretsBox').hidden, false);
+
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_macos.yml',
+    files: [{ name: 'build_macos.yml', matched: true }],
+    settings: { platform: 'macos', buildMode: 'release', macosSign: true, macosNotarize: true, desktopPackageFormat: 'dmg' },
+    warnings: []
+});
+assert.strictEqual(byId('workflowMacosSign').checked, true);
+assert.strictEqual(byId('workflowMacosNotarize').checked, true);
+assert.strictEqual(byId('workflowMacosNotarizeToggle').hidden, false);
+assert.strictEqual(window.document.querySelector('input[name="workflowDesktopPackageFormat"]:checked').value, 'dmg');
+
+// --- Packaging format selectors -----------------------------------------
+selectPlatform('windows');
+assert.strictEqual(window.document.querySelector('input[name="workflowWindowsPackageFormat"]:checked').value, 'zip');
+window.document.querySelector('input[name="workflowWindowsPackageFormat"][value="all"]').checked = true;
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(messages.filter(message => message.command === 'generateWorkflow').at(-1).payload.windowsPackageFormat, 'all');
+
+selectPlatform('macos');
+// The earlier import test set this to dmg, so only assert the control exists and round-trips.
+assert.ok(window.document.querySelectorAll('input[name="workflowDesktopPackageFormat"]').length === 3);
+window.document.querySelector('input[name="workflowDesktopPackageFormat"][value="pkg"]').checked = true;
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(messages.filter(message => message.command === 'generateWorkflow').at(-1).payload.desktopPackageFormat, 'pkg');
+
+// Packaging formats survive an import.
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_windows.yml',
+    files: [{ name: 'build_windows.yml', matched: true }],
+    settings: { platform: 'windows', buildMode: 'release', windowsPackageFormat: 'msix' },
+    warnings: []
+});
+assert.strictEqual(window.document.querySelector('input[name="workflowWindowsPackageFormat"]:checked').value, 'msix');
+
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_macos.yml',
+    files: [{ name: 'build_macos.yml', matched: true }],
+    settings: { platform: 'macos', buildMode: 'release', desktopPackageFormat: 'pkg' },
+    warnings: []
+});
+assert.strictEqual(window.document.querySelector('input[name="workflowDesktopPackageFormat"]:checked').value, 'pkg');
+
 console.log('Workflow troubleshooting DOM tests passed.');

@@ -25,6 +25,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 windows: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
                 web: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true }
             },
+            // iOS 18+ appearance variants. The active slot's artwork and transform
+            // are swapped into the live editor fields, so every existing control and
+            // the export path are reused unchanged and no appearance can disturb
+            // another. `default` is the base icon every platform uses; Android has
+            // no dark launcher icon, so Dark and Tinted are iOS-only.
+            activeAppearance: 'default',
+            appearanceSlots: {
+                default: { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 },
+                dark: { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 },
+                tinted: { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 }
+            },
             backgroundColor: '#FFFFFF',
             backgroundMode: 'color',
             gradientStops: [
@@ -55,6 +66,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             splashBackgroundColor: '#FFFFFF',
             splashBackgroundImage: null,
             splashBackgroundFit: 'cover',
+            // Dark mode side of the splash studio. Every value starts unset and
+            // inherits from Light until the user changes it; an untouched value
+            // stays out of pubspec.yaml so flutter_native_splash keeps its own
+            // light fallback.
+            splashDark: null,
+            splashDarkBackgroundImage: null,
+            splashDarkColor: null,
+            splashDarkPath: null,
+            splashDarkBackgroundPath: null,
+            splashDarkScale: 45,
+            splashDarkCornerMode: 'original',
+            splashDarkUniformRadius: 16,
+            splashDarkCornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },
+            splashDarkTouched: new Set(),
             splashPreviewTheme: 'light',
             splashPreviewPlatform: 'all',
             splashPreviewSafeZone: true,
@@ -241,6 +266,18 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             });
         });
 
+        document.querySelectorAll('input[name="iconAppearance"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.setActiveAppearance(event.target.value);
+            });
+        });
+        document.getElementById('copyDefaultToDarkBtn')?.addEventListener('click', () => this.copyDefaultAppearanceTo('dark'));
+        document.getElementById('copyDefaultToTintedBtn')?.addEventListener('click', () => this.copyDefaultAppearanceTo('tinted'));
+        document.getElementById('useDefaultArtworkBtn')?.addEventListener('click', () => this.copyDefaultAppearanceTo(this.iconStudioState.activeAppearance));
+        document.getElementById('resetCurrentAppearanceBtn')?.addEventListener('click', () => this.resetActiveAppearance());
+        document.getElementById('resetAllAppearancesBtn')?.addEventListener('click', () => this.resetAllAppearances());
+
         document.querySelectorAll('input[name="iconDeploymentMode"]').forEach(input => {
             input.addEventListener('change', () => {
                 document.querySelectorAll('.is-mode-card').forEach(card => {
@@ -335,13 +372,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
         this.bindSplashPreviewControls();
         this.bindSplashOptions();
+        this.bindSplashDarkControls();
         this.bindLauncherIconsOptions();
         this.syncLauncherIconsVisibility();
         this.syncSplashSourceControls();
 
         const splashBackgroundFileInput = document.getElementById('splashBackgroundFileInput');
-        splashBackgroundFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash-background'));
-        document.getElementById('clearSplashBackgroundBtn')?.addEventListener('click', () => {
+        splashBackgroundFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash-background'));        document.getElementById('clearSplashBackgroundBtn')?.addEventListener('click', () => {
             this.iconStudioState.splashBackgroundImage = null;
             if (splashBackgroundFileInput) splashBackgroundFileInput.value = '';
             const clear = document.getElementById('clearSplashBackgroundBtn');
@@ -497,6 +534,22 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     commitIconStudioSource(target, source) {
+        // While a Dark/Tinted appearance is active, an artwork upload belongs to
+        // that appearance, not the base icon the Default appearance owns.
+        const activeAppearance = this.normalizeIconAppearance(this.iconStudioState.activeAppearance);
+        if (activeAppearance !== 'default' && (target === 'foreground' || target === 'ios')) {
+            const slot = this.iconStudioState.appearanceSlots[activeAppearance];
+            slot[target] = source;
+            if (target === 'foreground') this.iconStudioState.foreground = source;
+            else this.iconStudioState.ios = source;
+            const label = activeAppearance === 'dark' ? 'Dark' : 'Tinted';
+            this.setIconStatus(`Loaded ${label} ${target === 'foreground' ? 'artwork' : 'iOS artwork'}: ${source.displayName}.`);
+            this.iconStudioState.dirty = true;
+            this.hideIconValidationError();
+            this.renderIconStudio();
+            this.syncIconAppearanceControls();
+            return;
+        }
         if (target === 'foreground') {
             this.iconStudioState.foreground = source;
             const dropZone = document.getElementById('iconDropZone');
@@ -536,6 +589,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 status.textContent = `Background: ${source.displayName} — 1024×1024 PNG. Applies to legacy Android and iOS.`;
             }
             this.setIconStatus(`Loaded splash background: ${source.displayName}.`);
+        } else if (target === 'splash-dark') {
+            this.iconStudioState.splashDark = source;
+            this.iconStudioState.splashDarkPath = source.projectPath || source.fileName || 'assets/air_flutter_icon/splash_dark.png';
+            const clear = document.getElementById('clearSplashDarkArtworkBtn');
+            if (clear) clear.hidden = false;
+            this.setIconStatus(`Loaded dark-mode splash artwork: ${source.displayName}.`);
+            this.syncSplashDarkPathFields();
+        } else if (target === 'splash-background-dark') {
+            this.iconStudioState.splashDarkBackgroundImage = source;
+            this.iconStudioState.splashDarkBackgroundPath = source.projectPath || source.fileName || 'assets/air_flutter_icon/splash_background_dark.png';
+            const clear = document.getElementById('clearSplashDarkBackgroundBtn');
+            if (clear) clear.hidden = false;
+            this.setIconStatus(`Loaded dark-mode splash background: ${source.displayName}.`);
+            this.syncSplashDarkPathFields();
         }
         this.iconStudioState.dirty = true;
         this.hideIconValidationError();
@@ -583,7 +650,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             background: ['iconBackgroundFileInput', 'iconDropZone'],
             monochrome: ['iconMonochromeFileInput', 'iconDropZone'],
             splash: ['splashFileInput', 'iconDropZone'],
-            'splash-background': ['splashBackgroundFileInput', 'iconDropZone']
+            'splash-background': ['splashBackgroundFileInput', 'iconDropZone'],
+            'splash-dark': ['splashDarkFileInput', 'iconDropZone'],
+            'splash-background-dark': ['splashDarkBackgroundFileInput', 'iconDropZone']
         }[role] || ['iconDropZone'];
         const isFocusable = element => element
             && typeof element.focus === 'function'
@@ -937,8 +1006,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             || Boolean(this.iconStudioState?.backgroundImage);
         const android = document.getElementById('deployAndroidCheckbox')?.checked === true;
         const ios = document.getElementById('deployIosCheckbox')?.checked === true;
+        // A variant appearance is only applied when it carries its own artwork, so
+        // enabling apply for an empty Dark/Tinted slot would generate a stale icon.
+        const variant = this.normalizeIconAppearance(this.iconStudioState?.activeAppearance);
+        const variantReady = variant === 'default'
+            || Boolean(this.iconStudioState?.appearanceSlots?.[variant]?.foreground);
         const button = document.getElementById('deployNativeIconsBtn');
-        if (button) button.disabled = !valid || !backgroundReady || (!android && !ios) || this.iconStudioState.applying;
+        if (button) button.disabled = !valid || !variantReady || !backgroundReady || (!android && !ios) || this.iconStudioState.applying;
     }
 
     syncIconTransformControls() {
@@ -1099,6 +1173,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
      */
     resolveIconTransform(platform) {
         const state = this.iconStudioState;
+        // While a Dark/Tinted appearance is active it owns the transform: the
+        // artwork and its scale/offset are the variant's, independent of Default.
+        const active = state?.activeAppearance;
+        const appearance = active && active !== 'default' ? state.appearanceSlots?.[active] : null;
+        if (appearance) {
+            return { scale: appearance.scale, offsetX: appearance.offsetX, offsetY: appearance.offsetY };
+        }
         const key = this.normalizeIconTransformPlatform(
             platform === undefined ? this.getActiveIconTransformPlatform() : platform
         );
@@ -1123,8 +1204,21 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     setIconTransform(patch, platform = this.getActiveIconTransformPlatform()) {
         const state = this.iconStudioState;
         if (!state) return;
-        const key = this.normalizeIconTransformPlatform(platform);
         const clamp = (value, kind) => (kind === 'scale' ? this.clampIconScale(value) : this.clampIconOffset(value));
+        // While a variant appearance is active every edit belongs to its slot, so
+        // a Dark scale tweak is never written into the Default transform.
+        const active = state.activeAppearance;
+        const appearance = active && active !== 'default' ? state.appearanceSlots?.[active] : null;
+        if (appearance) {
+            if (typeof patch.scale === 'number') appearance.scale = clamp(patch.scale, 'scale');
+            if (typeof patch.offsetX === 'number') appearance.offsetX = clamp(patch.offsetX, 'offset');
+            if (typeof patch.offsetY === 'number') appearance.offsetY = clamp(patch.offsetY, 'offset');
+            state.dirty = true;
+            this.syncIconTransformControls();
+            this.requestIconStudioRender();
+            return;
+        }
+        const key = this.normalizeIconTransformPlatform(platform);
         const apply = (target, field, kind) => {
             if (typeof patch[field] !== 'number') return;
             target[field] = clamp(patch[field], kind);
@@ -1173,6 +1267,183 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const key = this.normalizeIconTransformPlatform(platform);
         if (key === 'all') return false;
         return this.iconStudioState?.platformTransforms?.[key]?.linkedToAll === false;
+    }
+
+    /* --- iOS 18+ appearance variants (Default / Dark / Tinted) -------------- */
+
+    /** The appearance keys that carry their own artwork. Default is the live fields. */
+    static get ICON_APPEARANCES() {
+        return ['default', 'dark', 'tinted'];
+    }
+
+    normalizeIconAppearance(value) {
+        const key = String(value || 'default').toLowerCase();
+        return AirFlutterIconSplashModule.ICON_APPEARANCES.includes(key) ? key : 'default';
+    }
+
+    /**
+     * Saves the live editor fields back into the slot they came from, so an edit
+     * made while an appearance is active is not lost when another is selected.
+     * `default` has no slot: its fields are the base the other appearances copy.
+     */
+    stashActiveAppearance() {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const slot = state.appearanceSlots?.[state.activeAppearance];
+        if (!slot) return;
+        slot.foreground = state.foreground;
+        slot.ios = state.ios;
+    }
+
+    /**
+     * Switches the editor to an appearance. The live artwork and transform are
+     * replaced by the slot's own, so every control and the preview follow the
+     * active appearance. Android-only modes are unaffected: these slots drive
+     * the iOS export only.
+     */
+    setActiveAppearance(value) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const next = this.normalizeIconAppearance(value);
+        if (next === state.activeAppearance) return;
+        this.stashActiveAppearance();
+        state.activeAppearance = next;
+        const slot = state.appearanceSlots?.[next];
+        if (slot) {
+            state.foreground = slot.foreground;
+            state.ios = slot.ios;
+        }
+        document.querySelectorAll('input[name="iconAppearance"]').forEach(input => {
+            input.checked = input.value === next;
+        });
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.syncIconAppearanceControls();
+        this.renderIconStudio();
+    }
+
+    /** Copies the Default artwork and transform into an appearance slot. */
+    copyDefaultAppearanceTo(value) {
+        const state = this.iconStudioState;
+        const key = this.normalizeIconAppearance(value);
+        if (!state || key === 'default') return;
+        const slot = state.appearanceSlots[key];
+        // Read the Default appearance's stored artwork, not the live fields (which
+        // hold whichever appearance is active right now).
+        const base = state.appearanceSlots.default;
+        const transform = state.platformTransforms.all;
+        slot.foreground = base?.foreground || null;
+        slot.ios = base?.ios || null;
+        slot.scale = transform.scale;
+        slot.offsetX = transform.offsetX;
+        slot.offsetY = transform.offsetY;
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.syncIconAppearanceControls();
+        this.renderIconStudio();
+    }
+
+    /** Clears the active appearance back to its empty starting state. */
+    resetActiveAppearance() {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = state.activeAppearance;
+        if (key === 'default') return;
+        state.appearanceSlots[key] = { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 };
+        state.foreground = null;
+        state.ios = null;
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.syncIconAppearanceControls();
+        this.renderIconStudio();
+    }
+
+    /** Clears every appearance variant, including Default's live artwork. */
+    resetAllAppearances() {
+        const state = this.iconStudioState;
+        if (!state) return;
+        state.appearanceSlots = {
+            dark: { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 },
+            tinted: { foreground: null, ios: null, scale: 100, offsetX: 0, offsetY: 0 }
+        };
+        state.foreground = null;
+        state.ios = null;
+        state.backgroundImage = null;
+        state.monochrome = null;
+        document.getElementById('iconDropZone')?.classList.remove('is-valid', 'is-invalid');
+        const clearIos = document.getElementById('clearIosIconBtn');
+        if (clearIos) clearIos.hidden = true;
+        const clearMono = document.getElementById('clearIconMonochromeBtn');
+        if (clearMono) clearMono.hidden = true;
+        this.setIconStudioControlsEnabled(false);
+        state.dirty = true;
+        this.syncIconTransformControls();
+        this.syncIconAppearanceControls();
+        this.renderIconStudio();
+    }
+
+    /** True when the active appearance is an iOS-only variant (Dark or Tinted). */
+    isVariantAppearanceActive() {
+        return this.normalizeIconAppearance(this.iconStudioState?.activeAppearance) !== 'default';
+    }
+
+    /**
+     * The Dark/Tinted artwork and transforms to persist with a generated record.
+     * Only appearances that actually carry artwork are included, so an untouched
+     * variant never writes an empty slot into the sidecar.
+     */
+    collectAppearanceRecord() {
+        const state = this.iconStudioState;
+        // The active variant's live fields are the source of truth until stashed.
+        this.stashActiveAppearance();
+        const out = {};
+        for (const key of ['dark', 'tinted']) {
+            const slot = state?.appearanceSlots?.[key];
+            if (!slot?.foreground?.dataUrl) continue;
+            out[key] = {
+                foregroundBase64: slot.foreground.dataUrl,
+                scale: slot.scale ?? 100,
+                offsetX: slot.offsetX ?? 0,
+                offsetY: slot.offsetY ?? 0
+            };
+        }
+        return Object.keys(out).length ? out : undefined;
+    }
+
+    /**
+     * Reflects the active appearance in the selector, the actions, and the
+     * explanatory note. The bar is only shown when iOS is a target, since Dark
+     * and Tinted are iOS-only; Android gets its themed icon instead.
+     */
+    syncIconAppearanceControls() {
+        const state = this.iconStudioState;
+        const bar = document.getElementById('iconAppearanceBar');
+        if (!bar || !state) return;
+        const iosTargeted = state.platformTargets?.ios !== false;
+        bar.hidden = !iosTargeted;
+        const active = this.normalizeIconAppearance(state.activeAppearance);
+        document.querySelectorAll('input[name="iconAppearance"]').forEach(input => {
+            input.checked = input.value === active;
+        });
+        const variant = active !== 'default';
+        const note = document.getElementById('iconAppearanceNote');
+        if (note) {
+            note.textContent = variant
+                ? `${active === 'dark' ? 'Dark' : 'Tinted'} is an iOS 18+ appearance. Its artwork and transform are independent — Android keeps your themed icon.`
+                : 'Default drives every platform. Dark and Tinted are optional iOS 18+ variants.';
+        }
+        const resetCurrent = document.getElementById('resetCurrentAppearanceBtn');
+        if (resetCurrent) resetCurrent.hidden = !variant;
+        const resetAll = document.getElementById('resetAllAppearancesBtn');
+        if (resetAll) resetAll.hidden = !iosTargeted;
+        const actions = document.getElementById('iconAppearanceActions');
+        if (actions) actions.hidden = !iosTargeted;
+        const copyDark = document.getElementById('copyDefaultToDarkBtn');
+        if (copyDark) copyDark.hidden = active !== 'dark';
+        const copyTinted = document.getElementById('copyDefaultToTintedBtn');
+        if (copyTinted) copyTinted.hidden = active !== 'tinted';
+        const useDefault = document.getElementById('useDefaultArtworkBtn');
+        if (useDefault) useDefault.hidden = !variant;
     }
 
     getIconInspectionSize(canvas) {
@@ -1354,6 +1625,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     renderIconStudio() {
         if (!this.iconStudioState) return;
         const activeTransform = this.resolveIconTransform(this.getActiveIconTransformPlatform());
+        this.syncIconAppearanceControls();
         document.getElementById('iconScaleOutput').textContent = `${activeTransform.scale}%`;
         document.getElementById('iconOffsetXOutput').textContent = `${activeTransform.offsetX}%`;
         document.getElementById('iconOffsetYOutput').textContent = `${activeTransform.offsetY}%`;
@@ -1407,6 +1679,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     getSplashSource() {
+        // In dark preview theme, a dedicated dark logo wins; otherwise the value
+        // is inherited from the light source (per Q13: the light logo is reused).
+        if (this.iconStudioState?.splashPreviewTheme === 'dark' && this.iconStudioState.splashDark) {
+            return this.iconStudioState.splashDark;
+        }
         return this.iconStudioState.splashUseAppIcon
             ? this.iconStudioState.foreground
             : this.iconStudioState.splash;
@@ -1519,7 +1796,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const touched = this.splashTouched || new Set();
         const config = {};
         if (!panel) return config;
-        panel.querySelectorAll('[data-splash-key]').forEach(field => {
+        const roots = [panel, document.getElementById('splashDarkControls')].filter(Boolean);
+        roots.forEach(root => root.querySelectorAll('[data-splash-key]').forEach(field => {
             const key = field.dataset.splashKey;
             const kind = field.dataset.splashKind;
             let value;
@@ -1553,7 +1831,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             } else {
                 config[key] = value;
             }
-        });
+        }));
         return this.mergePlatformSplashPaths(config);
     }
 
@@ -1587,6 +1865,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         assign('image_android', this.splashBakePaths.legacyIos);
         assign('image_ios', this.splashBakePaths.legacyIos);
         assign('android_12.image', this.splashBakePaths.android12);
+        // Dark artwork: written only when the studio actually produced a dark
+        // asset, so an untouched dark mode keeps flutter_native_splash's light
+        // fallback instead of pinning a redundant path.
+        if (this.iconStudioState?.splashDarkPath) assign('image_dark', this.iconStudioState.splashDarkPath);
+        if (this.iconStudioState?.splashDarkBackgroundPath) assign('background_image_dark', this.iconStudioState.splashDarkBackgroundPath);
         return config;
     }
 
@@ -1753,6 +2036,18 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             const p = `${assetDir}/${platforms.ios.filename}`;
             this.platformBakePaths.ios = p;
             assign('image_path_ios', p);
+        }
+        // iOS 18+ appearance paths. The package reads these two keys directly, so
+        // the baked dark/tinted masters are pointed at here.
+        if (platforms.ios_dark) {
+            const p = `${assetDir}/${platforms.ios_dark.filename}`;
+            this.platformBakePaths.ios_dark = p;
+            assign('image_path_ios_dark_transparent', p);
+        }
+        if (platforms.ios_tinted) {
+            const p = `${assetDir}/${platforms.ios_tinted.filename}`;
+            this.platformBakePaths.ios_tinted = p;
+            assign('image_path_ios_tinted_grayscale', p);
         }
         if (platforms.macos) {
             const p = `${assetDir}/${platforms.macos.filename}`;
@@ -2119,7 +2414,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         };
 
         const baseColor = String(this.iconStudioState.splashBackgroundColor || '#FFFFFF').toUpperCase();
-        const darkColor = color('color_dark');
+        const darkColor = this.iconStudioState.splashDarkColor || color('color_dark');
         const windowColor = theme === 'dark'
             ? color('android_12.color_dark') || color('android_12.color')
             : color('android_12.color');
@@ -2348,6 +2643,18 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.querySelectorAll('.is-splash-preview-card').forEach(card => {
             card.querySelector('.is-phone-preview')?.classList.toggle('is-splash-preview-dark', dark);
         });
+        this.syncSplashDarkBlockVisibility();
+    }
+
+    /**
+     * Shows the dark editing block only while the Dark preview theme is active,
+     * so Light and Dark never compete for the same controls.
+     */
+    syncSplashDarkBlockVisibility() {
+        const dark = this.iconStudioState?.splashPreviewTheme === 'dark';
+        const block = document.getElementById('splashDarkControls');
+        if (block) block.hidden = !dark;
+        if (dark) this.syncSplashDarkControls();
     }
 
     /** States the dp math currently on screen, so the preview is self-explaining. */
@@ -2367,6 +2674,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             input.addEventListener('change', event => {
                 if (!event.target.checked) return;
                 this.iconStudioState.splashPreviewTheme = event.target.value === 'dark' ? 'dark' : 'light';
+                this.syncSplashDarkBlockVisibility();
                 this.redrawSplashPreviews();
             });
         });
@@ -2410,6 +2718,219 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
+     * Wires the dark-mode splash controls: uploads, colour, artwork scale and
+     * corners. Every control marks its value as touched so an untouched field
+     * stays omitted from pubspec.yaml and keeps inheriting from Light.
+     */
+    bindSplashDarkControls() {
+        const darkFile = document.getElementById('splashDarkFileInput');
+        darkFile?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash-dark'));
+        const darkBackgroundFile = document.getElementById('splashDarkBackgroundFileInput');
+        darkBackgroundFile?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash-background-dark'));
+
+        document.getElementById('clearSplashDarkArtworkBtn')?.addEventListener('click', () => {
+            this.iconStudioState.splashDark = null;
+            this.iconStudioState.splashDarkPath = null;
+            if (darkFile) darkFile.value = '';
+            const clear = document.getElementById('clearSplashDarkArtworkBtn');
+            if (clear) clear.hidden = true;
+            this.syncSplashDarkPathFields();
+            this.splashPreviewAssetCache = null;
+            this.renderIconStudio();
+        });
+        document.getElementById('clearSplashDarkBackgroundBtn')?.addEventListener('click', () => {
+            this.iconStudioState.splashDarkBackgroundImage = null;
+            this.iconStudioState.splashDarkBackgroundPath = null;
+            if (darkBackgroundFile) darkBackgroundFile.value = '';
+            const clear = document.getElementById('clearSplashDarkBackgroundBtn');
+            if (clear) clear.hidden = true;
+            this.syncSplashDarkPathFields();
+            this.renderIconStudio();
+        });
+
+        const darkColorInput = document.getElementById('splashBgColorDarkInput');
+        const darkColorText = document.getElementById('splashBgColorDarkText');
+        const syncDarkColor = raw => {
+            const value = String(raw || '').trim().toUpperCase();
+            if (!/^#[0-9A-F]{6}$/.test(value)) return false;
+            this.iconStudioState.splashDarkColor = value;
+            this.iconStudioState.splashDarkTouched.add('color_dark');
+            this.markSplashDarkTouched();
+            if (darkColorInput) darkColorInput.value = value;
+            if (darkColorText) darkColorText.value = value;
+            this.redrawSplashPreviews();
+            return true;
+        };
+        darkColorInput?.addEventListener('input', event => syncDarkColor(event.target.value));
+        darkColorText?.addEventListener('input', event => syncDarkColor(event.target.value));
+
+        document.getElementById('splashDarkScaleInput')?.addEventListener('input', event => {
+            this.setSplashDarkTransform({ scale: Number(event.target.value) });
+        });
+        document.querySelectorAll('input[name="splashDarkCornerMode"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.setSplashDarkTransform({ cornerMode: event.target.value });
+            });
+        });
+        document.getElementById('splashDarkUniformRadiusInput')?.addEventListener('input', event => {
+            this.setSplashDarkTransform({ cornerRadius: Number(event.target.value) });
+        });
+        const darkRadiusFields = {
+            splashDarkCornerTopLeftInput: 'topLeft',
+            splashDarkCornerTopRightInput: 'topRight',
+            splashDarkCornerBottomRightInput: 'bottomRight',
+            splashDarkCornerBottomLeftInput: 'bottomLeft'
+        };
+        Object.entries(darkRadiusFields).forEach(([id, corner]) => {
+            document.getElementById(id)?.addEventListener('input', event => {
+                const radii = { ...(this.iconStudioState.splashDarkCornerRadii || {}) };
+                radii[corner] = Number(event.target.value);
+                this.setSplashDarkTransform({ cornerRadii: radii });
+            });
+        });
+
+        document.getElementById('resetSplashDarkBtn')?.addEventListener('click', () => this.resetSplashDark());
+        this.syncSplashDarkControls();
+    }
+
+    /** Marks the dark panel as carrying at least one override. */
+    markSplashDarkTouched() {
+        const hint = document.getElementById('splashDarkInheritHint');
+        if (hint) hint.textContent = 'Dark mode overrides are active; unset values still inherit from Light.';
+    }
+
+    /** Mirrors the hidden path fields onto the generated dark asset paths. */
+    syncSplashDarkPathFields() {
+        const artwork = document.getElementById('splashDarkPathInput');
+        if (artwork) artwork.value = this.iconStudioState.splashDarkPath || '';
+        const background = document.getElementById('splashDarkBackgroundPathInput');
+        if (background) background.value = this.iconStudioState.splashDarkBackgroundPath || '';
+    }
+
+    /** Resolves the dark transform, falling back to the light transform when untouched. */
+    resolveSplashDarkTransform() {
+        const state = this.iconStudioState;
+        if (!this.splashDarkHasOverrides()) {
+            // Read the light flat fields directly (not via resolveSplashTransform,
+            // which would recurse because the dark theme redirects `all` here).
+            return {
+                scale: state?.splashScale ?? 45,
+                cornerMode: state?.splashCornerMode || 'original',
+                cornerRadius: state?.splashUniformRadius ?? 16,
+                cornerRadii: { ...(state?.splashCornerRadii || {}) }
+            };
+        }
+        return {
+            scale: this.clampSplashScale(state.splashDarkScale ?? 45),
+            cornerMode: state.splashDarkCornerMode || 'original',
+            cornerRadius: this.clampSplashCornerRadius(state.splashDarkUniformRadius ?? 16),
+            cornerRadii: { ...(state.splashDarkCornerRadii || {}) }
+        };
+    }
+
+    /** True when any dark-specific value is set (colour, image, or transform). */
+    splashDarkHasOverrides() {
+        const state = this.iconStudioState;
+        return Boolean(state?.splashDark || state?.splashDarkBackgroundImage || state?.splashDarkColor)
+            || state?.splashDarkTouched?.has('transform') === true;
+    }
+
+    /** Writes a dark transform patch and marks the transform as overridden. */
+    setSplashDarkTransform(patch = {}) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        if (typeof patch.scale === 'number') {
+            const numeric = Number(patch.scale);
+            state.splashDarkScale = Math.min(100, Math.max(20, Number.isFinite(numeric) ? Math.round(numeric) : state.splashDarkScale));
+        }
+        if (typeof patch.cornerMode === 'string') state.splashDarkCornerMode = patch.cornerMode;
+        if (typeof patch.cornerRadius === 'number') state.splashDarkUniformRadius = this.clampSplashCornerRadius(patch.cornerRadius);
+        if (patch.cornerRadii) {
+            state.splashDarkCornerRadii = {
+                topLeft: this.clampSplashCornerRadius(patch.cornerRadii.topLeft),
+                topRight: this.clampSplashCornerRadius(patch.cornerRadii.topRight),
+                bottomRight: this.clampSplashCornerRadius(patch.cornerRadii.bottomRight),
+                bottomLeft: this.clampSplashCornerRadius(patch.cornerRadii.bottomLeft)
+            };
+        }
+        state.splashDarkTouched.add('transform');
+        state.dirty = true;
+        this.splashPreviewAssetCache = null;
+        this.markSplashDarkTouched();
+        this.syncSplashDarkControls();
+        this.renderIconStudio();
+    }
+
+    /** Clears every dark override so the splash falls back to Light entirely. */
+    resetSplashDark() {
+        const state = this.iconStudioState;
+        if (!state) return;
+        state.splashDark = null;
+        state.splashDarkBackgroundImage = null;
+        state.splashDarkColor = null;
+        state.splashDarkPath = null;
+        state.splashDarkBackgroundPath = null;
+        state.splashDarkScale = 45;
+        state.splashDarkCornerMode = 'original';
+        state.splashDarkUniformRadius = 16;
+        state.splashDarkCornerRadii = { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 };
+        state.splashDarkTouched = new Set();
+        const colorInput = document.getElementById('splashBgColorDarkInput');
+        if (colorInput) colorInput.value = '#000000';
+        const colorText = document.getElementById('splashBgColorDarkText');
+        if (colorText) colorText.value = '';
+        const artworkInput = document.getElementById('splashDarkFileInput');
+        if (artworkInput) artworkInput.value = '';
+        const backgroundInput = document.getElementById('splashDarkBackgroundFileInput');
+        if (backgroundInput) backgroundInput.value = '';
+        const clearArtwork = document.getElementById('clearSplashDarkArtworkBtn');
+        if (clearArtwork) clearArtwork.hidden = true;
+        const clearBackground = document.getElementById('clearSplashDarkBackgroundBtn');
+        if (clearBackground) clearBackground.hidden = true;
+        const hint = document.getElementById('splashDarkInheritHint');
+        if (hint) hint.textContent = 'Everything here inherits from Light until you change it.';
+        this.syncSplashDarkPathFields();
+        state.dirty = true;
+        this.splashPreviewAssetCache = null;
+        this.syncSplashDarkControls();
+        this.renderIconStudio();
+    }
+
+    /** Pushes the resolved dark transform and colour onto the dark controls. */
+    syncSplashDarkControls() {
+        if (!this.iconStudioState) return;
+        const transform = this.resolveSplashDarkTransform();
+        const scaleInput = document.getElementById('splashDarkScaleInput');
+        if (scaleInput && document.activeElement !== scaleInput) scaleInput.value = String(transform.scale);
+        const scaleOutput = document.getElementById('splashDarkScaleOutput');
+        if (scaleOutput) scaleOutput.textContent = `${transform.scale}%`;
+
+        const uniformInput = document.getElementById('splashDarkUniformRadiusInput');
+        if (uniformInput && document.activeElement !== uniformInput) uniformInput.value = String(transform.cornerRadius);
+        const uniformOutput = document.getElementById('splashDarkUniformRadiusOutput');
+        if (uniformOutput) uniformOutput.textContent = `${transform.cornerRadius}%`;
+
+        const mode = document.querySelector(`input[name="splashDarkCornerMode"][value="${transform.cornerMode}"]`);
+        if (mode && !mode.checked) mode.checked = true;
+        const radii = transform.cornerRadii || {};
+        const setRadiusField = (id, value) => {
+            const field = document.getElementById(id);
+            if (field && document.activeElement !== field) field.value = String(value ?? 0);
+        };
+        setRadiusField('splashDarkCornerTopLeftInput', radii.topLeft);
+        setRadiusField('splashDarkCornerTopRightInput', radii.topRight);
+        setRadiusField('splashDarkCornerBottomRightInput', radii.bottomRight);
+        setRadiusField('splashDarkCornerBottomLeftInput', radii.bottomLeft);
+        // The light corner panels are driven by syncSplashCornerControls; the
+        // dark ones use the same mode values but their own element ids.
+        const darkUniform = document.getElementById('splashDarkUniformCornerControls');
+        const darkCustom = document.getElementById('splashDarkCustomCornerControls');
+        if (darkUniform) darkUniform.hidden = transform.cornerMode !== 'uniform';
+        if (darkCustom) darkCustom.hidden = transform.cornerMode !== 'custom';
+    }
+
+    /**
      * Bakes one platform's square splash asset with an explicit transform.
      *
      * This is the exported twin of the live phone preview: it uses the same
@@ -2417,12 +2938,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
      * on-screen mockup are 1:1 by construction. `size` is the asset's native
      * square (`1152` for Android 12+, `1024` for Legacy / iOS).
      */
-    bakeSplashAsset(size, platform, transform) {
+    bakeSplashAsset(size, platform, transform, sourceOverride) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const context = canvas.getContext('2d');
-        const source = this.getSplashSource();
+        const source = sourceOverride || this.getSplashSource();
         if (!context || !source?.image) return canvas;
         const t = transform || this.resolveSplashTransform(platform);
         // `scale` is a percentage of the platform's visible window, so the drawn
@@ -2449,23 +2970,49 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
      * render an unclipped 4× raster, so theirs is a 1024 px square.
      */
     collectSplashBakedAssets() {
-        const source = this.getSplashSource();
-        if (!source?.image) return {};
+        const state = this.iconStudioState;
+        // Light masters must never pick up the dark theme redirect, so they read
+        // the light source / transform directly instead of through the
+        // theme-aware helpers. The light transform stays per-platform.
+        const lightSource = state.splashUseAppIcon ? state.foreground : state.splash;
+        if (!lightSource?.image) return {};
+        const lightTransform = platform => this.resolveSplashTransformForTheme(platform, 'light');
         const android12Size = this.splashAssetSize('android12');
-        return {
+        const bake = (size, platform, source, transform) =>
+            this.bakeSplashAsset(size, platform, transform, source).toDataURL('image/png');
+        const assets = {
             android12: {
                 filename: 'splash_android12.png',
                 size: android12Size,
-                base64Png: this.bakeSplashAsset(android12Size, 'android12').toDataURL('image/png'),
-                transform: this.resolveSplashTransform('android12')
+                base64Png: bake(android12Size, 'android12', lightSource, lightTransform('android12')),
+                transform: lightTransform('android12')
             },
             legacyIos: {
                 filename: 'splash_legacy_ios.png',
                 size: 1024,
-                base64Png: this.bakeSplashAsset(1024, 'legacyIos').toDataURL('image/png'),
-                transform: this.resolveSplashTransform('legacyIos')
+                base64Png: bake(1024, 'legacyIos', lightSource, lightTransform('legacyIos')),
+                transform: lightTransform('legacyIos')
             }
         };
+        // Dark masters: baked only when dark has any override, using the dark logo
+        // or (falling back) the light logo with the dark transform.
+        if (this.splashDarkHasOverrides()) {
+            const darkSource = state.splashDark?.image ? state.splashDark : lightSource;
+            const darkTransform = this.resolveSplashDarkTransform();
+            assets.darkAndroid12 = {
+                filename: 'splash_dark_android12.png',
+                size: android12Size,
+                base64Png: bake(android12Size, 'android12', darkSource, darkTransform),
+                transform: darkTransform
+            };
+            assets.darkLegacyIos = {
+                filename: 'splash_dark_legacy_ios.png',
+                size: 1024,
+                base64Png: bake(1024, 'legacyIos', darkSource, darkTransform),
+                transform: darkTransform
+            };
+        }
+        return assets;
     }
 
     createSplashAssetCanvas(size) {
@@ -2556,18 +3103,32 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
      */
     resolveSplashTransform(platform) {
         const state = this.iconStudioState;
+        // In the dark preview theme the dark transform replaces the light one, so
+        // previews and bakes pick it up automatically. Dark is deliberately a
+        // single transform for every platform (Q5).
+        if (state?.splashPreviewTheme === 'dark') return this.resolveSplashDarkTransform();
+        return this.resolveSplashTransformForTheme(platform, 'light');
+    }
+
+    /**
+     * The light-theme splash transform for a platform, resolved from the
+     * per-platform model. Kept separate from `resolveSplashTransform` so the
+     * light bake never picks up the dark-theme redirect.
+     */
+    resolveSplashTransformForTheme(platform, theme) {
+        const state = this.iconStudioState;
         const key = this.normalizeSplashTransformPlatform(
             platform === undefined ? this.getActiveSplashTransformPlatform() : platform
         );
         const transforms = state?.splashPlatformTransforms || {};
-        // `all` reads the flat fields directly, so legacy writes to splashScale /
-        // splashCornerMode keep flowing through the platform model.
-        const all = {
-            scale: state?.splashScale ?? 45,
-            cornerMode: state?.splashCornerMode || 'original',
-            cornerRadius: state?.splashUniformRadius ?? 16,
-            cornerRadii: state?.splashCornerRadii || {}
-        };
+        const all = theme === 'dark'
+            ? this.resolveSplashDarkTransform()
+            : {
+                scale: state?.splashScale ?? 45,
+                cornerMode: state?.splashCornerMode || 'original',
+                cornerRadius: state?.splashUniformRadius ?? 16,
+                cornerRadii: state?.splashCornerRadii || {}
+            };
         const snapshot = source => ({
             scale: source.scale,
             cornerMode: source.cornerMode || 'original',
@@ -2911,13 +3472,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const android12 = baked.android12;
         const backgroundImage = this.iconStudioState.splashBackgroundImage;
         const background = backgroundImage ? this.createSplashBackgroundCanvas(1024).toDataURL('image/png') : undefined;
+        const darkBackground = this.iconStudioState.splashDarkBackgroundImage
+            ? this.createSplashBackgroundCanvas(1024, this.iconStudioState.splashDarkBackgroundImage).toDataURL('image/png')
+            : undefined;
         this.sendMessage('applySplashStudio', {
             imageBase64: legacy.base64Png,
             android12ImageBase64: android12?.base64Png,
             android12ImageSize: android12?.size,
+            darkImageBase64: baked.darkLegacyIos?.base64Png,
+            darkAndroid12ImageBase64: baked.darkAndroid12?.base64Png,
+            darkAndroid12ImageSize: baked.darkAndroid12?.size,
             backgroundColorHex: this.iconStudioState.splashBackgroundColor,
             fullscreen: document.getElementById('splashFullscreenCheckbox')?.checked !== false,
             backgroundImageBase64: background,
+            darkBackgroundImageBase64: darkBackground,
             backgroundFit: this.iconStudioState.splashBackgroundFit,
             config: this.collectSplashConfig(),
             configTarget: this.getSplashConfigTarget(),
@@ -2928,7 +3496,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 splashCornerMode: this.iconStudioState.splashCornerMode,
                 splashUniformRadius: this.iconStudioState.splashUniformRadius,
                 splashCornerRadii: { ...this.iconStudioState.splashCornerRadii },
+                // shortcut: per-platform splash transforms are sent but the host
+                // ignores them; fix the host + SplashAssetRecord before relying on it.
                 splashPlatformTransforms: JSON.parse(JSON.stringify(this.iconStudioState.splashPlatformTransforms)),
+                splashDarkScale: this.iconStudioState.splashDarkScale,
+                splashDarkCornerMode: this.iconStudioState.splashDarkCornerMode,
+                splashDarkUniformRadius: this.iconStudioState.splashDarkUniformRadius,
+                splashDarkCornerRadii: { ...this.iconStudioState.splashDarkCornerRadii },
+                darkArtworkBase64: this.iconStudioState.splashDark?.dataUrl,
                 artworkBase64: this.iconStudioState.splashUseAppIcon ? undefined : this.iconStudioState.splash?.dataUrl
             }
         });
@@ -2938,12 +3513,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
      * Bakes the splash background image into a square PNG using the chosen fit.
      * flutter_native_splash has no fit key, so the fit is applied here.
      */
-    createSplashBackgroundCanvas(size) {
+    createSplashBackgroundCanvas(size, sourceOverride) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const context = canvas.getContext('2d');
-        const source = this.iconStudioState.splashBackgroundImage;
+        const source = sourceOverride || this.iconStudioState.splashBackgroundImage;
         if (!context || !source) return canvas;
         const image = source.image;
         const fit = this.iconStudioState.splashBackgroundFit || 'cover';
@@ -3831,7 +4406,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
         this.setIconStatus('Rendering final assets from the approved preview...', 'info');
         try {
-            const applyAndroid = document.getElementById('deployAndroidCheckbox')?.checked === true;
+            const variantActive = this.isVariantAppearanceActive();
+            const activeAppearance = this.normalizeIconAppearance(this.iconStudioState.activeAppearance);
+            // A Dark/Tinted appearance is iOS-only: Android keeps its themed icon,
+            // so the variant apply never touches Android assets.
+            const applyAndroid = !variantActive && document.getElementById('deployAndroidCheckbox')?.checked === true;
             const applyIos = document.getElementById('deployIosCheckbox')?.checked === true;
             const mode = document.querySelector('input[name="iconDeploymentMode"]:checked')?.value || 'native';
             const gradientMode = this.iconStudioState.backgroundMode === 'gradient';
@@ -3854,7 +4433,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     backgroundBase64: this.iconStudioState.backgroundMode === 'image'
                         ? this.iconStudioState.backgroundImage?.dataUrl
                         : undefined,
-                    monochromeBase64: this.iconStudioState.monochrome?.dataUrl
+                    monochromeBase64: this.iconStudioState.monochrome?.dataUrl,
+                    // Persist the appearance artwork so Dark/Tinted survive a reload
+                    // and stay independently re-editable.
+                    appearanceSlots: this.collectAppearanceRecord()
                 }
             };
             if (applyAndroid) {
@@ -3870,8 +4452,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 }
             }
             if (applyIos) {
-                payload.iosIcons = this.generateIosIconSet();
-                payload.iosMasterBase64 = this.renderIconExport(1024, 'ios');
+                // The base catalog is always written so the default icon survives a
+                // variant apply; the variant adds its own appearance-tagged set.
+                payload.iosIcons = this.generateIosIconSet('default');
+                payload.iosMasterBase64 = this.renderIconExport(1024, 'ios', 'default');
+                if (variantActive) {
+                    if (activeAppearance === 'dark') payload.iosDarkIcons = this.generateIosIconSet('dark');
+                    else payload.iosTintedIcons = this.generateIosIconSet('tinted');
+                }
             }
             if (mode === 'packages') {
                 payload.launcherIconsConfig = this.collectLauncherIconsConfig();
@@ -3916,7 +4504,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         return definitions.map(([density, size]) => ({ density, base64Png: this.renderIconExport(size, kind) }));
     }
 
-    generateIosIconSet() {
+    generateIosIconSet(appearance = 'default') {
+        const suffix = appearance === 'default' ? '' : `-${appearance}`;
         const definitions = [
             ['Icon-App-20x20@2x.png', 'iphone', '20x20', '2x', 40],
             ['Icon-App-20x20@3x.png', 'iphone', '20x20', '3x', 60],
@@ -3938,11 +4527,16 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             ['Icon-App-1024x1024@1x.png', 'ios-marketing', '1024x1024', '1x', 1024]
         ];
         return definitions.map(([filename, idiom, sizeName, scale, pixels]) => ({
-            filename,
+            // Variants share the marketing 1024 name across appearances, so a
+            // distinct filename per appearance keeps the PNGs from colliding.
+            filename: appearance === 'default'
+                ? filename
+                : filename.replace(/\.png$/, `${suffix}.png`),
             idiom,
             size: sizeName,
             scale,
-            base64Png: this.renderIconExport(pixels, 'ios')
+            base64Png: this.renderIconExport(pixels, 'ios', appearance),
+            ...(appearance === 'default' ? {} : { appearance })
         }));
     }
 
@@ -4029,12 +4623,45 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             base64Png: this.bakePlatformIcon(1024, 'web', 'foreground', this.resolveIconTransform('web')),
             transform: this.resolveIconTransform('web')
         };
+        // iOS 18+ appearance masters. Only baked when the user supplied artwork;
+        // a variant with no artwork is omitted so its config path stays blank.
+        for (const appearance of ['dark', 'tinted']) {
+            if (!state.appearanceSlots?.[appearance]?.foreground?.image) continue;
+            baked[`ios_${appearance}`] = {
+                filename: `icon_ios_${appearance}.png`,
+                base64Png: this.bakeAppearanceIcon(1024, appearance, this.resolveIconTransform('ios')),
+                transform: this.resolveIconTransform('ios')
+            };
+        }
         return baked;
     }
 
-    renderIconExport(size, kind) {
+    renderIconExport(size, kind, appearance = 'default') {
         const platform = kind === 'ios' ? 'ios' : 'android';
+        // A variant appearance carries its own artwork and never flattens: the
+        // iOS dark source is expected to be transparent, and the tinted source is
+        // a grayscale image the system recolours.
+        if (appearance !== 'default') {
+            return this.bakeAppearanceIcon(size, appearance, this.resolveIconTransform('ios'));
+        }
         return this.bakePlatformIcon(size, platform, kind, this.resolveIconTransform(platform));
+    }
+
+    /**
+     * Bakes one appearance's `1024×1024` (or density) iOS master from its own
+     * artwork, over its own background if one is set. Alpha is preserved: iOS 18
+     * dark and tinted artwork are allowed to be transparent.
+     */
+    bakeAppearanceIcon(size, appearance, transform) {
+        const slot = this.iconStudioState.appearanceSlots?.[appearance];
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        if (!slot?.foreground?.image || !context) return canvas.toDataURL('image/png');
+        this.drawIconBackground(context, size);
+        this.drawIconForeground(context, size, slot.foreground.image, null, transform);
+        return canvas.toDataURL('image/png');
     }
 
     handleIconStudioProjectInfo(message) {
@@ -4082,6 +4709,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
                 : '';
         }
+        // If iOS is not a target the appearance bar hides; force the editor back
+        // to Default so a stale Dark/Tinted selection cannot block apply.
+        if (!hasIos && this.normalizeIconAppearance(this.iconStudioState.activeAppearance) !== 'default') {
+            this.setActiveAppearance('default');
+        }
+        this.syncIconAppearanceControls();
         this.updateIconApplyAvailability();
     }
 
@@ -4202,6 +4835,43 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
     }
 
+    /**
+     * Restores the persisted Dark and Tinted artwork into their slots. Slots are
+     * written directly (not through the upload path) so they never leak into the
+     * Default appearance, which owns the base fields.
+     */
+    hydrateAppearancesFromRecord(record) {
+        const slots = record?.appearanceSlots;
+        const urls = record?.appearanceDataUrls;
+        if (!slots && !urls) return;
+        for (const key of ['dark', 'tinted']) {
+            const stored = slots?.[key];
+            const dataUrl = urls?.[key];
+            if (!stored && !dataUrl) continue;
+            const slot = this.iconStudioState.appearanceSlots[key];
+            if (stored) {
+                slot.scale = stored.scale ?? 100;
+                slot.offsetX = stored.offsetX ?? 0;
+                slot.offsetY = stored.offsetY ?? 0;
+            }
+            if (dataUrl) {
+                const label = key === 'dark' ? 'Saved dark icon' : 'Saved tinted icon';
+                this.decodeDataUrlImage(dataUrl).then(image => {
+                    if (!image) return;
+                    this.iconStudioState.appearanceSlots[key].foreground = {
+                        fileName: `${key}-foreground.png`,
+                        displayName: label,
+                        dataUrl,
+                        image,
+                        analysis: this.analyzeIconPixels(image)
+                    };
+                    this.syncIconAppearanceControls();
+                });
+            }
+        }
+        this.syncIconAppearanceControls();
+    }
+
     /** Repaints the live icon studio from a persisted record so it can be tweaked. */
     hydrateIconFromRecord(record) {
         if (!record) return;
@@ -4256,6 +4926,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             if (text) text.value = record.backgroundColorHex;
             this.iconStudioState.backgroundColor = record.backgroundColorHex;
         }
+        this.hydrateAppearancesFromRecord(record);
         this.populateLauncherIconsOptions(record.config, record.source === 'project');
         // Restore the generation mode so package-only chrome matches the saved record.
         const modeRadio = document.querySelector(`input[name="iconDeploymentMode"][value="${record.mode === 'packages' ? 'packages' : 'native'}"]`);

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { WorkflowGenerator, WorkflowOptions } from '../../../domain/workflow-generator';
-import { WorkflowImporter, WorkflowBuildTarget } from '../../../domain/workflow-generator/workflowImporter';
+import { WorkflowImporter, WorkflowBuildTarget, WorkflowPlatform } from '../../../domain/workflow-generator/workflowImporter';
 import { LocalToolchainDetector, LocalToolchainResult } from '../../../domain/local-toolchain';
 import { PanelHandlerContext } from './panelCompatHandler';
 
@@ -69,9 +69,9 @@ export class PanelWorkflowHandler {
     });
   }
 
-  public async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget): Promise<void> {
+  public async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget, platform?: WorkflowPlatform): Promise<void> {
     try {
-      const result = WorkflowImporter.read(projectPath || '', fileName, buildTarget);
+      const result = WorkflowImporter.read(projectPath || '', fileName, buildTarget, platform);
       this.ctx.getPanel()?.webview.postMessage({
         command: 'workflowSettingsImported',
         result

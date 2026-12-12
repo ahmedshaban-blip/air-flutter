@@ -42,11 +42,11 @@ try {
   console.error(`  ✗ panel structure: ${error.message}`);
 }
 
-// 2. Every documented key has a field.
+// 2. Every documented key has a field. Dark colour / background / logo moved
+// into the dedicated dark controls, so both roots are scanned.
 try {
   const keys = [...panel.querySelectorAll('[data-splash-key]')].map(f => f.dataset.splashKey);
   const expected = [
-    'color_dark', 'background_image_dark', 'image_dark',
     'branding', 'branding_dark', 'branding_mode', 'branding_bottom_padding', 'branding_bottom_padding_android', 'branding_bottom_padding_ios',
     'android_gravity', 'ios_content_mode', 'web_image_mode', 'android_screen_orientation', 'android_min_sdk', 'info_plist_files',
     'color_android', 'color_dark_android', 'color_ios', 'color_dark_ios', 'color_web', 'color_dark_web',
@@ -59,7 +59,14 @@ try {
   ];
   const missing = expected.filter(key => !keys.includes(key));
   assert.deepStrictEqual(missing, [], `missing fields: ${missing.join(', ')}`);
-  console.log(`  ✓ all ${keys.length} option fields present`);
+  const darkBlock = byId('splashDarkControls');
+  assert.ok(darkBlock, 'the dark controls block must exist');
+  const darkKeys = [...darkBlock.querySelectorAll('[data-splash-key]')].map(f => f.dataset.splashKey);
+  ['image_dark', 'background_image_dark'].forEach(key => {
+    assert.ok(darkKeys.includes(key), `dark control for ${key} must exist outside the options panel`);
+  });
+  assert.ok(darkBlock.querySelector('[data-splash-for="color_dark"]'), 'dark colour field must exist');
+  console.log(`  ✓ all ${keys.length} option fields present plus the dark controls`);
 } catch (error) {
   failed = true;
   console.error(`  ✗ field coverage: ${error.message}`);
@@ -105,9 +112,12 @@ try {
   set('branding_mode', 'bottomRight');
   set('android_min_sdk', '24');
   set('info_plist_files', 'ios/Runner/Info-Debug.plist\nios/Runner/Info-Release.plist');
-  set('color_dark', '#0B0F1A');
   check('web', true);
   set('android_12.icon_background_color', '#111111');
+  // Dark colour now lives in the dark controls as a data-splash-for text field.
+  const darkColorText = byId('splashDarkControls').querySelector('[data-splash-for="color_dark"]');
+  darkColorText.value = '#0B0F1A';
+  darkColorText.dispatchEvent(new window.Event('input', { bubbles: true }));
   const config = moduleInstance.collectSplashConfig();
   assert.strictEqual(config.branding, 'assets/brand.png');
   assert.strictEqual(config.branding_bottom_padding, 24);
@@ -149,10 +159,11 @@ try {
   console.error(`  ✗ populate: ${error.message}`);
 }
 
-// 6. Colour text input syncs its picker.
+// 6. Colour text input syncs its picker (uses a colour field that still lives
+// in the options panel; the dark colour moved to the dark controls).
 try {
-  const text = panel.querySelector('[data-splash-for="color_dark"]');
-  const picker = panel.querySelector('input[type="color"][data-splash-key="color_dark"]');
+  const text = panel.querySelector('[data-splash-for="android_12.icon_background_color"]');
+  const picker = panel.querySelector('input[type="color"][data-splash-key="android_12.icon_background_color"]');
   text.value = '#ABCDEF';
   text.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.strictEqual(picker.value, '#abcdef', 'text input drives the colour picker');

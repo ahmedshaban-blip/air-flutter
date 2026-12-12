@@ -12,11 +12,12 @@ import {
   AndroidDeviceManager,
   NetworkDevice
 } from '../../domain/android-device-manager';
+import { DeviceToolsService } from '../../domain/device-tools';
 import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
-import { WorkflowBuildTarget } from '../../domain/workflow-generator/workflowImporter';
+import { WorkflowBuildTarget, WorkflowPlatform } from '../../domain/workflow-generator/workflowImporter';
 import { FlavorManager } from '../../domain/flavor-manager';
 import { IdentityPlatform } from '../../domain/app-identity-studio';
 import { ScreenRecorder } from '../../domain/screen-recorder';
@@ -73,6 +74,7 @@ export class FlutterPanelController extends ADBBaseController {
   private networkDevices: NetworkDevice[] = [];
   private adbConnection: ADBConnection;
   private deviceManager: AndroidDeviceManager;
+  private readonly deviceTools: DeviceToolsService;
   private readonly localhostBridge: LocalhostBridge;
   private screenMirrorManager: ScreenMirrorManager;
   private readonly screenPower = new ScreenPowerService();
@@ -136,6 +138,7 @@ export class FlutterPanelController extends ADBBaseController {
     const netHelper = new NetHelpers();
     this.adbConnection = new ADBConnection(consoleInterface, context.globalState, netHelper);
     this.deviceManager = deviceManager;
+    this.deviceTools = new DeviceToolsService(context.globalState, this.deviceManager);
     this.localhostBridge = localhostBridge;
     context.subscriptions.push(
       this.localhostBridge.onDidChange(() => this.pushLocalhostBridgeState())
@@ -421,7 +424,7 @@ export class FlutterPanelController extends ADBBaseController {
               await this.selectWorkflowProject();
               break;
             case 'importWorkflowSettings':
-              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget);
+              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget, message.platform);
               break;
             case 'detectLocalToolchain':
               await this.detectLocalToolchain(message.projectPath, message.force);
@@ -1656,21 +1659,9 @@ export class FlutterPanelController extends ADBBaseController {
     this.postStatus(`📦 Installing ${apkName} to device…`, 'info');
 
     try {
-      const adbPath = await this.deviceManager.getADBExecutable();
-      await new Promise<void>((resolve, reject) => {
-        execFile(
-          adbPath,
-          ['-s', targetSerial, 'install', '-r', '-d', apkPath],
-          { windowsHide: true, timeout: 180000 },
-          (error, stdout, stderr) => {
-            if (error) {
-              reject(new Error(stderr || stdout || error.message));
-            } else {
-              resolve();
-            }
-          }
-        );
-      });
+      // DeviceToolsService pushes the APK and runs `pm install --user 0` so
+      // clone/DUAL_APP profiles never receive a duplicate copy of the app.
+      await this.deviceTools.installApk(targetSerial, apkPath);
       this.postStatus(`✅ ${apkName} installed successfully!`, 'success');
       vscode.window.showInformationMessage(`✅ ${apkName} installed successfully!`);
     } catch (error) {
@@ -1781,8 +1772,8 @@ export class FlutterPanelController extends ADBBaseController {
     return this.workflowHandler.selectWorkflowProject();
   }
 
-  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget) {
-    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget);
+  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget, platform?: WorkflowPlatform) {
+    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget, platform);
   }
 
   private async detectLocalToolchain(projectPath?: string, force?: boolean) {

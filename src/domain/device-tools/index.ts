@@ -134,11 +134,37 @@ export class DeviceToolsService {
     if (!fs.existsSync(apkPath)) {
       throw new Error(`APK file not found: ${apkPath}`)
     }
-    const { stdout, stderr } = await this.runADB(['-s', serial, 'install', '-r', '-d', apkPath], 180000)
-    if (stderr && !stdout.includes('Success')) {
-      throw new Error(stderr)
+    try {
+      // `adb install` registers the package for every device user, so phones
+      // with a clone/DUAL_APP profile show a duplicate launcher icon. Pushing
+      // the APK and running `pm install --user 0` targets the owner only.
+      return await this.installApkForOwner(serial, apkPath)
+    } catch {
+      // Some builds reject `pm install` over shell or block /data/local/tmp;
+      // fall back to the classic install so the action still succeeds.
+      const { stdout, stderr } = await this.runADB(['-s', serial, 'install', '-r', '-d', apkPath], 180000)
+      if (stderr && !stdout.includes('Success')) {
+        throw new Error(stderr)
+      }
+      return `${stdout}\n${stderr}`.trim()
     }
-    return `${stdout}\n${stderr}`.trim()
+  }
+
+  private async installApkForOwner(serial: string, apkPath: string): Promise<string> {
+    const remotePath = `/data/local/tmp/${path.basename(apkPath)}`
+    await this.runADB(['-s', serial, 'push', apkPath, remotePath], 600000)
+    try {
+      const { stdout, stderr } = await this.runADB(
+        ['-s', serial, 'shell', 'pm', 'install', '--user', '0', '-r', '-d', remotePath],
+        180000
+      )
+      if (!stdout.includes('Success')) {
+        throw new Error(`${stdout}${stderr}`.trim() || 'pm install returned no success marker')
+      }
+      return `${stdout}\n${stderr}`.trim()
+    } finally {
+      await this.runADB(['-s', serial, 'shell', 'rm', '-f', remotePath], 15000).catch(() => undefined)
+    }
   }
 
   public async sendText(serial: string, text: string): Promise<void> {

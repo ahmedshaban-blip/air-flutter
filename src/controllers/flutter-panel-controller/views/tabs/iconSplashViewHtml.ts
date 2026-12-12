@@ -275,6 +275,36 @@ export function getIconSplashViewHtml(): string {
                     <label><input type="radio" name="iconPreviewPlatform" value="web"> Web</label>
                 </div>
 
+                <div class="is-appearance-bar" id="iconAppearanceBar" hidden>
+                    <div class="is-appearance-row">
+                        <span class="is-appearance-label"><i class="fas fa-circle-half-stroke"></i> Appearance</span>
+                        <div class="is-platform-toggle is-appearance-toggle" role="radiogroup" aria-label="Icon appearance">
+                            <label><input type="radio" name="iconAppearance" value="default" checked> Default</label>
+                            <label><input type="radio" name="iconAppearance" value="dark"> Dark</label>
+                            <label><input type="radio" name="iconAppearance" value="tinted"> Tinted</label>
+                        </div>
+                        <button class="btn btn-quiet btn-xs" id="resetCurrentAppearanceBtn" type="button" hidden>
+                            <i class="fas fa-rotate-left"></i> Reset current
+                        </button>
+                        <button class="btn btn-quiet btn-xs" id="resetAllAppearancesBtn" type="button" hidden>
+                            <i class="fas fa-eraser"></i> Reset all
+                        </button>
+                    </div>
+                    <p class="is-layer-status" id="iconAppearanceNote"></p>
+                    <div class="is-appearance-actions" id="iconAppearanceActions" hidden>
+                        <button class="btn btn-quiet btn-xs" id="copyDefaultToDarkBtn" type="button" hidden>
+                            <i class="fas fa-copy"></i> Copy Default to Dark
+                        </button>
+                        <button class="btn btn-quiet btn-xs" id="copyDefaultToTintedBtn" type="button" hidden>
+                            <i class="fas fa-copy"></i> Copy Default to Tinted
+                        </button>
+                        <button class="btn btn-quiet btn-xs" id="useDefaultArtworkBtn" type="button" hidden>
+                            <i class="fas fa-recycle"></i> Use Default artwork
+                        </button>
+                    </div>
+                    <p class="is-layer-warning" id="iconAppearanceUploadNote" hidden></p>
+                </div>
+
                 <div class="is-preview-grid" id="iconPreviewGrid" data-preview-platform="all">
                     ${previewCard('pixel', 'Google Pixel', 'Circle mask · 72 dp viewport')}
                     ${previewCard('samsung', 'Samsung One UI', 'Rounded-square · 72 dp viewport')}
@@ -397,9 +427,9 @@ export function getIconSplashViewHtml(): string {
                         iconOptionField({ key: 'adaptive_icon_foreground', label: 'Adaptive foreground', kind: 'path', placeholder: 'assets/icon/foreground.png',
                           hint: 'Transparent 108dp foreground layer.',
                           tooltip: 'Front layer of the Android adaptive icon; supply a 108dp image with the artwork inside the safe 72dp viewport circle. Default: none.' }),
-                        iconOptionField({ key: 'adaptive_icon_foreground_inset', label: 'Foreground inset (%)', kind: 'number', min: 0, max: 50, placeholder: '16',
+                        iconOptionField({ key: 'adaptive_icon_foreground_inset', label: 'Foreground inset (%)', kind: 'number', min: 0, max: 50, placeholder: '0',
                           hint: 'Shrinks the foreground inside the safe zone.',
-                          tooltip: 'Percent of padding added around the adaptive foreground. Default: 16.' }),
+                          tooltip: 'Percent of padding added around the adaptive foreground. Default: 0.' }),
                         iconOptionField({ key: 'adaptive_icon_monochrome', label: 'Monochrome (Android 13+)', kind: 'path', placeholder: 'assets/icon/mono.png',
                           hint: 'Themed icon layer for Android 13+.',
                           tooltip: 'Monochrome image Android 13+ tints for themed icons. Default: none.' })
@@ -603,6 +633,76 @@ export function getIconSplashViewHtml(): string {
                             <span>Generate fullscreen native splash</span>
                         </label>
                         <p class="is-layer-status" id="splashSourceStatus">Upload a valid app icon or choose dedicated splash artwork.</p>
+
+                        <div class="is-splash-theme-block" id="splashDarkControls" hidden>
+                            <div class="is-transform-scope">
+                                <span class="is-transform-scope-label">Dark mode overrides</span>
+                                <button class="btn btn-quiet btn-xs" id="resetSplashDarkBtn" type="button">Reset to light</button>
+                            </div>
+                            <p class="is-transform-scope-hint" id="splashDarkInheritHint">Everything here inherits from Light until you change it.</p>
+                            <div class="is-color-row">
+                                <label for="splashBgColorDarkInput">Splash background (dark)</label>
+                                <input type="color" id="splashBgColorDarkInput" value="#000000">
+                                <input type="text" id="splashBgColorDarkText" class="mono" data-splash-key="color_dark" data-splash-kind="color" data-splash-for="color_dark" maxlength="7" aria-label="Dark splash background color hex">
+                            </div>
+                            <div class="is-secondary-upload is-splash-background-row">
+                                <div>
+                                    <strong>Background image (dark) <span class="is-optional">optional</span></strong>
+                                    <span>Full-screen layer behind the artwork in dark mode.</span>
+                                </div>
+                                <div class="is-splash-bg-actions">
+                                    <label class="btn btn-quiet btn-xs">
+                                        <input type="file" id="splashDarkBackgroundFileInput" accept="${IMAGE_ACCEPT}" hidden>
+                                        <span>Choose background</span>
+                                    </label>
+                                    <button class="btn btn-quiet btn-xs" id="clearSplashDarkBackgroundBtn" type="button" hidden>
+                                        <i class="fas fa-times"></i> Remove
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="is-secondary-upload is-splash-background-row">
+                                <div>
+                                    <strong>Logo artwork (dark) <span class="is-optional">optional</span></strong>
+                                    <span>Replaces the light logo in dark mode.</span>
+                                </div>
+                                <div class="is-splash-bg-actions">
+                                    <label class="btn btn-quiet btn-xs">
+                                        <input type="file" id="splashDarkFileInput" accept="${IMAGE_ACCEPT}" hidden>
+                                        <span>Choose artwork</span>
+                                    </label>
+                                    <button class="btn btn-quiet btn-xs" id="clearSplashDarkArtworkBtn" type="button" hidden>
+                                        <i class="fas fa-times"></i> Remove
+                                    </button>
+                                </div>
+                            </div>
+                            <label class="is-range-control">
+                                <span>Artwork scale (dark) <output id="splashDarkScaleOutput" class="mono">45%</output></span>
+                                <input type="range" id="splashDarkScaleInput" min="20" max="100" value="45" step="1">
+                            </label>
+                            <fieldset class="is-layer-choice is-splash-corner-choice">
+                                <legend>Artwork corners (dark)</legend>
+                                <label><input type="radio" name="splashDarkCornerMode" value="original" checked> Original</label>
+                                <label><input type="radio" name="splashDarkCornerMode" value="uniform"> Uniform rounded</label>
+                                <label><input type="radio" name="splashDarkCornerMode" value="custom"> Per-corner</label>
+                            </fieldset>
+                            <div id="splashDarkUniformCornerControls" class="is-splash-corner-panel" hidden>
+                                <label class="is-range-control">
+                                    <span>Corner radius <output id="splashDarkUniformRadiusOutput" class="mono">16%</output></span>
+                                    <input type="range" id="splashDarkUniformRadiusInput" min="0" max="50" value="16" step="1">
+                                </label>
+                            </div>
+                            <div id="splashDarkCustomCornerControls" class="is-splash-corner-panel" hidden>
+                                <div class="is-splash-corner-grid" role="group" aria-label="Individual dark splash artwork corner radii">
+                                    <label><span>Top left</span><span><input type="number" id="splashDarkCornerTopLeftInput" min="0" max="50" value="16" step="1">%</span></label>
+                                    <label><span>Top right</span><span><input type="number" id="splashDarkCornerTopRightInput" min="0" max="50" value="16" step="1">%</span></label>
+                                    <label><span>Bottom left</span><span><input type="number" id="splashDarkCornerBottomLeftInput" min="0" max="50" value="16" step="1">%</span></label>
+                                    <label><span>Bottom right</span><span><input type="number" id="splashDarkCornerBottomRightInput" min="0" max="50" value="16" step="1">%</span></label>
+                                </div>
+                                <p class="is-layer-status">Radius is measured against the visible artwork square, not the full screen.</p>
+                            </div>
+                            <input type="hidden" id="splashDarkPathInput" data-splash-key="image_dark" data-splash-kind="string">
+                            <input type="hidden" id="splashDarkBackgroundPathInput" data-splash-key="background_image_dark" data-splash-kind="string">
+                        </div>
                     </div>
                     <div class="is-splash-preview-column">
                         <div class="is-splash-preview-toolbar">
@@ -641,18 +741,12 @@ export function getIconSplashViewHtml(): string {
                     ${splashOptionGroup({
                       id: 'splashOptGeneral',
                       title: 'Dark mode',
-                      detail: 'Appearance when the device is in dark mode. The base color and images are set above.',
+                      detail: 'Background colour, background image and logo for dark mode live in the splash controls above; the branding image stays here.',
                       open: true,
                       fields: [
-                        splashOptionField({ key: 'color_dark', label: 'Background color (dark)', kind: 'color',
-                          hint: 'Used when the OS is in dark mode.',
-                          tooltip: 'Background colour shown in dark mode. Default: none — falls back to the light background color.' }),
-                        splashOptionField({ key: 'background_image_dark', label: 'Background image (dark)', kind: 'path',
-                          hint: 'Full-screen layer for dark mode.',
-                          tooltip: 'Full-screen background image used in dark mode (legacy Android + iOS). Default: none.' }),
-                        splashOptionField({ key: 'image_dark', label: 'Logo image (dark)', kind: 'path',
-                          hint: 'Centre artwork for dark mode.',
-                          tooltip: 'Centred logo artwork used in dark mode. Default: none — the light-mode logo is reused.' })
+                        splashOptionField({ key: 'branding_dark', label: 'Branding image (dark)', kind: 'path',
+                          hint: 'Dark-mode variant.',
+                          tooltip: 'Dark-mode variant of the branding image. Default: none — the light branding image is reused.' })
                       ].join('')
                     })}
 

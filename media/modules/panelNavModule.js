@@ -79,7 +79,7 @@
                 { command: 'buildAPK', label: 'Build APK', group: 'Commands', hint: 'flutter build apk', alias: 'build apk release android package' },
                 { command: 'buildAAB', label: 'Build app bundle', group: 'Commands', hint: 'flutter build appbundle', alias: 'build aab appbundle release bundle play store' },
                 { command: 'cleanProject', label: 'Clean project', group: 'Commands', hint: 'flutter clean', alias: 'clean wipe build cache reset' },
-                { command: 'installApk', label: 'Install APK', group: 'Commands', hint: 'adb install -r', alias: 'install apk adb deploy' },
+                { command: 'installApk', label: 'Install APK', group: 'Commands', hint: 'pm install --user 0 -r', alias: 'install apk adb deploy' },
                 { command: 'generateWorkflow', label: 'GitHub Workflow', group: 'Commands', hint: 'CI/CD APK Builder', alias: 'github actions workflow ci cd pipeline' },
                 { command: 'signingKey', label: 'Signing Key Studio', group: 'Commands', hint: 'create Android upload key', alias: 'signing key keystore upload jks release' },
                 { command: 'flavorsModal', label: 'Flutter Flavors', group: 'Commands', hint: 'manage, run & build', alias: 'flavors variants build types dev staging prod' },

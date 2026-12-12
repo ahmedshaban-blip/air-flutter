@@ -20,12 +20,18 @@ interface MirrorProfile {
 }
 
 const PROFILES: Record<MirrorPerformanceProfile, MirrorProfile> = {
-  speed: { maxSize: 1024, maxFps: 120, videoBitRate: '8M', disableMipmaps: true },
-  balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '8M', disableMipmaps: false },
-  // The highest caps scrcpy accepts: native resolution. The device encoder,
-  // panel refresh rate and Wi-Fi decide what actually arrives — FPS is a cap,
-  // never a guarantee.
-  ultra: { maxFps: 120, videoBitRate: '16M', disableMipmaps: false }
+  // Encoder load scales with pixels × fps. At a 768 px cap a 1080×2400 panel
+  // encodes ~0.27M px per frame, so 60 fps keeps "Fast" at roughly a third of
+  // the load of "Balanced" — the lightest profile and the smoothest on weak
+  // Wi-Fi. The 5 Mbps rate matches the smaller frame area, so per-pixel
+  // quality is preserved while the network carries ~40% fewer bytes. Asking a
+  // tiny stream for 120 fps or extra bitrate only heated the device encoder.
+  speed: { maxSize: 768, maxFps: 60, videoBitRate: '5M', disableMipmaps: true },
+  balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '12M', disableMipmaps: false },
+  // The only profile that asks for 120 fps, with the bitrate to feed it:
+  // native resolution. The device encoder, panel refresh rate and Wi-Fi
+  // decide what actually arrives — FPS is a cap, never a guarantee.
+  ultra: { maxFps: 120, videoBitRate: '20M', disableMipmaps: false }
 }
 
 export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile): string[] {

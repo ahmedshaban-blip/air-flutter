@@ -1,6 +1,10 @@
 import * as fs from 'fs'
 import * as path from 'path'
 
+export type WorkflowPlatform = 'android' | 'web' | 'windows' | 'macos' | 'linux' | 'quality'
+
+export type WebDeployTarget = 'artifact' | 'pages'
+
 export interface WorkflowOptions {
   projectPath: string
   workflowFileName?: string
@@ -8,6 +12,8 @@ export interface WorkflowOptions {
   triggerOnPush: boolean
   triggerOnPr: boolean
   triggerManual: boolean
+  /** Defaults to android so existing callers and imported Android files keep working. */
+  platform?: WorkflowPlatform
   buildTarget: 'universal_apk' | 'split_apk' | 'appbundle' | 'both'
   workflowLayout?: 'single' | 'separate'
   buildMode: 'release' | 'debug'
@@ -38,6 +44,27 @@ export interface WorkflowOptions {
   installAndroidTools?: boolean
   ndkVersion?: string
   cmakeVersion?: string
+  // --- Web -------------------------------------------------------------
+  webWasm?: boolean
+  webBaseHref?: string
+  webSelfHostEngine?: boolean
+  webSourceMaps?: boolean
+  webDeployTarget?: WebDeployTarget
+  // --- Desktop ---------------------------------------------------------
+  desktopPackageFormat?: 'zip' | 'dmg' | 'pkg'
+  /** Windows packaging: portable zip, Inno Setup installer, MSIX, or all three. */
+  windowsPackageFormat?: 'zip' | 'inno' | 'msix' | 'all'
+  /** Windows: Authenticode-sign the Release bundle with a .pfx from secrets. */
+  windowsSign?: boolean
+  /** macOS: import the Developer ID .p12 and codesign the .app before packaging. */
+  macosSign?: boolean
+  /** macOS: submit to Apple's notary service and staple the ticket. Requires macosSign. */
+  macosNotarize?: boolean
+  // --- Quality gate ----------------------------------------------------
+  qualityEnforceFormat?: boolean
+  qualityFatalInfos?: boolean
+  qualityFatalWarnings?: boolean
+  qualityUploadCoverage?: boolean
 }
 
 interface ReleaseConfig {
@@ -67,9 +94,9 @@ export class WorkflowGenerator {
   }
 
   public static generateWorkflowYaml(options: WorkflowOptions): string {
+    const platform = this.getPlatform(options)
     const releaseConfig = this.getReleaseConfig(options)
     const triggers: string[] = []
-
     if (options.triggerOnPush) {
       triggers.push(`  push:
     branches:
@@ -82,6 +109,11 @@ export class WorkflowGenerator {
     }
     if (options.triggerManual || triggers.length === 0) {
       triggers.push(this.generateWorkflowDispatchTrigger(releaseConfig))
+    }
+
+    const triggerBlock = triggers.join('\n')
+    if (platform !== 'android') {
+      return this.generatePlatformWorkflow(platform, options, triggerBlock)
     }
 
     const javaVer = this.getJavaVersion(options.javaVersion)
@@ -303,6 +335,692 @@ ${artifactSteps}${releaseAssetsStep}${releaseStep}
 
 ${failureDiagnosticsSteps}
 `
+  }
+
+  /**
+   * Non-Android workflows share the checkout/setup/diagnostics skeleton and add the
+   * platform build steps plus their artifact uploads.
+   */
+  private static generatePlatformWorkflow(
+    platform: Exclude<WorkflowPlatform, 'android'>,
+    options: WorkflowOptions,
+    triggerBlock: string
+  ): string {
+    if (platform === 'quality') {
+      return this.generateQualityWorkflow(options, triggerBlock)
+    }
+
+    const mode = options.buildMode || 'release'
+    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const flutterCache = options.flutterCache !== false
+
+    const flavors: Record<Exclude<WorkflowPlatform, 'android' | 'quality'>, {
+      label: string
+      runner: string
+      jobName: string
+      deployPermissions: boolean
+    }> = {
+      web: {
+        label: 'Web',
+        runner: 'ubuntu-24.04',
+        jobName: `Build Web (${mode})`,
+        deployPermissions: options.webDeployTarget === 'pages'
+      },
+      windows: {
+        label: 'Windows',
+        runner: 'windows-latest',
+        jobName: `Build Windows (${mode})`,
+        deployPermissions: false
+      },
+      macos: {
+        label: 'macOS',
+        runner: 'macos-14',
+        jobName: `Build macOS (${mode})`,
+        deployPermissions: false
+      },
+      linux: {
+        label: 'Linux',
+        runner: 'ubuntu-24.04',
+        jobName: `Build Linux (${mode})`,
+        deployPermissions: false
+      }
+    }
+
+    const flavor = flavors[platform]
+    const build = this.generatePlatformBuildSteps(platform, options, mode)
+    const artifact = this.generatePlatformArtifactSteps(platform, options, mode, retentionDays)
+    const diagnosticsSetupStep = this.generateDiagnosticsSetupStep(platform)
+    const failureDiagnosticsSteps = this.generateFailureDiagnosticsSteps(platform, platform === 'windows' ? 'pwsh' : 'bash')
+
+    const jobs: string[] = [`  build:
+    name: ${flavor.jobName}
+    runs-on: ${flavor.runner}
+    timeout-minutes: ${timeoutMinutes}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+${diagnosticsSetupStep}      - name: Set up Flutter (${flutterSdk.label})
+        uses: subosito/flutter-action@v2
+        with:
+          ${flutterSdk.key}: '${flutterSdk.value}'
+          cache: ${flutterCache}
+          pub-cache: ${flutterCache}
+
+      - name: Install dependencies
+        run: ${platform === 'windows'
+          ? 'flutter pub get'
+          : `|
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-pub-get" flutter pub get`}
+
+${build}
+${artifact}
+${failureDiagnosticsSteps}
+`]
+
+    if (platform === 'web' && options.webDeployTarget === 'pages') {
+      jobs.push(`  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+`)
+    }
+
+    return `# Generated by Air Flutter
+name: Flutter ${flavor.label} CI (${mode.toUpperCase()})
+
+on:
+${triggerBlock}
+
+${flavor.deployPermissions ? `permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+` : ''}jobs:
+${jobs.join('\n')}`
+  }
+
+  private static generatePlatformBuildSteps(
+    platform: Exclude<WorkflowPlatform, 'android' | 'quality'>,
+    options: WorkflowOptions,
+    mode: string
+  ): string {
+    if (platform === 'web') {
+      const flags = [`--${mode}`]
+      if (options.webWasm) flags.push('--wasm')
+      if (options.webSelfHostEngine) flags.push('--no-web-resources-cdn')
+      if (options.webSourceMaps) flags.push('--source-maps')
+      const baseHref = this.getWebBaseHref(options)
+      if (baseHref) flags.push(`--base-href "${baseHref}"`)
+
+      return `      - name: Build Web (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-web-build" flutter build web ${flags.join(' ')}
+`
+    }
+
+    if (platform === 'linux') {
+      // Official Linux desktop packages from docs.flutter.dev/platform-integration/linux/setup
+      return `      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+
+      - name: Build Linux (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-linux-build" flutter build linux --${mode}
+`
+    }
+
+    if (platform === 'windows') {
+      // Authenticode signing runs after the build because it signs the produced binaries.
+      const signSteps = options.windowsSign ? `\n${this.generateWindowsSigningSteps(mode)}` : ''
+      return `      - name: Build Windows (${mode})
+        run: flutter build windows --${mode}
+${signSteps}`
+    }
+
+    // macOS prints its own signing step before the build; Xcode picks up the
+    // imported identity while it builds, so the keychain must exist first.
+    const macSignSteps = options.macosSign ? this.generateMacosSigningSetupSteps() : ''
+    return `${macSignSteps}      - name: Build macOS (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-macos-build" flutter build macos --${mode}
+`
+  }
+
+  /**
+   * Decodes the Authenticode .pfx from secrets, imports it, signs every built
+   * binary with SHA-256 and a DigiCert timestamp, then verifies the signature.
+   */
+  private static generateWindowsSigningSteps(mode: string): string {
+    return `      - name: Sign Windows binaries
+        shell: pwsh
+        env:
+          WINDOWS_PFX_BASE64: \${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: \${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_PFX_BASE64 -or -not $env:WINDOWS_PFX_PASSWORD) {
+            throw "WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD must be set to sign the build."
+          }
+
+          # Newest x64 signtool.exe; the SDK version directory changes per runner image.
+          $signtool = Get-ChildItem "\${env:ProgramFiles(x86)}\\Windows Kits\\10\\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\\x64\\*' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe (x64) was not found on this runner." }
+
+          # The certificate lives in RUNNER_TEMP so it can never ride along in the artifact.
+          $pfxPath = Join-Path $env:RUNNER_TEMP "windows-signing.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
+          $password = ConvertTo-SecureString -String $env:WINDOWS_PFX_PASSWORD -Force -AsPlainText
+          Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\\CurrentUser\\My -Password $password | Out-Null
+
+          $targets = Get-ChildItem "build/windows/x64/runner/${this.capitalize(mode)}" -Recurse -Include *.exe,*.dll |
+            Select-Object -ExpandProperty FullName
+          if (-not $targets) { throw "No .exe or .dll files were found to sign." }
+
+          foreach ($file in $targets) {
+            & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:WINDOWS_PFX_PASSWORD $file
+            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $file" }
+          }
+
+          foreach ($file in $targets) {
+            & $signtool verify /pa /v $file
+            if ($LASTEXITCODE -ne 0) { throw "Signature verification failed for $file" }
+          }
+
+          # Keep the PFX so a later MSIX step can sign the package with the same certificate.
+          # The export is removed at the end of the job by the runner anyway.
+          "WINDOWS_SIGNING_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Signed and verified $($targets.Count) binaries."
+
+`
+  }
+
+  /**
+   * Windows packaging: portable zip, Inno Setup installer, MSIX, or all three.
+   * Inno is not preinstalled on windows-latest since Sept 2025, so it is resolved
+   * from the known install paths and installed via Chocolatey only when missing.
+   */
+  private static generateWindowsPackagingSteps(options: WorkflowOptions, mode: string, retentionDays: number): string {
+    const format = options.windowsPackageFormat || 'zip'
+    const releaseDir = `build/windows/x64/runner/${this.capitalize(mode)}`
+    const wantZip = format === 'zip' || format === 'all'
+    const wantInno = format === 'inno' || format === 'all'
+    const wantMsix = format === 'msix' || format === 'all'
+    const artifacts = [
+      wantZip ? `flutter-${mode}-windows.zip` : '',
+      wantInno ? 'build/windows/installer/*.exe' : '',
+      wantMsix ? `${releaseDir}/*.msix` : ''
+    ].filter(Boolean)
+
+    const zipStep = wantZip
+      ? `      - name: Package Windows build
+        shell: pwsh
+        run: Compress-Archive -Path ${releaseDir}/* -DestinationPath flutter-${mode}-windows.zip
+
+`
+      : ''
+
+    const innoStep = wantInno
+      ? `      - name: Build Windows installer (Inno Setup)
+        shell: pwsh
+        env:
+          SOURCE_DIR: \${{ github.workspace }}/${releaseDir}
+          OUTPUT_DIR: \${{ github.workspace }}/build/windows/installer
+        run: |
+          . "$env:GITHUB_WORKSPACE/.air-flutter/inno-helpers.ps1"
+
+          $match = Select-String -Path "pubspec.yaml" -Pattern '^version:\\s*([0-9]+\\.[0-9]+\\.[0-9]+)'
+          $env:APP_VERSION = if ($match) { $match.Matches[0].Groups[1].Value } else { "1.0.0" }
+
+          # The Flutter Windows executable is named after the pubspec package name.
+          $nameMatch = Select-String -Path "pubspec.yaml" -Pattern '^name:\\s*(\\S+)'
+          if (-not $nameMatch) { throw "Could not read the package name from pubspec.yaml." }
+          $env:APP_NAME = $nameMatch.Matches[0].Groups[1].Value
+          $env:APP_EXE = "$($env:APP_NAME).exe"
+
+          New-Item -ItemType Directory -Force -Path "$env:OUTPUT_DIR" | Out-Null
+
+          & "$env:ISCC" "windows/installer/air-flutter.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with $LASTEXITCODE" }
+
+          $installer = Get-ChildItem "$env:OUTPUT_DIR" -Filter *.exe | Select-Object -First 1
+          if (-not $installer) { throw "Inno Setup produced no installer .exe" }
+          Write-Host "Installer: $($installer.FullName)"
+
+`
+      : ''
+
+    // MSIX is unsigned unless Windows signing is on, and the Microsoft Store re-signs
+    // every submission anyway, so a missing certificate is not an error.
+    const msixSignArgs = options.windowsSign
+      ? ` --certificate-path "$env:WINDOWS_SIGNING_PFX" --certificate-password "$env:WINDOWS_PFX_PASSWORD"`
+      : ' --sign-msix false'
+
+    const msixStep = wantMsix
+      ? `      - name: Build MSIX package
+        shell: pwsh
+        run: |
+          dart pub global list | Out-Null
+          # msix:create rebuilds and prompts on stdin by default; both must be disabled in CI.
+          dart run msix:create --build-windows false --install-certificate false${msixSignArgs}
+
+`
+      : ''
+
+    return `${zipStep}${innoStep}${msixStep}      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-windows
+          path: |
+${artifacts.map(a => `            ${a}`).join('\n')}
+          if-no-files-found: error
+          retention-days: ${retentionDays}
+`
+  }
+
+  /** Writes the helper script that locates or installs Inno Setup on the runner. */
+  private static generateInnoHelperScript(): string {
+    return `$isccCandidates = @(
+  "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe",
+  "C:\\Program Files\\Inno Setup 6\\ISCC.exe"
+)
+$iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) {
+  choco install innosetup --no-progress -y
+  $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $iscc) { throw "ISCC.exe was not found and could not be installed." }
+$env:ISCC = $iscc
+Write-Host "ISCC=$iscc"
+`
+  }
+
+  /** Inno Setup script template, driven entirely by environment variables set in the workflow. */
+  private static generateInnoScript(): string {
+    return `#define AppVersion GetEnv('APP_VERSION')
+#define SourceDir GetEnv('SOURCE_DIR')
+#define OutputDir GetEnv('OUTPUT_DIR')
+#define AppName GetEnv('APP_NAME')
+#define AppExe GetEnv('APP_EXE')
+
+[Setup]
+AppName={#AppName}
+AppVersion={#AppVersion}
+DefaultDirName={autopf}\\{#AppName}
+DefaultGroupName={#AppName}
+OutputDir={#OutputDir}
+OutputBaseFilename={#AppName}-{#AppVersion}-setup
+Compression=lzma2
+SolidCompression=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+DisableProgramGroupPage=yes
+UninstallDisplayIcon={app}\\{#AppExe}
+WizardStyle=modern
+
+[Files]
+Source: "{#SourceDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{group}\\{#AppName}"; Filename: "{app}\\{#AppExe}"
+Name: "{autodesktop}\\{#AppName}"; Filename: "{app}\\{#AppExe}"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
+
+[Run]
+Filename: "{app}\\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+`
+  }
+
+  /** Creates a temporary keychain and imports the Developer ID certificate into it. */
+  private static generateMacosSigningSetupSteps(): string {
+    return `      - name: Import Developer ID certificate
+        env:
+          MACOS_CERTIFICATE_BASE64: \${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: \${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "\${MACOS_CERTIFICATE_BASE64:-}" ] || [ -z "\${MACOS_CERTIFICATE_PASSWORD:-}" ]; then
+            echo "::error title=Missing signing secret::MACOS_CERTIFICATE_BASE64 and MACOS_CERTIFICATE_PASSWORD must be set to sign the build."
+            exit 1
+          fi
+
+          CERTIFICATE_PATH="$RUNNER_TEMP/certificate.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+
+          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -k "$KEYCHAIN_PATH" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | sed -n 's/.*"\\(Developer ID Application:.*\\)"/\\1/p' | head -n 1)"
+          if [ -z "$IDENTITY" ]; then
+            echo "::error title=No Developer ID identity::The imported certificate exposes no 'Developer ID Application' identity."
+            security find-identity -v -p codesigning "$KEYCHAIN_PATH" || true
+            exit 1
+          fi
+          echo "MACOS_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "MACOS_KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "Signing identity: $IDENTITY"
+
+`
+  }
+
+  /** Codesigns the built .app. Notarization runs later, once the shipped artifact exists. */
+  private static generateMacosPostBuildSigningSteps(options: WorkflowOptions, mode: string): string {
+    const releaseDir = `build/macos/Build/Products/${this.capitalize(mode)}`
+    return `      - name: Codesign the app
+        if: env.MACOS_SIGNING_IDENTITY != ''
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find ${releaseDir} -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "::error title=App bundle missing::No .app was found under ${releaseDir}."
+            exit 1
+          fi
+          xattr -cr "$APP_PATH"
+          codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          echo "Signed $APP_PATH"
+
+`
+  }
+
+  /**
+   * Submits the shipped artifact to Apple's notary service and staples the ticket.
+   * A .zip cannot be stapled, so the .app is stapled and re-zipped in that case.
+   */
+  private static generateMacosNotarizeStep(options: WorkflowOptions, mode: string): string {
+    const releaseDir = `build/macos/Build/Products/${this.capitalize(mode)}`
+    const isDmg = options.desktopPackageFormat === 'dmg'
+    const isPkg = options.desktopPackageFormat === 'pkg'
+
+    return `      - name: Notarize and staple
+        if: env.MACOS_SIGNING_IDENTITY != ''
+        env:
+          APPLE_ID: \${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: \${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: \${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for secret_name in APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "\${!secret_name:-}" ]; then
+              echo "::error title=Missing notarization secret::\${secret_name} is empty. Add it under Repository Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+          APP_PATH="$(find ${releaseDir} -maxdepth 1 -name '*.app' -print -quit)"
+          notarize() {
+            xcrun notarytool submit "$1" \\
+              --apple-id "$APPLE_ID" \\
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \\
+              --team-id "$APPLE_TEAM_ID" \\
+              --wait
+            xcrun stapler staple "$1"
+          }
+
+${isDmg
+  ? `          notarize "flutter-${mode}-macos.dmg"`
+  : isPkg
+    ? `          notarize "flutter-${mode}-macos.pkg"`
+    : `          # A .zip cannot carry a stapled ticket, so the .app is stapled and re-zipped.
+          ZIP_PATH="$RUNNER_TEMP/notarize-app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+          notarize "$ZIP_PATH"
+          rm -f "$ZIP_PATH"
+          rm -f "flutter-${mode}-macos.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "flutter-${mode}-macos.zip"`}
+
+          spctl --assess --type execute --verbose=2 "$APP_PATH" || {
+            echo "::error title=Gatekeeper rejected the app::The notarized app did not pass Gatekeeper assessment."
+            exit 1
+          }
+          echo "Notarization complete."
+
+`
+  }
+
+  private static generatePlatformArtifactSteps(
+    platform: Exclude<WorkflowPlatform, 'android' | 'quality'>,
+    options: WorkflowOptions,
+    mode: string,
+    retentionDays: number
+  ): string {
+    if (platform === 'web') {
+      if (options.webDeployTarget === 'pages') {
+        return `      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+`
+      }
+      return `      - name: Upload Web Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-web
+          path: build/web
+          retention-days: ${retentionDays}
+`
+    }
+
+    if (platform === 'windows') {
+      return this.generateWindowsPackagingSteps(options, mode, retentionDays)
+    }
+
+    if (platform === 'linux') {
+      return `      - name: Package Linux build
+        run: tar -czf flutter-${mode}-linux.tar.gz -C build/linux/x64/${mode}/bundle .
+
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-linux
+          path: flutter-${mode}-linux.tar.gz
+          retention-days: ${retentionDays}
+`
+    }
+
+    // shortcut: macOS ships a zipped .app only; DMG, code signing and notarization need
+    // Apple certificates and notary secrets, add them when publishing outside the App Store.
+    const signSteps = options.macosSign
+      ? this.generateMacosPostBuildSigningSteps(options, mode)
+      : ''
+    // Notarization must run after the shipped artifact exists, so it follows packaging.
+    const notarizeStep = options.macosSign && options.macosNotarize
+      ? this.generateMacosNotarizeStep(options, mode)
+      : ''
+    if (options.desktopPackageFormat === 'pkg') {
+      // shortcut: the .pkg ships unsigned even when the app is signed. Signing a pkg
+      // needs a separate "Developer ID Installer" certificate; add productsign when the
+      // project owns one.
+      return `${signSteps}      - name: Create PKG installer
+        run: |
+          APP_PATH="$(find build/macos/Build/Products/${this.capitalize(mode)} -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "::error title=App bundle missing::No .app was found to package."
+            exit 1
+          fi
+          xcrun pkgbuild \\
+            --component "$APP_PATH" \\
+            --install-location /Applications \\
+            --identifier "air-flutter.$(basename "$APP_PATH" .app)" \\
+            --version "$(awk '/^version:/ { v=$2; sub(/\\+.*/, "", v); print v; exit }' pubspec.yaml)" \\
+            "flutter-${mode}-macos.pkg"
+
+${notarizeStep}      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-macos
+          path: flutter-${mode}-macos.pkg
+          retention-days: ${retentionDays}
+`
+    }
+
+    if (options.desktopPackageFormat === 'dmg') {
+      return `${signSteps}      - name: Create DMG
+        run: |
+          mkdir -p build/macos/dmg
+          cp -R build/macos/Build/Products/${this.capitalize(mode)}/*.app build/macos/dmg/
+          ln -s /Applications build/macos/dmg/Applications
+          hdiutil create -volname "App" -srcfolder build/macos/dmg -ov -format UDZO "flutter-${mode}-macos.dmg"
+
+${notarizeStep}      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-macos
+          path: flutter-${mode}-macos.dmg
+          retention-days: ${retentionDays}
+`
+    }
+
+    return `${signSteps}      - name: Package macOS build
+        run: |
+          cd build/macos/Build/Products/${this.capitalize(mode)}
+          ditto -c -k --sequesterRsrc --keepParent ./*.app "../../../../flutter-${mode}-macos.zip"
+
+${notarizeStep}      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-macos
+          path: flutter-${mode}-macos.zip
+          retention-days: ${retentionDays}
+`
+  }
+
+  private static generateQualityWorkflow(options: WorkflowOptions, triggerBlock: string): string {
+    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const flutterCache = options.flutterCache !== false
+
+    const analyzeFlags = [
+      options.qualityFatalInfos !== false ? '--fatal-infos' : '',
+      options.qualityFatalWarnings !== false ? '--fatal-warnings' : ''
+    ].filter(Boolean)
+    const formatStep = options.qualityEnforceFormat === false
+      ? ''
+      : `      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+`
+    const coverageStep = options.qualityUploadCoverage
+      ? `
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage
+          path: coverage/lcov.info
+          if-no-files-found: warn
+          retention-days: ${retentionDays}
+`
+      : ''
+
+    return `# Generated by Air Flutter
+name: Flutter Quality Gate
+
+on:
+${triggerBlock}
+
+jobs:
+  quality:
+    name: Analyze, format and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${timeoutMinutes}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (${flutterSdk.label})
+        uses: subosito/flutter-action@v2
+        with:
+          ${flutterSdk.key}: '${flutterSdk.value}'
+          cache: ${flutterCache}
+          pub-cache: ${flutterCache}
+
+      - name: Install dependencies
+        run: flutter pub get
+
+${formatStep}      - name: Analyze project source
+        run: flutter analyze${analyzeFlags.length ? ` ${analyzeFlags.join(' ')}` : ''}
+
+      - name: Run tests
+        run: flutter test --coverage
+${coverageStep}`
+  }
+
+  private static capitalize(value: string): string {
+    return value.charAt(0).toUpperCase() + value.slice(1)
+  }
+
+  /** `--base-href` must start and end with a slash, or Flutter exits with a tool error. */
+  private static getWebBaseHref(options: WorkflowOptions): string {
+    const raw = (options.webBaseHref || '').trim()
+    if (!raw) return ''
+    const withLeading = raw.startsWith('/') ? raw : `/${raw}`
+    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`
+  }
+
+  private static getPlatform(options: WorkflowOptions): WorkflowPlatform {
+    const platform = options.platform || 'android'
+    if (!['android', 'web', 'windows', 'macos', 'linux', 'quality'].includes(platform)) {
+      throw new Error('Platform must be android, web, windows, macos, linux, or quality.')
+    }
+    if (platform !== 'android' && options.publishToReleases) {
+      throw new Error('Publishing to GitHub Releases is only available for Android targets.')
+    }
+    // Notarization needs a Developer ID signature, otherwise notarytool rejects the submission.
+    if (options.macosNotarize && !options.macosSign) {
+      throw new Error('Notarization requires code signing. Enable macOS signing or turn notarization off.')
+    }
+    if (options.macosNotarize && platform !== 'macos') {
+      throw new Error('Notarization is only available for the macOS platform.')
+    }
+    if (options.windowsSign && platform !== 'windows') {
+      throw new Error('Windows signing is only available for the Windows platform.')
+    }
+    if (options.windowsPackageFormat && platform !== 'windows') {
+      throw new Error('Windows packaging options are only available for the Windows platform.')
+    }
+    if (!['zip', 'inno', 'msix', 'all'].includes(options.windowsPackageFormat || 'zip')) {
+      throw new Error('Windows package format must be zip, inno, msix, or all.')
+    }
+    if (platform === 'macos' && !['zip', 'dmg', 'pkg'].includes(options.desktopPackageFormat || 'zip')) {
+      throw new Error('macOS package format must be zip, dmg, or pkg.')
+    }
+    return platform
   }
 
   private static getReleaseConfig(options: WorkflowOptions): ReleaseConfig {
@@ -600,7 +1318,9 @@ ${commands}
 `
   }
 
-  private static generateDiagnosticsSetupStep(): string {
+  private static generateDiagnosticsSetupStep(platform: WorkflowPlatform = 'android'): string {
+    // The helper is a Bash function sourced by build steps; windows-latest runs pwsh.
+    if (platform === 'windows') return ''
     return `      - name: Prepare CI diagnostics
         run: |
           mkdir -p "$RUNNER_TEMP/air-flutter-logs"
@@ -640,7 +1360,50 @@ ${commands}
 `
   }
 
-  private static generateFailureDiagnosticsSteps(): string {
+  private static generateFailureDiagnosticsSteps(platform: WorkflowPlatform = 'android', shell: 'bash' | 'pwsh' = 'bash'): string {
+    // Non-Android runners have no Android SDK, and windows-latest defaults to PowerShell.
+    const androidProbes = platform === 'android'
+      ? `            echo
+            echo "=== Gradle ==="
+            (cd android && ./gradlew --version) || true
+            echo
+            echo "=== Safe Gradle resource settings ==="
+            grep -E '^org\.gradle\.(jvmargs|workers\.max|parallel|daemon)=' android/gradle.properties 2>/dev/null || true
+            echo
+            echo "=== Installed NDK versions ==="
+            find "$ANDROID_SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
+            echo
+            echo "=== Installed CMake versions ==="
+            find "$ANDROID_SDK_ROOT/cmake" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
+`
+      : ''
+
+    if (shell === 'pwsh') {
+      return `      - name: Diagnose workflow failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/air-flutter-logs" | Out-Null
+          $log = "$env:RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
+          "Air Flutter runner diagnostics" | Out-File -FilePath $log
+          "Generated: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" | Out-File -Append $log
+          "=== Disk ===" | Out-File -Append $log
+          Get-PSDrive -PSProvider FileSystem | Out-File -Append $log
+          "=== Flutter ===" | Out-File -Append $log
+          flutter --version 2>&1 | Out-File -Append $log
+          Get-Content $log | Write-Host
+          echo "::error title=Workflow failed::Review the failing step annotation and download the flutter-build-diagnostics artifact for complete logs."
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-diagnostics-\${{ github.run_number }}-\${{ github.run_attempt }}
+          path: \${{ runner.temp }}/air-flutter-logs
+          if-no-files-found: warn
+          retention-days: 7`
+    }
+
     return `      - name: Diagnose workflow failure
         if: failure()
         run: |
@@ -660,19 +1423,7 @@ ${commands}
             echo
             echo "=== Flutter ==="
             flutter --version || true
-            echo
-            echo "=== Gradle ==="
-            (cd android && ./gradlew --version) || true
-            echo
-            echo "=== Safe Gradle resource settings ==="
-            grep -E '^org\.gradle\.(jvmargs|workers\.max|parallel|daemon)=' android/gradle.properties 2>/dev/null || true
-            echo
-            echo "=== Installed NDK versions ==="
-            find "$ANDROID_SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
-            echo
-            echo "=== Installed CMake versions ==="
-            find "$ANDROID_SDK_ROOT/cmake" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
-          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
+${androidProbes}          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
           echo "::error title=Workflow failed::Review the failing step annotation and download the flutter-build-diagnostics artifact for complete logs."
 
       - name: Upload failure diagnostics
@@ -909,7 +1660,10 @@ android {
       throw new Error(validation.error)
     }
 
-    const androidTools = this.getAndroidToolsConfig(options)
+    const platform = this.getPlatform(options)
+    const androidTools = platform === 'android'
+      ? this.getAndroidToolsConfig(options)
+      : { usePreinstalledNdk: false, installAndroidTools: false, ndkVersion: undefined, cmakeVersion: undefined }
     const usesCiNdk = androidTools.usePreinstalledNdk || androidTools.installAndroidTools
     const androidBuildFilePath = usesCiNdk
       ? await this.configureCiNdkVersion(options.projectPath)
@@ -922,7 +1676,7 @@ android {
 
     const workflowFiles = this.getWorkflowFileNames(options).map(fileName => ({
       fileName,
-      buildTarget: options.buildTarget === 'both' && options.workflowLayout === 'separate'
+      buildTarget: platform === 'android' && options.buildTarget === 'both' && options.workflowLayout === 'separate'
         ? (fileName === 'build_apk.yml' ? 'universal_apk' as const : 'appbundle' as const)
         : options.buildTarget
     }))
@@ -939,11 +1693,29 @@ android {
     }
 
     let secretsGuidePath: string | undefined
-    if (options.enableSigning) {
+    if (options.enableSigning && platform === 'android') {
       const githubDir = path.join(options.projectPath, '.github')
       secretsGuidePath = path.join(githubDir, 'SECRETS_SETUP.md')
       const guideContent = this.generateSecretsGuide()
       await fs.promises.writeFile(secretsGuidePath, guideContent, 'utf8')
+    }
+
+    // An Inno Setup build needs its helper script and script template on disk.
+    if (platform === 'windows' && (options.windowsPackageFormat === 'inno' || options.windowsPackageFormat === 'all')) {
+      const helperDir = path.join(options.projectPath, '.air-flutter')
+      const installerDir = path.join(options.projectPath, 'windows', 'installer')
+      await fs.promises.mkdir(helperDir, { recursive: true })
+      await fs.promises.mkdir(installerDir, { recursive: true })
+      await fs.promises.writeFile(
+        path.join(helperDir, 'inno-helpers.ps1'),
+        this.generateInnoHelperScript(),
+        'utf8'
+      )
+      await fs.promises.writeFile(
+        path.join(installerDir, 'air-flutter.iss'),
+        this.generateInnoScript(),
+        'utf8'
+      )
     }
 
     return { workflowPath: workflowPaths[0], workflowPaths, secretsGuidePath, androidBuildFilePath }
@@ -951,18 +1723,41 @@ android {
 
   /** File names the generator writes for the given options (one file, or two when split). */
   public static getWorkflowFileNames(options: WorkflowOptions): string[] {
+    const platform = options.platform || 'android'
+    if (platform !== 'android') {
+      return [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
+    }
     return options.buildTarget === 'both' && options.workflowLayout === 'separate'
       ? ['build_apk.yml', 'build_android.yml']
-      : [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget)]
+      : [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
   }
 
-  private static getDefaultWorkflowFileName(buildTarget: WorkflowOptions['buildTarget']): string {
-    return buildTarget === 'appbundle' || buildTarget === 'both'
-      ? 'build_android.yml'
-      : 'build_apk.yml'
+  private static getDefaultWorkflowFileName(
+    buildTarget: WorkflowOptions['buildTarget'],
+    platform: WorkflowPlatform = 'android'
+  ): string {
+    switch (platform) {
+      case 'web': return 'build_web.yml'
+      case 'windows': return 'build_windows.yml'
+      case 'macos': return 'build_macos.yml'
+      case 'linux': return 'build_linux.yml'
+      case 'quality': return 'quality.yml'
+      default:
+        return buildTarget === 'appbundle' || buildTarget === 'both'
+          ? 'build_android.yml'
+          : 'build_apk.yml'
+    }
   }
 
-  private static getWorkflowLabel(buildTarget: WorkflowOptions['buildTarget']): string {
+  private static getWorkflowLabel(
+    buildTarget: WorkflowOptions['buildTarget'],
+    platform: WorkflowPlatform = 'android'
+  ): string {
+    if (platform === 'web') return 'Web'
+    if (platform === 'windows') return 'Windows'
+    if (platform === 'macos') return 'macOS'
+    if (platform === 'linux') return 'Linux'
+    if (platform === 'quality') return 'Quality Gate'
     if (buildTarget === 'appbundle') return 'AAB'
     if (buildTarget === 'both') return 'Android'
     return 'APK'
