@@ -89,6 +89,16 @@ No product code was touched, so no pixel, resource or generated file changed.
   of Done allows a documented skip. If it is ever done, do it group by group with the same
   gate.
 
+- **`src/domain/icon-splash-studio/index.ts` stops at 321 lines on purpose.** After six
+  splits it holds only the orchestration that has to see the whole operation at once:
+  `applyIconStudio`, `prepareSplashStudio` and `validateConvertedIcon`. Everything they call
+  now lives in sibling files - types.ts 490, config-writers.ts 529, native-writers.ts 342,
+  discovery.ts 288, state.ts 204, backups.ts 131, constants.ts 28 - reachable through the
+  chain Service -> Backups -> Native -> Config -> State -> Base. The public class and every
+  method name are unchanged, which is what the domain surface pin checks. Splitting the
+  orchestration further would mean rewriting one method body into call sequences, the same
+  class of change that was declined for `initIconSplash`.
+
 ## 4. Follow-ups
 
 - `splashScaleCeiling(kind)` still ignores its `kind` argument (`void kind; return 100;`).
