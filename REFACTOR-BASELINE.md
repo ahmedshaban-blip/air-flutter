@@ -65,18 +65,18 @@ described below; its other four tests pass.
 | `script: test:mcp :: test/test-mcp-panel-button` | PASS | 2s |  |
 | `script: test:mcp :: test/test-mcp-loadorder` | PASS | 3s |  |
 | `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
-| `script: test:workflow :: test/test-workflow-dom` | PASS | 0s |  |
+| `script: test:workflow :: test/test-workflow-dom` | PASS | 1s |  |
 | `script: test:pub-health :: test/test-pub-health` | PASS | 0s |  |
-| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 1s |  |
+| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 0s |  |
 | `script: test:app-identity :: test/test-app-identity-studio` | PASS | 0s |  |
-| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 2s |  |
+| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 3s |  |
 | `script: test:icon-splash :: test/test-panel-webview-listener-order` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-panel-loading-spinner-reduced-motion` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-existing-project` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
@@ -93,8 +93,8 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
@@ -127,29 +127,29 @@ described below; its other four tests pass.
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
-| `standalone :: test-mcp-regression` | PASS | 79s |  |
+| `standalone :: test-mcp-regression` | PASS | 82s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
 | `standalone :: test-mcp-workspace-scope` | FAIL | 0s | POSIX-only failure: same Windows-path assertion |
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
 | `standalone :: test-mirroring-ui` | PASS | 0s |  |
 | `standalone :: test-mock-gps` | PASS | 0s |  |
 | `standalone :: test-network-reset-defaults` | PASS | 1s |  |
-| `standalone :: test-network-state-and-permissions` | PASS | 0s |  |
-| `standalone :: test-new-tools-dom` | PASS | 1s |  |
+| `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
+| `standalone :: test-new-tools-dom` | PASS | 0s |  |
 | `standalone :: test-new-tools-suite` | PASS | 1s |  |
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
-| `standalone :: test-offline-mode-toggle` | PASS | 0s |  |
-| `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
+| `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
+| `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
-| `standalone :: test-panel-nav` | PASS | 1s |  |
-| `standalone :: test-panel-refresh-button` | PASS | 2s |  |
-| `standalone :: test-permission-manager-dom` | PASS | 0s |  |
+| `standalone :: test-panel-nav` | PASS | 2s |  |
+| `standalone :: test-panel-refresh-button` | PASS | 1s |  |
+| `standalone :: test-permission-manager-dom` | PASS | 1s |  |
 | `standalone :: test-pub-package-registry` | PASS | 0s |  |
 | `standalone :: test-push-notification-tester` | PASS | 0s |  |
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
-| `standalone :: test-screen-power` | PASS | 2s |  |
+| `standalone :: test-screen-power` | PASS | 1s |  |
 | `standalone :: test-sidebar-styles` | PASS | 0s |  |
-| `standalone :: test-sidebar-tool-filter` | PASS | 0s |  |
+| `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
 | `standalone :: test-theme-fouc` | PASS | 1s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
