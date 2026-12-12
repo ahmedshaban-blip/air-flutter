@@ -93,9 +93,9 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
@@ -129,15 +129,15 @@ described below; its other four tests pass.
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
-| `standalone :: test-mcp-regression` | PASS | 94s |  |
+| `standalone :: test-mcp-regression` | PASS | 96s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
 | `standalone :: test-mcp-workspace-scope` | PASS | 0s | POSIX-only failure: same Windows-path assertion |
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
 | `standalone :: test-mirroring-ui` | PASS | 0s |  |
 | `standalone :: test-mock-gps` | PASS | 0s |  |
 | `standalone :: test-network-reset-defaults` | PASS | 1s |  |
-| `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
-| `standalone :: test-new-tools-dom` | PASS | 0s |  |
+| `standalone :: test-network-state-and-permissions` | PASS | 0s |  |
+| `standalone :: test-new-tools-dom` | PASS | 1s |  |
 | `standalone :: test-new-tools-suite` | PASS | 1s |  |
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
 | `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
@@ -151,7 +151,7 @@ described below; its other four tests pass.
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
 | `standalone :: test-screen-power` | PASS | 2s |  |
 | `standalone :: test-sidebar-styles` | PASS | 0s |  |
-| `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
+| `standalone :: test-sidebar-tool-filter` | PASS | 0s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
 | `standalone :: test-theme-fouc` | PASS | 0s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
@@ -165,7 +165,7 @@ described below; its other four tests pass.
 | `standalone :: test-panel-storage-inspector-handler-surface` | PASS | 0s |  |
 | `standalone :: test-panel-pub-health-handler-surface` | PASS | 0s |  |
 | `standalone :: test-sidebar-controller-surface` | PASS | 0s |  |
-| `standalone :: test-panel-dispatch-table` | PASS | 1s |  |
+| `standalone :: test-panel-dispatch-table` | PASS | 0s |  |
 
 ## The three failures, all host artefacts
 
