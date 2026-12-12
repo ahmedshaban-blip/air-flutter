@@ -339,6 +339,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchMcpCommand(message)) return;
           if (await this.dispatchWorkflowCommand(message)) return;
           if (await this.dispatchDeviceCommand(message)) return;
+          if (await this.dispatchMirrorCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -352,24 +353,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               if (message.tab) {
                 this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: message.tab });
               }
-              break;
-            case 'mirrorDevice':
-              await this.handleMirrorDevice(message.deviceId, {
-                displayOff: message.mode === 'screen-off' || message.mode === 'keyboard',
-                hardwareKeyboard: message.mode === 'keyboard',
-                wirelessDisplay: message.mode === 'virtual-display',
-                audioRoute: message.audioRoute,
-                performanceProfile: message.performanceProfile
-              });
-              break;
-            case 'wakeDevice':
-              await this.wakeDeviceScreen(message.deviceId);
-              break;
-            case 'toggleMirrorDisplay':
-              await this.toggleMirroredDisplay(message.deviceId);
-              break;
-            case 'stopMirroring':
-              await this.stopMirroring();
               break;
             case 'installApk':
               await this.installApkToDevice();
@@ -1226,6 +1209,32 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
       case 'disconnectDevice':
               console.log('❌ FlutterPanelController: Disconnecting device...')
               await this.handleDisconnectDevice(message.deviceId);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Mirror panel commands. Returns true when it handled the message. */
+  private async dispatchMirrorCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'mirrorDevice':
+              await this.handleMirrorDevice(message.deviceId, {
+                displayOff: message.mode === 'screen-off' || message.mode === 'keyboard',
+                hardwareKeyboard: message.mode === 'keyboard',
+                wirelessDisplay: message.mode === 'virtual-display',
+                audioRoute: message.audioRoute,
+                performanceProfile: message.performanceProfile
+              });
+        return true;
+      case 'wakeDevice':
+              await this.wakeDeviceScreen(message.deviceId);
+        return true;
+      case 'toggleMirrorDisplay':
+              await this.toggleMirroredDisplay(message.deviceId);
+        return true;
+      case 'stopMirroring':
+              await this.stopMirroring();
         return true;
       default:
         return false;
