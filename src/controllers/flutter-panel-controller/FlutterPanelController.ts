@@ -355,6 +355,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchStorageInspectorCommand(message)) return;
           if (await this.dispatchDebugOverlaysCommand(message)) return;
           if (await this.dispatchMockGpsCommand(message)) return;
+          if (await this.dispatchApkSizeCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -377,15 +378,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openApkSizeModal':
-              await this.apkSizeHandler.openModal();
-              break;
-            case 'analyzeApkSize':
-              this.apkSizeHandler.analyze(message.apkPath);
-              break;
-            case 'pickAndAnalyzeApk':
-              await this.apkSizeHandler.pickAndAnalyze();
               break;
             case 'openPubHealthModal':
               await this.pubHealthHandler.openModal();
@@ -1370,6 +1362,23 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'resetMockGps':
               await this.mockGpsHandler.resetLocation(message.serial);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The ApkSize panel commands. Returns true when it handled the message. */
+  private async dispatchApkSizeCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openApkSizeModal':
+              await this.apkSizeHandler.openModal();
+        return true;
+      case 'analyzeApkSize':
+              this.apkSizeHandler.analyze(message.apkPath);
+        return true;
+      case 'pickAndAnalyzeApk':
+              await this.apkSizeHandler.pickAndAnalyze();
         return true;
       default:
         return false;
