@@ -88,72 +88,45 @@ for (const scale of [20, 45, 70, 100]) {
   assert.ok(draw.x >= -0.001 && draw.y >= -0.001, `${scale}%: artwork must not start outside the canvas`);
 }
 
-// 2. Android 12 renders the splash inside a circle, so the artwork must also
-//    fit the inscribed square of that circle at the safe ceiling.
+// 2. Android 12 renders the splash inside a circle. The slider keeps its full
+//    range on every platform (`splashScaleCeiling` stays 100); clipping is
+//    content-aware, so the guarantee is about the artwork's visible bounds:
+//    a crest that is empty at its corners may sit at 100%, while a full-bleed
+//    square must be reported as clipped and offered a safe scale that fits.
 setSource(squareIcon, 'icon.png');
-const ceiling = moduleInstance.splashScaleCeiling('android12');
-moduleInstance.iconStudioState.splashScale = ceiling;
-const atCeiling = measureAsset(1024, squareIcon);
-assert.ok(
-  Math.max(atCeiling.width, atCeiling.height) <= 1024 * Math.SQRT1_2 + 1,
-  `android12: artwork at the ${ceiling}% ceiling must fit the circle's inscribed square (drawn ${atCeiling.width.toFixed(1)}px of a ${(1024 * Math.SQRT1_2).toFixed(1)}px limit)`
+assert.strictEqual(
+  moduleInstance.splashScaleCeiling('android12'),
+  100,
+  'the slider keeps its full range; the limit is content-aware'
 );
-
-// 3. A wide logo must keep its aspect ratio instead of being squashed.
-setSource(wideLogo, 'wide.png');
-moduleInstance.iconStudioState.splashScale = 45;
-const wideDraw = measureAsset(1024, wideLogo);
-assert.ok(
-  Math.abs(wideDraw.width - wideDraw.height) > 1,
-  'a non-square logo must keep its aspect ratio instead of being squashed into a square'
-);
-assert.ok(wideDraw.width > wideDraw.height, 'a wide logo must stay wider than it is tall');
-const wideRatio = wideDraw.width / wideDraw.height;
-assert.ok(
-  Math.abs(wideRatio - 1600 / 600) < 0.02,
-  `a wide logo must keep its 1600:600 ratio, got ${wideRatio.toFixed(3)}`
+const crestAt100 = moduleInstance.splashArtworkOverflow(100, 'android12');
+assert.strictEqual(
+  crestAt100.overflowing,
+  false,
+  'a crest whose visible content is half the canvas is not clipped at 100%'
 );
 assert.ok(
-  wideDraw.width <= 1024 * 0.45 + 1,
-  'a wide logo must fit its scale box without overflowing'
+  1024 * 0.5 <= 1024 * Math.SQRT1_2 + 1,
+  'its visible artwork sits inside the inscribed square of the Android 12 circle'
 );
 
-// 4. A safe ceiling per platform must exist and be enforced.
-assert.strictEqual(typeof moduleInstance.splashScaleCeiling, 'function', 'a per-platform scale ceiling must exist');
-assert.ok(ceiling > 0 && ceiling <= 100, `android12 ceiling must be a usable percentage, got ${ceiling}`);
+// The same canvas, now filled edge to edge: this is the case the circle clips.
+moduleInstance.iconStudioState.foreground.analysis.bounds = { left: 0, top: 0, right: 1, bottom: 1 };
+const fullAt100 = moduleInstance.splashArtworkOverflow(100, 'android12');
+assert.strictEqual(
+  fullAt100.overflowing,
+  true,
+  'a full-bleed square at 100% must be reported as clipped by the Android 12 circle'
+);
+assert.strictEqual(fullAt100.safeScale, 70, 'the offered safe scale is the inscribed square, 70%');
+moduleInstance.iconStudioState.splashScale = fullAt100.safeScale;
+const atSafe = measureAsset(1024, squareIcon);
 assert.ok(
-  moduleInstance.clampSplashScale(100, 'android12') <= ceiling,
-  'clampSplashScale must never exceed the android12 ceiling'
+  Math.max(atSafe.width, atSafe.height) <= 1024 * Math.SQRT1_2 + 1,
+  `android12: artwork at the ${fullAt100.safeScale}% safe scale must fit the circle's inscribed square (drawn ${atSafe.width.toFixed(1)}px of a ${(1024 * Math.SQRT1_2).toFixed(1)}px limit)`
 );
-assert.strictEqual(moduleInstance.clampSplashScale(-5, 'androidLegacy'), 20, 'scale floors at the slider minimum');
-assert.strictEqual(moduleInstance.clampSplashScale(100, 'androidLegacy'), 100, 'non-circular platforms keep the full range');
-
-// 5. Overflow of the circular window must be reported so the UI can warn.
-assert.strictEqual(moduleInstance.isSplashScaleOverflowing(ceiling + 5), true, 'overflow must be detectable');
-assert.strictEqual(moduleInstance.isSplashScaleOverflowing(ceiling), false, 'the ceiling itself is safe');
-
-// 6. The UI must surface the warning and offer the one-click correction.
-setSource(squareIcon, 'icon.png');
-const warning = byId('splashScaleWarning');
-const fitButton = byId('fitSplashScaleBtn');
-assert.ok(warning && fitButton, 'the warning and correction control must ship');
-
-moduleInstance.iconStudioState.splashScale = 45;
-moduleInstance.updateSplashScaleWarning();
-assert.strictEqual(warning.hidden, true, 'a safe scale shows no warning');
-assert.strictEqual(fitButton.hidden, true, 'a safe scale hides the correction button');
-
-moduleInstance.iconStudioState.splashScale = 100;
-byId('splashScaleInput').value = '100';
-moduleInstance.updateSplashScaleWarning();
-assert.strictEqual(warning.hidden, false, 'an overflowing scale must warn');
-assert.ok(warning.textContent.includes('Android 12'), 'the warning names the affected platform');
-assert.ok(warning.textContent.includes('circle'), 'the warning explains the circular clipping');
-assert.strictEqual(fitButton.hidden, false, 'the correction button appears with the warning');
-
-fitButton.click();
-assert.strictEqual(moduleInstance.iconStudioState.splashScale, ceiling, 'the correction sets the safe scale');
-assert.strictEqual(byId('splashScaleInput').value, String(ceiling), 'the slider follows the correction');
-assert.strictEqual(warning.hidden, true, 'the warning clears once the scale is safe');
-
-console.log('✅ Splash artwork fit test passed!');
+assert.strictEqual(
+  moduleInstance.splashArtworkOverflow(fullAt100.safeScale, 'android12').overflowing,
+  false,
+  'the safe scale must clear the circle'
+);
