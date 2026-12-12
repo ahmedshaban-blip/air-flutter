@@ -1,0 +1,79 @@
+/**
+ * The panel's webview script manifest.
+ *
+ * The load order is a contract: every feature module registers before the
+ * bridge, and the bridge is last. Extracted verbatim from panelHtml.ts.
+ */
+import * as vscode from 'vscode';
+import * as path from 'path';
+
+export function getPanelScriptTags(
+  context: vscode.ExtensionContext,
+  panel: vscode.WebviewPanel
+): string {
+  const mediaPath = path.join(context.extensionPath, 'media');
+
+  const workflowModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'workflowModule.js')));
+  const flavorsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'flavorsModule.js')));
+  const appIdentityModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appIdentityModule.js')));
+  const proxyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'proxyModule.js')));
+  const recorderModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'recorderModule.js')));
+  const agentScaffoldModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'agentScaffoldModule.js')));
+  const compatAuditUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compat', 'compatAuditView.js')));
+  const compatConfigUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compat', 'compatConfigView.js')));
+  const compatDoctorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compatDoctorModule.js')));
+  const signingKeyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'signingKeyModule.js')));
+  const assetAssistantModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'assetAssistantModule.js')));
+  const codeCleanupModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'codeCleanupModule.js')));
+  const permissionManagerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'permissionManagerModule.js')));
+  const appStateModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appStateModule.js')));
+  const deepLinkModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deepLinkStudioModule.js')));
+  const localhostBridgeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'localhostBridgeModule.js')));
+  const mcpHubModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mcpHubModule.js')));
+  const mirrorSetupModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mirrorSetupModule.js')));
+  const storageInspectorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'storageInspectorModule.js')));
+  const debugOverlaysModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'debugOverlaysModule.js')));
+  const mockGpsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mockGpsModule.js')));
+  const apkSizeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'apkSizeModule.js')));
+  const pubHealthModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'pubHealthModule.js')));
+  const buildRunnerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'buildRunnerModule.js')));
+  const iconSplashModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplashModule.js')));
+  const deviceEnvironmentModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deviceEnvironmentModule.js')));
+  const localizationModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'localizationModule.js')));
+  const sslDoctorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'sslDoctorModule.js')));
+  const panelNavModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'panelNavModule.js')));
+  const modalControllerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'modalControllerModule.js')));
+  const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.js')));
+
+  return `        <script src="${workflowModuleUri}"></script>
+        <script src="${flavorsModuleUri}"></script>
+        <script src="${appIdentityModuleUri}"></script>
+        <script src="${proxyModuleUri}"></script>
+        <script src="${recorderModuleUri}"></script>
+        <script src="${agentScaffoldModuleUri}"></script>
+        <script src="${compatAuditUri}"></script>
+        <script src="${compatConfigUri}"></script>
+        <script src="${compatDoctorModuleUri}"></script>
+        <script src="${signingKeyModuleUri}"></script>
+        <script src="${assetAssistantModuleUri}"></script>
+        <script src="${codeCleanupModuleUri}"></script>
+        <script src="${permissionManagerModuleUri}"></script>
+        <script src="${appStateModuleUri}"></script>
+        <script src="${deepLinkModuleUri}"></script>
+        <script src="${localhostBridgeModuleUri}"></script>
+        <script src="${mcpHubModuleUri}"></script>
+        <script src="${mirrorSetupModuleUri}"></script>
+        <script src="${storageInspectorModuleUri}"></script>
+        <script src="${debugOverlaysModuleUri}"></script>
+        <script src="${mockGpsModuleUri}"></script>
+        <script src="${apkSizeModuleUri}"></script>
+        <script src="${pubHealthModuleUri}"></script>
+        <script src="${buildRunnerModuleUri}"></script>
+        <script src="${iconSplashModuleUri}"></script>
+        <script src="${deviceEnvironmentModuleUri}"></script>
+        <script src="${localizationModuleUri}"></script>
+        <script src="${sslDoctorModuleUri}"></script>
+        <script src="${panelNavModuleUri}"></script>
+        <script src="${modalControllerModuleUri}"></script>
+        <script src="${scriptUri}" onerror="document.body.classList.add('script-error')"></script>`;
+}

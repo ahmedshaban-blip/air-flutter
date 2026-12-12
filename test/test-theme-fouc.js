@@ -28,14 +28,14 @@ assert.strictEqual(
 );
 
 // 2. Verify panelHtml.ts has inline pre-render script in <head>
-const panelHtmlPath = path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts');
+const panelHtmlPath = path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'panel', 'panelDocumentHead.ts');
 const panelHtmlContent = fs.readFileSync(panelHtmlPath, 'utf8');
 
 const headPreRenderCheck = /<head>[\s\S]*?<script>[\s\S]*?localStorage\.getItem\(['"]airFlutterDarkMode['"]\)[\s\S]*?document\.documentElement\.classList\.add\(['"]dark-mode['"]\)[\s\S]*?<\/script>/i.test(panelHtmlContent);
 assert.strictEqual(
   headPreRenderCheck,
   true,
-  'panelHtml.ts must include an inline script in <head> that applies dark-mode to documentElement before body paint'
+  'the panel document head must include an inline script that applies dark-mode to documentElement before body paint'
 );
 
 // 3. Verify troubleshootingHtml.ts has inline pre-render script in <head>

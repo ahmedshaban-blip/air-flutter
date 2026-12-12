@@ -7,8 +7,10 @@ const sidebarHtmlSource = fs.readFileSync(
   path.join(repoRoot, 'src', 'controllers', 'sidebar-controller', 'sidebarHtml.ts'),
   'utf8'
 );
+// The document head - and therefore the local/remote stylesheet order - lives in
+// views/panel/panelDocumentHead.ts since the panel builder was split.
 const panelHtmlSource = fs.readFileSync(
-  path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts'),
+  path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'views', 'panel', 'panelDocumentHead.ts'),
   'utf8'
 );
 
@@ -47,7 +49,7 @@ assert.ok(
 
 assert.ok(
   isPanelLocalBeforeRemote,
-  'FAIL: panelHtml.ts places remote network fonts & CDNJS ahead of local stylesheets, delaying initial styling.'
+  'FAIL: the panel document head places remote network fonts & CDNJS ahead of local stylesheets, delaying initial styling.'
 );
 
 assert.ok(
