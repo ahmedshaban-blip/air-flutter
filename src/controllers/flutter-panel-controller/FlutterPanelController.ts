@@ -348,6 +348,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchAppIdentityCommand(message)) return;
           if (await this.dispatchAgentScaffoldCommand(message)) return;
           if (await this.dispatchCompatDoctorCommand(message)) return;
+          if (await this.dispatchCodeCleanupCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -370,27 +371,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'runCodeCleanupScan':
-              await this.codeCleanupHandler.scan();
-              break;
-            case 'openCodeCleanupTarget':
-              await this.codeCleanupHandler.openTarget(message.file, message.line, message.column, message.endLine);
-              break;
-            case 'removeCommentedCodeBlock':
-              await this.codeCleanupHandler.removeCommentedBlock(message.file, message.line, message.endLine);
-              break;
-            case 'uncommentCodeBlock':
-              await this.codeCleanupHandler.uncommentBlock(message.file, message.line, message.endLine);
-              break;
-            case 'removeAllCommentedCode':
-              await this.codeCleanupHandler.removeAllCommentedCode();
-              break;
-            case 'deleteUnusedDartFile':
-              await this.codeCleanupHandler.deleteUnusedDartFile(message.file);
-              break;
-            case 'deleteAllUnusedDartFiles':
-              await this.codeCleanupHandler.deleteAllUnusedDartFiles();
               break;
             case 'loadAndroidPermissions':
               await this.permissionHandler.handleLoadPermissions('android');
@@ -1307,6 +1287,35 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'applyCustomStack':
               await this.handleApplyCustomStack(message.projectPath, message.diffs);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The CodeCleanup panel commands. Returns true when it handled the message. */
+  private async dispatchCodeCleanupCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'runCodeCleanupScan':
+              await this.codeCleanupHandler.scan();
+        return true;
+      case 'openCodeCleanupTarget':
+              await this.codeCleanupHandler.openTarget(message.file, message.line, message.column, message.endLine);
+        return true;
+      case 'removeCommentedCodeBlock':
+              await this.codeCleanupHandler.removeCommentedBlock(message.file, message.line, message.endLine);
+        return true;
+      case 'uncommentCodeBlock':
+              await this.codeCleanupHandler.uncommentBlock(message.file, message.line, message.endLine);
+        return true;
+      case 'removeAllCommentedCode':
+              await this.codeCleanupHandler.removeAllCommentedCode();
+        return true;
+      case 'deleteUnusedDartFile':
+              await this.codeCleanupHandler.deleteUnusedDartFile(message.file);
+        return true;
+      case 'deleteAllUnusedDartFiles':
+              await this.codeCleanupHandler.deleteAllUnusedDartFiles();
         return true;
       default:
         return false;
