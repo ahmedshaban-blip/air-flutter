@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { load as loadYaml } from 'js-yaml';
 import { backupBeforeWriteSync } from '../../infra/fs-backup';
-
 export * from './types';
 import type {
   AndroidDensity,
@@ -26,18 +25,15 @@ import type {
   DiscoveredProjectAssets
 } from './types';
 import { DENSITIES, PACKAGE_ASSET_DIR, STATE_DIR, STATE_FILE, STATE_IMAGE_DIR, IOS_ICON_SLOTS } from './constants';
-
 interface BackupManifestEntry {
   relativePath: string;
   existed: boolean;
 }
-
 interface BackupManifest {
   createdAt: string;
   entries: BackupManifestEntry[];
   directories?: BackupManifestEntry[];
 }
-
 /** Project-relative paths of existing images the studio will reuse instead of duplicating. */
 interface ReusableIconPaths {
   androidLegacy?: string;
@@ -46,73 +42,13 @@ interface ReusableIconPaths {
   androidMonochrome?: string;
   ios?: string;
 }
+import { IconSplashStudioBase } from './discovery';
 
-export class IconSplashStudioService {
-  private static stripBase64Header(data: string): Buffer {
-    const cleaned = data.replace(/^data:image\/\w+;base64,/, '');
-    const png = Buffer.from(cleaned, 'base64');
-    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-    if (png.length < 24 || !png.subarray(0, 8).equals(signature)) {
-      throw new Error('Generated image payload is not a valid PNG.');
-    }
-    return png;
-  }
-
-  private static assertPngSize(data: string, expectedWidth: number, expectedHeight = expectedWidth): void {
-    const png = IconSplashStudioService.stripBase64Header(data);
-    const width = png.readUInt32BE(16);
-    const height = png.readUInt32BE(20);
-    if (width !== expectedWidth || height !== expectedHeight) {
-      throw new Error(`Generated PNG is ${width}×${height}; expected ${expectedWidth}×${expectedHeight}.`);
-    }
-  }
-
+export class IconSplashStudioService extends IconSplashStudioBase {
   /** Verifies a browser-converted payload before the studio accepts it as a source. */
   public validateConvertedIcon(data: string): { ok: true; width: number; height: number } {
-    IconSplashStudioService.assertPngSize(data, 1024);
+    IconSplashStudioBase.assertPngSize(data, 1024);
     return { ok: true, width: 1024, height: 1024 };
-  }
-
-  private static normalizeRelativePath(relativePath: string): string {
-    const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
-    if (!normalized || normalized.split('/').includes('..')) {
-      throw new Error(`Unsafe generated path: ${relativePath}`);
-    }
-    return normalized;
-  }
-
-  private static writeBase64File(projectRoot: string, relativePath: string, data: string): void {
-    const safePath = IconSplashStudioService.normalizeRelativePath(relativePath);
-    const destination = path.join(projectRoot, ...safePath.split('/'));
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.writeFileSync(destination, IconSplashStudioService.stripBase64Header(data));
-  }
-
-  private static writeTextFile(projectRoot: string, relativePath: string, content: string): void {
-    const safePath = IconSplashStudioService.normalizeRelativePath(relativePath);
-    const destination = path.join(projectRoot, ...safePath.split('/'));
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.writeFileSync(destination, content, 'utf8');
-  }
-
-  private static androidIconPath(density: AndroidDensity, filename: string): string {
-    return `android/app/src/main/res/mipmap-${density}/${filename}`;
-  }
-
-  private static adaptiveXml(backgroundResource: string, includeMonochrome: boolean): string {
-    const monochrome = includeMonochrome
-      ? '\n    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />'
-      : '';
-    return `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="${backgroundResource}" />\n    <foreground android:drawable="@mipmap/ic_launcher_foreground" />${monochrome}\n</adaptive-icon>\n`;
-  }
-
-  private static assertDensitySet(icons: IconDensityData[], label: string): void {
-    const received = icons.map(icon => icon.density);
-    const missing = DENSITIES.filter(density => !received.includes(density));
-    const duplicates = received.filter((density, index) => received.indexOf(density) !== index);
-    if (missing.length || duplicates.length || icons.length !== DENSITIES.length) {
-      throw new Error(`${label} must contain exactly one PNG for every Android density.`);
-    }
   }
 
   private updateAndroidBackgroundColor(projectRoot: string, color: string): void {
@@ -130,202 +66,7 @@ export class IconSplashStudioService {
     } else {
       throw new Error('android colors.xml does not contain a closing </resources> element.');
     }
-    IconSplashStudioService.writeTextFile(projectRoot, relativePath, content);
-  }
-
-  /**
-   * Single source of truth for the platform targets a project can actually
-   * generate into. The UI gates its platform checkboxes on this and the apply
-   * guards re-use it, so a project can never be offered a target the native
-   * writer would then reject (the two used to test different paths, which is
-   * what produced the late "no iOS Runner target" failure).
-   */
-  public getPlatformTargets(projectRoot: string): { android: boolean; ios: boolean } {
-    return {
-      android: fs.existsSync(path.join(projectRoot, 'android', 'app', 'src', 'main')),
-      ios: fs.existsSync(path.join(projectRoot, 'ios', 'Runner'))
-    };
-  }
-
-  public getProjectInfo(projectRoot: string): {
-    appName: string;
-    latestBackupPath?: string;
-    hasAndroidTarget: boolean;
-    hasIosTarget: boolean;
-  } {
-    let appName = path.basename(projectRoot);
-    const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
-    if (fs.existsSync(pubspecPath)) {
-      const match = fs.readFileSync(pubspecPath, 'utf8').match(/^name:\s*([\w-]+)/m);
-      if (match?.[1]) appName = match[1];
-    }
-    const backups = this.listBackups(projectRoot);
-    const targets = this.getPlatformTargets(projectRoot);
-    return {
-      appName,
-      latestBackupPath: backups[0],
-      hasAndroidTarget: targets.android,
-      hasIosTarget: targets.ios
-    };
-  }
-
-  /** Finds assets already configured/generated by the project, not only assets created by Air Flutter. */
-  public discoverProjectAssets(projectRoot: string): DiscoveredProjectAssets {
-    const pubspec = this.readYamlFile(path.join(projectRoot, 'pubspec.yaml'));
-    const launcherFile = this.readYamlFile(path.join(projectRoot, 'flutter_launcher_icons.yaml'));
-    const splashFile = this.readYamlFile(path.join(projectRoot, 'flutter_native_splash.yaml'));
-    const launcherConfig = this.asRecord(
-      launcherFile.flutter_launcher_icons
-      ?? pubspec.flutter_launcher_icons
-      ?? pubspec.flutter_icons
-    );
-    const splashConfig = this.asRecord(splashFile.flutter_native_splash ?? pubspec.flutter_native_splash);
-
-    return {
-      icon: this.discoverProjectIcon(projectRoot, launcherConfig),
-      splash: this.discoverProjectSplash(projectRoot, splashConfig)
-    };
-  }
-
-  private readYamlFile(file: string): Record<string, unknown> {
-    if (!fs.existsSync(file)) return {};
-    try {
-      return this.asRecord(loadYaml(fs.readFileSync(file, 'utf8')));
-    } catch {
-      return {};
-    }
-  }
-
-  private asRecord(value: unknown): Record<string, unknown> {
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? value as Record<string, unknown>
-      : {};
-  }
-
-  private configuredPath(config: Record<string, unknown>, keys: string[]): string | undefined {
-    for (const key of keys) {
-      const value = config[key];
-      if (typeof value === 'string' && value.trim()) return value.trim().replace(/\\/g, '/');
-    }
-    return undefined;
-  }
-
-  private resolveProjectFile(projectRoot: string, relativePath?: string): string | undefined {
-    if (!relativePath || path.isAbsolute(relativePath)) return undefined;
-    const root = path.resolve(projectRoot);
-    const resolved = path.resolve(root, ...relativePath.split('/'));
-    if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) return undefined;
-    return fs.existsSync(resolved) && fs.statSync(resolved).isFile() ? resolved : undefined;
-  }
-
-  /**
-   * Returns the project-relative path of an existing image the config already
-   * references, when it is not one of the studio's own generated masters. This is
-   * how the studio honors "don't duplicate images already in the project": the
-   * user's own artwork keeps its original location and the master is left alone.
-   */
-  private reuseExistingPath(projectRoot: string, configuredPath: string | undefined, studioMasterPath: string): string | undefined {
-    if (!configuredPath) return undefined;
-    const normalized = configuredPath.replace(/\\/g, '/');
-    if (normalized === studioMasterPath) return undefined;
-    const resolved = this.resolveProjectFile(projectRoot, normalized);
-    return resolved ? normalized : undefined;
-  }
-
-  private imageDataUrl(file: string): string | undefined {
-    const mime = ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[path.extname(file).toLowerCase()]
-      ?? 'image/png';
-    try {
-      return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
-    } catch {
-      return undefined;
-    }
-  }
-
-  private isMeaningfulNativeSplash(file: string): boolean {
-    try {
-      const header = fs.readFileSync(file).subarray(0, 24);
-      const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-      if (header.length < 24 || !header.subarray(0, 8).equals(pngSignature)) return true;
-      return header.readUInt32BE(16) > 1 && header.readUInt32BE(20) > 1;
-    } catch {
-      return false;
-    }
-  }
-
-  private normalizeHexColor(value: unknown, fallback = '#FFFFFF'): string {
-    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())
-      ? value.trim().toUpperCase()
-      : fallback;
-  }
-
-  private projectRelativePath(projectRoot: string, file: string): string {
-    return path.relative(projectRoot, file).replace(/\\/g, '/');
-  }
-
-  private discoverProjectIcon(projectRoot: string, config: Record<string, unknown>): DiscoveredProjectIcon | undefined {
-    const configured = this.configuredPath(config, [
-      'image_path_android', 'adaptive_icon_foreground', 'image_path', 'image_path_ios'
-    ]);
-    const candidates: Array<{ relativePath: string; detectedFrom: string }> = [
-      ...(configured ? [{ relativePath: configured, detectedFrom: 'flutter_launcher_icons' }] : []),
-      { relativePath: 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', detectedFrom: 'Android native assets' },
-      { relativePath: 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png', detectedFrom: 'iOS asset catalog' }
-    ];
-    for (const candidate of candidates) {
-      const file = this.resolveProjectFile(projectRoot, candidate.relativePath);
-      if (!file) continue;
-      const dataUrl = this.imageDataUrl(file);
-      if (!dataUrl) continue;
-      const background = config.adaptive_icon_background;
-      const targets = this.getPlatformTargets(projectRoot);
-      return {
-        source: 'project',
-        imagePath: this.projectRelativePath(projectRoot, file),
-        dataUrl,
-        backgroundColorHex: this.normalizeHexColor(background),
-        applyAndroid: config.android !== false && targets.android,
-        applyIos: config.ios !== false && targets.ios,
-        config: Object.keys(config).length ? config as LauncherIconsConfig : undefined,
-        detectedFrom: candidate.detectedFrom,
-        modifiedAt: fs.statSync(file).mtime.toISOString()
-      };
-    }
-    return undefined;
-  }
-
-  private discoverProjectSplash(projectRoot: string, config: Record<string, unknown>): DiscoveredProjectSplash | undefined {
-    const android12 = this.asRecord(config.android_12);
-    const configured = this.configuredPath(config, ['image', 'image_android', 'image_ios'])
-      ?? this.configuredPath(android12, ['image']);
-    const candidates: Array<{ relativePath: string; detectedFrom: string }> = [
-      ...(configured ? [{ relativePath: configured, detectedFrom: 'flutter_native_splash' }] : []),
-      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@3x.png', detectedFrom: 'iOS launch assets' },
-      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@2x.png', detectedFrom: 'iOS launch assets' },
-      { relativePath: 'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage.png', detectedFrom: 'iOS launch assets' }
-    ];
-    for (const candidate of candidates) {
-      const file = this.resolveProjectFile(projectRoot, candidate.relativePath);
-      if (!file) continue;
-      if (candidate.detectedFrom === 'iOS launch assets' && !this.isMeaningfulNativeSplash(file)) continue;
-      const dataUrl = this.imageDataUrl(file);
-      if (!dataUrl) continue;
-      const backgroundPath = this.configuredPath(config, ['background_image', 'background_image_android', 'background_image_ios']);
-      const backgroundFile = this.resolveProjectFile(projectRoot, backgroundPath);
-      return {
-        source: 'project',
-        imagePath: this.projectRelativePath(projectRoot, file),
-        dataUrl,
-        backgroundImagePath: backgroundFile ? this.projectRelativePath(projectRoot, backgroundFile) : undefined,
-        backgroundDataUrl: backgroundFile ? this.imageDataUrl(backgroundFile) : undefined,
-        backgroundColorHex: this.normalizeHexColor(config.color ?? android12.color),
-        fullscreen: config.fullscreen === true,
-        config: Object.keys(config).length ? config as SplashConfig : undefined,
-        detectedFrom: candidate.detectedFrom,
-        modifiedAt: fs.statSync(file).mtime.toISOString()
-      };
-    }
-    return undefined;
+    IconSplashStudioBase.writeTextFile(projectRoot, relativePath, content);
   }
 
   // --- Persisted studio state (re-editable "Your current assets") -----------------
@@ -360,7 +101,7 @@ export class IconSplashStudioService {
    */
   private storeStateImage(projectRoot: string, slot: string, data: string): string {
     const safeSlot = slot.replace(/[^\w-]/g, '');
-    IconSplashStudioService.writeBase64File(projectRoot, `${STATE_DIR}/${STATE_IMAGE_DIR}/${safeSlot}.png`, data);
+    IconSplashStudioBase.writeBase64File(projectRoot, `${STATE_DIR}/${STATE_IMAGE_DIR}/${safeSlot}.png`, data);
     return `${STATE_DIR}/${STATE_IMAGE_DIR}/${safeSlot}.png`;
   }
 
@@ -619,13 +360,13 @@ export class IconSplashStudioService {
 
     if (options.applyAndroid) {
       for (const density of DENSITIES) {
-        targets.add(IconSplashStudioService.androidIconPath(density, 'ic_launcher.png'));
-        targets.add(IconSplashStudioService.androidIconPath(density, 'ic_launcher_round.png'));
-        targets.add(IconSplashStudioService.androidIconPath(density, 'ic_launcher_foreground.png'));
+        targets.add(IconSplashStudioBase.androidIconPath(density, 'ic_launcher.png'));
+        targets.add(IconSplashStudioBase.androidIconPath(density, 'ic_launcher_round.png'));
+        targets.add(IconSplashStudioBase.androidIconPath(density, 'ic_launcher_foreground.png'));
         if (options.adaptiveBackgroundIcons?.length) {
-          targets.add(IconSplashStudioService.androidIconPath(density, 'ic_launcher_background.png'));
+          targets.add(IconSplashStudioBase.androidIconPath(density, 'ic_launcher_background.png'));
         }
-        targets.add(IconSplashStudioService.androidIconPath(density, 'ic_launcher_monochrome.png'));
+        targets.add(IconSplashStudioBase.androidIconPath(density, 'ic_launcher_monochrome.png'));
       }
       targets.add('android/app/src/main/res/values/colors.xml');
       targets.add('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml');
@@ -650,41 +391,41 @@ export class IconSplashStudioService {
     if (!options.legacyIcons?.length || !options.adaptiveForegroundIcons?.length) {
       throw new Error('Android icon exports are incomplete. Re-open the preview and try again.');
     }
-    IconSplashStudioService.assertDensitySet(options.legacyIcons, 'Legacy icons');
-    IconSplashStudioService.assertDensitySet(options.adaptiveForegroundIcons, 'Adaptive foreground icons');
+    IconSplashStudioBase.assertDensitySet(options.legacyIcons, 'Legacy icons');
+    IconSplashStudioBase.assertDensitySet(options.adaptiveForegroundIcons, 'Adaptive foreground icons');
     if (options.adaptiveBackgroundIcons?.length) {
-      IconSplashStudioService.assertDensitySet(options.adaptiveBackgroundIcons, 'Adaptive background icons');
+      IconSplashStudioBase.assertDensitySet(options.adaptiveBackgroundIcons, 'Adaptive background icons');
     }
     if (options.adaptiveMonochromeIcons?.length) {
-      IconSplashStudioService.assertDensitySet(options.adaptiveMonochromeIcons, 'Adaptive monochrome icons');
+      IconSplashStudioBase.assertDensitySet(options.adaptiveMonochromeIcons, 'Adaptive monochrome icons');
     }
     const legacySizes: Record<AndroidDensity, number> = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
     const adaptiveSizes: Record<AndroidDensity, number> = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
     for (const icon of options.legacyIcons) {
-      IconSplashStudioService.assertPngSize(icon.base64Png, legacySizes[icon.density]);
+      IconSplashStudioBase.assertPngSize(icon.base64Png, legacySizes[icon.density]);
       for (const filename of ['ic_launcher.png', 'ic_launcher_round.png']) {
-        const relativePath = IconSplashStudioService.androidIconPath(icon.density, filename);
-        IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
+        const relativePath = IconSplashStudioBase.androidIconPath(icon.density, filename);
+        IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
         writtenFiles.push(relativePath);
       }
     }
     for (const icon of options.adaptiveForegroundIcons) {
-      IconSplashStudioService.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
-      const relativePath = IconSplashStudioService.androidIconPath(icon.density, 'ic_launcher_foreground.png');
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
+      IconSplashStudioBase.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
+      const relativePath = IconSplashStudioBase.androidIconPath(icon.density, 'ic_launcher_foreground.png');
+      IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
       writtenFiles.push(relativePath);
     }
     for (const icon of options.adaptiveBackgroundIcons || []) {
-      IconSplashStudioService.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
-      const relativePath = IconSplashStudioService.androidIconPath(icon.density, 'ic_launcher_background.png');
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
+      IconSplashStudioBase.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
+      const relativePath = IconSplashStudioBase.androidIconPath(icon.density, 'ic_launcher_background.png');
+      IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
       writtenFiles.push(relativePath);
     }
     const monochromeIcons = options.adaptiveMonochromeIcons || options.adaptiveForegroundIcons;
     for (const icon of monochromeIcons) {
-      IconSplashStudioService.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
-      const relativePath = IconSplashStudioService.androidIconPath(icon.density, 'ic_launcher_monochrome.png');
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
+      IconSplashStudioBase.assertPngSize(icon.base64Png, adaptiveSizes[icon.density]);
+      const relativePath = IconSplashStudioBase.androidIconPath(icon.density, 'ic_launcher_monochrome.png');
+      IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
       writtenFiles.push(relativePath);
     }
     const backgroundResource = options.adaptiveBackgroundIcons?.length
@@ -695,16 +436,16 @@ export class IconSplashStudioService {
       writtenFiles.push('android/app/src/main/res/values/colors.xml');
     }
 
-    const xml = IconSplashStudioService.adaptiveXml(backgroundResource, false);
+    const xml = IconSplashStudioBase.adaptiveXml(backgroundResource, false);
     for (const filename of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
       const relativePath = `android/app/src/main/res/mipmap-anydpi-v26/${filename}`;
-      IconSplashStudioService.writeTextFile(options.projectRoot, relativePath, xml);
+      IconSplashStudioBase.writeTextFile(options.projectRoot, relativePath, xml);
       writtenFiles.push(relativePath);
     }
-    const themedXml = IconSplashStudioService.adaptiveXml(backgroundResource, true);
+    const themedXml = IconSplashStudioBase.adaptiveXml(backgroundResource, true);
     for (const filename of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
       const relativePath = `android/app/src/main/res/mipmap-anydpi-v33/${filename}`;
-      IconSplashStudioService.writeTextFile(options.projectRoot, relativePath, themedXml);
+      IconSplashStudioBase.writeTextFile(options.projectRoot, relativePath, themedXml);
       writtenFiles.push(relativePath);
     }
   }
@@ -738,9 +479,9 @@ export class IconSplashStudioService {
     for (const icon of iosIcons) {
       const logicalSize = Number.parseFloat(icon.size.split('x')[0]);
       const scale = Number.parseInt(icon.scale, 10);
-      IconSplashStudioService.assertPngSize(icon.base64Png, Math.round(logicalSize * scale));
+      IconSplashStudioBase.assertPngSize(icon.base64Png, Math.round(logicalSize * scale));
       const relativePath = `${iconDir}/${icon.filename}`;
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
+      IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, icon.base64Png);
       writtenFiles.push(relativePath);
     }
     const contents = {
@@ -755,7 +496,7 @@ export class IconSplashStudioService {
       }),
       info: { author: 'xcode', version: 1 }
     };
-    IconSplashStudioService.writeTextFile(
+    IconSplashStudioBase.writeTextFile(
       options.projectRoot,
       `${iconDir}/Contents.json`,
       `${JSON.stringify(contents, null, 2)}\n`
@@ -816,13 +557,13 @@ export class IconSplashStudioService {
       if (!reuse.androidForeground && !options.androidForegroundMasterBase64) {
         throw new Error('Android package assets are incomplete.');
       }
-      if (options.androidLegacyMasterBase64) IconSplashStudioService.assertPngSize(options.androidLegacyMasterBase64, 1024);
-      if (options.androidForegroundMasterBase64) IconSplashStudioService.assertPngSize(options.androidForegroundMasterBase64, 1024);
+      if (options.androidLegacyMasterBase64) IconSplashStudioBase.assertPngSize(options.androidLegacyMasterBase64, 1024);
+      if (options.androidForegroundMasterBase64) IconSplashStudioBase.assertPngSize(options.androidForegroundMasterBase64, 1024);
       if (options.androidBackgroundMasterBase64) {
-        IconSplashStudioService.assertPngSize(options.androidBackgroundMasterBase64, 1024);
+        IconSplashStudioBase.assertPngSize(options.androidBackgroundMasterBase64, 1024);
       }
       if (options.androidMonochromeMasterBase64) {
-        IconSplashStudioService.assertPngSize(options.androidMonochromeMasterBase64, 1024);
+        IconSplashStudioBase.assertPngSize(options.androidMonochromeMasterBase64, 1024);
       }
       const monochrome = options.androidMonochromeMasterBase64 || options.androidForegroundMasterBase64;
       // Each master is written only when its role is not satisfied by an existing
@@ -837,16 +578,16 @@ export class IconSplashStudioService {
       }
       for (const [relativePath, data, reusedPath] of assets) {
         if (!data || reusedPath) continue;
-        IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, data);
+        IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, data);
         writtenFiles.push(relativePath);
       }
     }
     if (options.applyIos) {
       if (!reuse.ios && !options.iosMasterBase64) throw new Error('iOS package asset is incomplete.');
-      if (options.iosMasterBase64) IconSplashStudioService.assertPngSize(options.iosMasterBase64, 1024);
+      if (options.iosMasterBase64) IconSplashStudioBase.assertPngSize(options.iosMasterBase64, 1024);
       if (options.iosMasterBase64 && !reuse.ios) {
         const relativePath = `${PACKAGE_ASSET_DIR}/ios_icon.png`;
-        IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, options.iosMasterBase64);
+        IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, options.iosMasterBase64);
         writtenFiles.push(relativePath);
       }
     }
@@ -856,9 +597,9 @@ export class IconSplashStudioService {
     for (const key of ['android', 'ios', 'ios_dark', 'ios_tinted', 'macos', 'windows', 'web']) {
       const entry = baked[key];
       if (!entry?.base64Png || !entry.filename) continue;
-      IconSplashStudioService.assertPngSize(entry.base64Png, 1024);
+      IconSplashStudioBase.assertPngSize(entry.base64Png, 1024);
       const relativePath = `${PACKAGE_ASSET_DIR}/${entry.filename}`;
-      IconSplashStudioService.writeBase64File(options.projectRoot, relativePath, entry.base64Png);
+      IconSplashStudioBase.writeBase64File(options.projectRoot, relativePath, entry.base64Png);
       writtenFiles.push(relativePath);
     }
   }
@@ -871,8 +612,8 @@ export class IconSplashStudioService {
       }
       let count = 0;
       for (const item of payload.densities || []) {
-        const relativePath = IconSplashStudioService.androidIconPath(item.density, 'ic_launcher.png');
-        IconSplashStudioService.writeBase64File(payload.projectRoot, relativePath, item.base64Png);
+        const relativePath = IconSplashStudioBase.androidIconPath(item.density, 'ic_launcher.png');
+        IconSplashStudioBase.writeBase64File(payload.projectRoot, relativePath, item.base64Png);
         count++;
       }
       if (payload.backgroundColorHex) this.updateAndroidBackgroundColor(payload.projectRoot, payload.backgroundColorHex);
@@ -885,7 +626,7 @@ export class IconSplashStudioService {
   public writeIosIcons(payload: NativeIconPayload): { ok: boolean; error?: string } {
     try {
       if (payload.master1024Base64) {
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           payload.projectRoot,
           'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png',
           payload.master1024Base64
@@ -1205,6 +946,7 @@ export class IconSplashStudioService {
       darkBackgroundImagePath?: string;
       darkAndroid12ImagePath?: string;
     }
+
   ): SplashConfig {
     const merged: SplashConfig = { ...config };
     merged.image = managed.imagePath;
@@ -1270,21 +1012,21 @@ export class IconSplashStudioService {
       if (!fs.existsSync(path.join(options.projectRoot, 'pubspec.yaml'))) {
         return { ok: false, message: 'pubspec.yaml not found', writtenFiles };
       }
-      IconSplashStudioService.assertPngSize(options.imageBase64, 1024);
+      IconSplashStudioBase.assertPngSize(options.imageBase64, 1024);
       if (options.android12ImageBase64) {
-        IconSplashStudioService.assertPngSize(options.android12ImageBase64, options.android12ImageSize || 1152);
+        IconSplashStudioBase.assertPngSize(options.android12ImageBase64, options.android12ImageSize || 1152);
       }
       if (options.backgroundImageBase64) {
-        IconSplashStudioService.assertPngSize(options.backgroundImageBase64, 1024);
+        IconSplashStudioBase.assertPngSize(options.backgroundImageBase64, 1024);
       }
       if (options.darkImageBase64) {
-        IconSplashStudioService.assertPngSize(options.darkImageBase64, 1024);
+        IconSplashStudioBase.assertPngSize(options.darkImageBase64, 1024);
       }
       if (options.darkAndroid12ImageBase64) {
-        IconSplashStudioService.assertPngSize(options.darkAndroid12ImageBase64, options.darkAndroid12ImageSize || 1152);
+        IconSplashStudioBase.assertPngSize(options.darkAndroid12ImageBase64, options.darkAndroid12ImageSize || 1152);
       }
       if (options.darkBackgroundImageBase64) {
-        IconSplashStudioService.assertPngSize(options.darkBackgroundImageBase64, 1024);
+        IconSplashStudioBase.assertPngSize(options.darkBackgroundImageBase64, 1024);
       }
       backupPath = this.createBackup(
         options.projectRoot,
@@ -1319,7 +1061,7 @@ export class IconSplashStudioService {
         ? this.reuseExistingPath(options.projectRoot, requested.background, `${PACKAGE_ASSET_DIR}/splash_background.png`)
         : undefined;
       if (!existingArtwork) {
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash.png`,
           options.imageBase64
@@ -1328,14 +1070,14 @@ export class IconSplashStudioService {
         // The per-platform masters the config references. The Legacy / iOS bake is
         // the same 1024 px square as the shared master; the Android 12+ bake is
         // its own square authored at the platform's dp size.
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
           options.imageBase64
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`);
         if (options.android12ImageBase64) {
-          IconSplashStudioService.writeBase64File(
+          IconSplashStudioBase.writeBase64File(
             options.projectRoot,
             `${PACKAGE_ASSET_DIR}/splash_android12.png`,
             options.android12ImageBase64
@@ -1344,7 +1086,7 @@ export class IconSplashStudioService {
         }
       }
       if (options.backgroundImageBase64 && !existingBackground) {
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash_background.png`,
           options.backgroundImageBase64
@@ -1353,14 +1095,14 @@ export class IconSplashStudioService {
       }
       // Dark masters are written only when the studio baked them.
       if (options.darkImageBase64) {
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`,
           options.darkImageBase64
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`);
         if (options.darkAndroid12ImageBase64) {
-          IconSplashStudioService.writeBase64File(
+          IconSplashStudioBase.writeBase64File(
             options.projectRoot,
             `${PACKAGE_ASSET_DIR}/splash_dark_android12.png`,
             options.darkAndroid12ImageBase64
@@ -1369,7 +1111,7 @@ export class IconSplashStudioService {
         }
       }
       if (options.darkBackgroundImageBase64) {
-        IconSplashStudioService.writeBase64File(
+        IconSplashStudioBase.writeBase64File(
           options.projectRoot,
           `${PACKAGE_ASSET_DIR}/splash_background_dark.png`,
           options.darkBackgroundImageBase64
@@ -1620,7 +1362,7 @@ export class IconSplashStudioService {
 
   private restoreManifest(projectRoot: string, backupPath: string, manifest: BackupManifest): void {
     for (const entry of manifest.directories || []) {
-      const safe = IconSplashStudioService.normalizeRelativePath(entry.relativePath);
+      const safe = IconSplashStudioBase.normalizeRelativePath(entry.relativePath);
       const destination = path.join(projectRoot, ...safe.split('/'));
       fs.rmSync(destination, { recursive: true, force: true });
       if (entry.existed) {
@@ -1629,7 +1371,7 @@ export class IconSplashStudioService {
       }
     }
     for (const entry of manifest.entries) {
-      const safe = IconSplashStudioService.normalizeRelativePath(entry.relativePath);
+      const safe = IconSplashStudioBase.normalizeRelativePath(entry.relativePath);
       const destination = path.join(projectRoot, ...safe.split('/'));
       if (entry.existed) {
         fs.mkdirSync(path.dirname(destination), { recursive: true });
@@ -1656,7 +1398,7 @@ export class IconSplashStudioService {
     const entries: BackupManifestEntry[] = [];
     const directories: BackupManifestEntry[] = [];
     for (const rawPath of relativePaths) {
-      const relativePath = IconSplashStudioService.normalizeRelativePath(rawPath);
+      const relativePath = IconSplashStudioBase.normalizeRelativePath(rawPath);
       const source = path.join(projectRoot, ...relativePath.split('/'));
       const existed = fs.existsSync(source) && fs.statSync(source).isFile();
       entries.push({ relativePath, existed });
@@ -1667,7 +1409,7 @@ export class IconSplashStudioService {
       }
     }
     for (const rawPath of directoryPaths) {
-      const relativePath = IconSplashStudioService.normalizeRelativePath(rawPath);
+      const relativePath = IconSplashStudioBase.normalizeRelativePath(rawPath);
       const source = path.join(projectRoot, ...relativePath.split('/'));
       const existed = fs.existsSync(source) && fs.statSync(source).isDirectory();
       directories.push({ relativePath, existed });
@@ -1691,15 +1433,6 @@ export class IconSplashStudioService {
     if (!lines.includes(rule)) {
       fs.writeFileSync(gitignorePath, `${content.trimEnd()}${content.trim() ? '\n' : ''}${rule}\n`, 'utf8');
     }
-  }
-
-  private listBackups(projectRoot: string): string[] {
-    const root = path.join(projectRoot, '.air-flutter', 'backups', 'icons');
-    if (!fs.existsSync(root)) return [];
-    return fs.readdirSync(root)
-      .map(name => path.join(root, name))
-      .filter(candidate => fs.statSync(candidate).isDirectory() && fs.existsSync(path.join(candidate, 'manifest.json')))
-      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   }
 
   private pruneBackups(projectRoot: string, keep: number): void {
