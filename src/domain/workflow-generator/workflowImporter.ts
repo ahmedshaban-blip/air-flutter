@@ -5,6 +5,7 @@ import * as yaml from 'js-yaml'
 export type WorkflowBuildTarget = 'universal_apk' | 'split_apk' | 'appbundle' | 'both'
 export type WorkflowBuildMode = 'release' | 'debug'
 export type GradleCacheProvider = 'setup-gradle' | 'setup-java' | 'none'
+export type WorkflowPlatform = 'android' | 'web' | 'windows' | 'macos' | 'linux' | 'quality'
 
 /**
  * Settings recovered from an existing workflow file. A field stays undefined when the
@@ -15,6 +16,7 @@ export interface ImportedWorkflowSettings {
   triggerOnPush?: boolean
   triggerOnPr?: boolean
   triggerManual?: boolean
+  platform?: WorkflowPlatform
   buildTarget?: WorkflowBuildTarget
   buildMode?: WorkflowBuildMode
   flutterVersion?: string
@@ -43,6 +45,16 @@ export interface ImportedWorkflowSettings {
   releaseTagTemplate?: string
   artifactNameTemplate?: string
   latestReleaseTarget?: 'apk' | 'aab'
+  webWasm?: boolean
+  webBaseHref?: string
+  webSelfHostEngine?: boolean
+  webSourceMaps?: boolean
+  webDeployTarget?: 'artifact' | 'pages'
+  desktopPackageFormat?: 'zip' | 'dmg' | 'tar.gz'
+  qualityEnforceFormat?: boolean
+  qualityFatalInfos?: boolean
+  qualityFatalWarnings?: boolean
+  qualityUploadCoverage?: boolean
 }
 
 export interface ImportedWorkflowFile {
@@ -115,7 +127,8 @@ export class WorkflowImporter {
   public static read(
     projectPath: string,
     fileName?: string,
-    buildTarget?: WorkflowBuildTarget
+    buildTarget?: WorkflowBuildTarget,
+    platform?: WorkflowPlatform
   ): WorkflowImportResult {
     const files = this.listWorkflowFiles(projectPath)
     if (files.length === 0) {
@@ -123,7 +136,7 @@ export class WorkflowImporter {
     }
 
     const requested = fileName ? files.find(candidate => candidate.name === fileName) : undefined
-    const selected = requested || this.pickDefaultFile(files, buildTarget)
+    const selected = requested || this.pickDefaultFile(files, buildTarget, platform)
     const filePath = path.join(this.getWorkflowsDir(projectPath), selected.name)
 
     let content: string
@@ -173,8 +186,21 @@ export class WorkflowImporter {
 
   private static pickDefaultFile(
     files: ImportedWorkflowFile[],
-    buildTarget?: WorkflowBuildTarget
+    buildTarget?: WorkflowBuildTarget,
+    platform?: WorkflowPlatform
   ): ImportedWorkflowFile {
+    const platformFiles: Partial<Record<WorkflowPlatform, string>> = {
+      web: 'build_web.yml',
+      windows: 'build_windows.yml',
+      macos: 'build_macos.yml',
+      linux: 'build_linux.yml',
+      quality: 'quality.yml'
+    }
+    const platformFile = platform ? platformFiles[platform] : undefined
+    if (platformFile) {
+      const match = files.find(file => file.name.toLowerCase() === platformFile)
+      if (match) return match
+    }
     const preferred = buildTarget === 'universal_apk' || buildTarget === 'split_apk'
       ? ['build_apk.yml', 'build_android.yml']
       : ['build_android.yml', 'build_apk.yml']
@@ -226,23 +252,46 @@ export class WorkflowImporter {
     const timeoutMinutes = asInteger(job?.['timeout-minutes'])
     if (timeoutMinutes !== undefined) settings.timeoutMinutes = timeoutMinutes
 
-    const ndkVersion = asText(env.CI_NDK_VERSION)
-    const cmakeVersion = asText(env.CI_CMAKE_VERSION)
-    const installAndroidTools = this.hasStepNamed(steps, 'Install Android NDK')
-    const usePreinstalledNdk = this.hasStepNamed(steps, 'Verify preinstalled Android NDK')
-    settings.installAndroidTools = installAndroidTools
-    settings.usePreinstalledNdk = usePreinstalledNdk
-    if (ndkVersion && (installAndroidTools || usePreinstalledNdk)) settings.ndkVersion = ndkVersion
-    if (cmakeVersion && installAndroidTools) settings.cmakeVersion = cmakeVersion
-
     const build = this.readBuildSteps(content)
+    const platform = build ? 'android' : this.readPlatform(content)
+
+    // Android-only sections would otherwise overwrite the form when the user
+    // switches back to the Android tab after importing a web or desktop file.
+    if (platform === 'android') {
+      const ndkVersion = asText(env.CI_NDK_VERSION)
+      const cmakeVersion = asText(env.CI_CMAKE_VERSION)
+      const installAndroidTools = this.hasStepNamed(steps, 'Install Android NDK')
+      const usePreinstalledNdk = this.hasStepNamed(steps, 'Verify preinstalled Android NDK')
+      settings.installAndroidTools = installAndroidTools
+      settings.usePreinstalledNdk = usePreinstalledNdk
+      if (ndkVersion && (installAndroidTools || usePreinstalledNdk)) settings.ndkVersion = ndkVersion
+      if (cmakeVersion && installAndroidTools) settings.cmakeVersion = cmakeVersion
+    }
+
     if (build) {
       settings.buildTarget = build.buildTarget
       settings.buildMode = build.buildMode
+    } else if (platform) {
+      settings.platform = platform
+      settings.buildMode = this.readPlatformBuildMode(content, platform)
+      if (platform === 'web') {
+        settings.webWasm = /flutter build web[^\n]*--wasm\b/.test(content)
+        settings.webSelfHostEngine = /flutter build web[^\n]*--no-web-resources-cdn\b/.test(content)
+        settings.webSourceMaps = /flutter build web[^\n]*--source-maps\b/.test(content)
+        const baseHref = /--base-href\s+"?([^"\s]+)"?/.exec(content)
+        if (baseHref) settings.webBaseHref = baseHref[1]
+        settings.webDeployTarget = content.includes('actions/deploy-pages') ? 'pages' : 'artifact'
+      } else if (platform === 'macos') {
+        settings.desktopPackageFormat = content.includes('hdiutil create') ? 'dmg' : 'zip'
+      } else if (platform === 'quality') {
+        settings.qualityEnforceFormat = content.includes('dart format --output=none --set-exit-if-changed')
+        settings.qualityFatalInfos = content.includes('--fatal-infos')
+        settings.qualityFatalWarnings = content.includes('--fatal-warnings')
+        settings.qualityUploadCoverage = content.includes('coverage/lcov.info')
+      }
     } else {
       warnings.push('No Android build command was found, so the build target keeps its current value.')
     }
-
     const flutterStep = this.findStep(steps, 'subosito/flutter-action')
     if (flutterStep) {
       const withBlock = isRecord(flutterStep.with) ? flutterStep.with : {}
@@ -380,6 +429,22 @@ export class WorkflowImporter {
       if (predicate && predicate(step)) return true
       return usesPrefix !== undefined && typeof step.uses === 'string' && step.uses.startsWith(usesPrefix)
     })
+  }
+
+  /** Platform of a non-Android Air Flutter workflow, read from its build command. */
+  private static readPlatform(content: string): WorkflowPlatform | undefined {
+    if (/flutter build web\b/.test(content)) return 'web'
+    if (/flutter build windows\b/.test(content)) return 'windows'
+    if (/flutter build macos\b/.test(content)) return 'macos'
+    if (/flutter build linux\b/.test(content)) return 'linux'
+    if (/flutter analyze\b/.test(content) && /flutter test\b/.test(content)) return 'quality'
+    return undefined
+  }
+
+  private static readPlatformBuildMode(content: string, platform: WorkflowPlatform): WorkflowBuildMode {
+    if (platform === 'quality') return 'release'
+    const match = /flutter build (?:web|windows|macos|linux) --(release|debug|profile)/.exec(content)
+    return match?.[1] === 'debug' ? 'debug' : 'release'
   }
 
   private static readBuildSteps(content: string): { buildTarget: WorkflowBuildTarget; buildMode: WorkflowBuildMode } | undefined {

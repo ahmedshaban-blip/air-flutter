@@ -1,4 +1,6 @@
 // Workflow Generator Module
+const readWorkflowPlatform = () => document.querySelector('input[name="workflowPlatform"]:checked')?.value || 'android';
+
 window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
     initWorkflowModal() {
         const modal = document.getElementById('workflowModal');
@@ -11,6 +13,10 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         const secretsBox = document.getElementById('workflowSecretsBox');
         const submitBtn = document.getElementById('generateWorkflowSubmitBtn');
         const layoutField = document.getElementById('workflowLayoutField');
+        const androidTargetField = document.getElementById('workflowAndroidTargetField');
+        const webFields = document.getElementById('workflowWebFields');
+        const macosFields = document.getElementById('workflowMacosFields');
+        const qualityFields = document.getElementById('workflowQualityFields');
         const preinstalledNdkToggle = document.getElementById('workflowUsePreinstalledNdk');
         const ndkVersionField = document.getElementById('workflowNdkVersionField');
         const preinstalledNdkInput = document.getElementById('workflowPreinstalledNdkVersion');
@@ -149,6 +155,20 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             if (layoutField) layoutField.hidden = target !== 'both';
         };
 
+        const currentPlatform = readWorkflowPlatform;
+
+        const syncPlatformVisibility = () => {
+            const platform = currentPlatform();
+            const androidOnly = document.getElementById('workflowAndroidOnlyFields');
+            if (androidOnly) androidOnly.hidden = platform !== 'android';
+            if (androidTargetField) androidTargetField.hidden = platform !== 'android';
+            if (webFields) webFields.hidden = platform !== 'web';
+            if (macosFields) macosFields.hidden = platform !== 'macos';
+            if (qualityFields) qualityFields.hidden = platform !== 'quality';
+            syncWorkflowLayoutVisibility();
+            syncReleaseSettings();
+        };
+
         const resolveFlutterVersion = () => {
             const selected = flutterVersionSelect?.value || 'stable';
             return selected === 'custom'
@@ -194,6 +214,9 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         });
         document.querySelectorAll('input[name="workflowLayout"]').forEach(input => {
             input.addEventListener('change', syncReleaseSettings);
+        });
+        document.querySelectorAll('input[name="workflowPlatform"]').forEach(input => {
+            input.addEventListener('change', syncPlatformVisibility);
         });
         syncWorkflowLayoutVisibility();
 
@@ -347,6 +370,7 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             setImportCheckbox(document.getElementById('workflowTriggerManual'), settings.triggerManual);
             setImportRadio('workflowBuildTarget', settings.buildTarget);
             setImportRadio('workflowBuildMode', settings.buildMode);
+            setImportRadio('workflowPlatform', settings.platform);
 
             if (settings.flutterVersion && flutterVersionSelect) {
                 if (['stable', 'beta', 'dev', 'master'].includes(settings.flutterVersion)) {
@@ -405,6 +429,19 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             setImportNumber('workflowRetentionDays', settings.retentionDays);
             setImportNumber('workflowTimeoutMinutes', settings.timeoutMinutes);
 
+            setImportCheckbox(document.getElementById('workflowWebWasm'), settings.webWasm);
+            setImportCheckbox(document.getElementById('workflowWebSelfHostEngine'), settings.webSelfHostEngine);
+            setImportCheckbox(document.getElementById('workflowWebSourceMaps'), settings.webSourceMaps);
+            const webBaseHrefInput = document.getElementById('workflowWebBaseHref');
+            if (webBaseHrefInput && settings.webBaseHref) webBaseHrefInput.value = settings.webBaseHref;
+            setImportRadio('workflowWebDeployTarget', settings.webDeployTarget);
+            setImportRadio('workflowDesktopPackageFormat', settings.desktopPackageFormat);
+            setImportCheckbox(document.getElementById('workflowQualityEnforceFormat'), settings.qualityEnforceFormat);
+            setImportCheckbox(document.getElementById('workflowQualityFatalInfos'), settings.qualityFatalInfos);
+            setImportCheckbox(document.getElementById('workflowQualityFatalWarnings'), settings.qualityFatalWarnings);
+            setImportCheckbox(document.getElementById('workflowQualityUploadCoverage'), settings.qualityUploadCoverage);
+
+            syncPlatformVisibility();
             syncWorkflowLayoutVisibility();
             syncAndroidToolsState();
             syncReleaseSettings();
@@ -587,6 +624,7 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             'workflowReleaseNameCustomTemplate', 'workflowReleaseTagCustomTemplate', 'workflowArtifactNameCustomTemplate'
         ].forEach(id => document.getElementById(id)?.addEventListener('input', syncReleaseSettings));
         syncReleaseSettings();
+        syncPlatformVisibility();
 
         if (browseBtn) {
             browseBtn.addEventListener('click', () => {
@@ -612,6 +650,8 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 const buildTarget = targetRadio ? targetRadio.value : 'universal_apk';
                 const layoutRadio = document.querySelector('input[name="workflowLayout"]:checked');
                 const workflowLayout = buildTarget === 'both' && layoutRadio ? layoutRadio.value : 'single';
+                const platform = currentPlatform();
+                const isAndroid = platform === 'android';
 
                 const modeRadio = document.querySelector('input[name="workflowBuildMode"]:checked');
                 const buildMode = modeRadio ? modeRadio.value : 'release';
@@ -661,7 +701,14 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     return;
                 }
                 if (!javaVersion || !/^\d+$/.test(javaVersion)) {
-                    this.showToast('Java version must be a whole number such as 17 or 21', 'error');
+                    if (isAndroid) {
+                        this.showToast('Java version must be a whole number such as 17 or 21', 'error');
+                        return;
+                    }
+                }
+
+                if (publishToReleases && !isAndroid) {
+                    this.showToast('Publishing to GitHub Releases is only available for Android targets', 'error');
                     return;
                 }
 
@@ -708,12 +755,24 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="fas fa-rotate fa-spin"></i> Generating…';
 
+                const webWasm = document.getElementById('workflowWebWasm')?.checked ?? false;
+                const webSelfHostEngine = document.getElementById('workflowWebSelfHostEngine')?.checked ?? false;
+                const webSourceMaps = document.getElementById('workflowWebSourceMaps')?.checked ?? false;
+                const webBaseHref = document.getElementById('workflowWebBaseHref')?.value?.trim() || '';
+                const webDeployTarget = document.querySelector('input[name="workflowWebDeployTarget"]:checked')?.value || 'artifact';
+                const desktopPackageFormat = document.querySelector('input[name="workflowDesktopPackageFormat"]:checked')?.value || 'zip';
+                const qualityEnforceFormat = document.getElementById('workflowQualityEnforceFormat')?.checked ?? true;
+                const qualityFatalInfos = document.getElementById('workflowQualityFatalInfos')?.checked ?? true;
+                const qualityFatalWarnings = document.getElementById('workflowQualityFatalWarnings')?.checked ?? true;
+                const qualityUploadCoverage = document.getElementById('workflowQualityUploadCoverage')?.checked ?? false;
+
                 this.sendMessage('generateWorkflow', {
                     projectPath,
                     branch,
                     triggerOnPush,
                     triggerOnPr,
                     triggerManual,
+                    platform,
                     buildTarget,
                     workflowLayout,
                     buildMode,
@@ -743,7 +802,17 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     retentionDays,
                     timeoutMinutes,
                     flutterVersion,
-                    javaVersion
+                    javaVersion,
+                    webWasm,
+                    webSelfHostEngine,
+                    webSourceMaps,
+                    webBaseHref,
+                    webDeployTarget,
+                    desktopPackageFormat,
+                    qualityEnforceFormat,
+                    qualityFatalInfos,
+                    qualityFatalWarnings,
+                    qualityUploadCoverage
                 });
             });
         }
@@ -780,7 +849,8 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             return;
         }
         const buildTarget = document.querySelector('input[name="workflowBuildTarget"]:checked')?.value || 'universal_apk';
-        this.sendMessage('importWorkflowSettings', { projectPath, buildTarget, fileName });
+        const platform = readWorkflowPlatform();
+        this.sendMessage('importWorkflowSettings', { projectPath, buildTarget, platform, fileName });
     }
 
     /** Applies an imported workflow to the form. Falls back to a no-op before the modal is initialized. */

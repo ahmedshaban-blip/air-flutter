@@ -17,7 +17,7 @@ import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
-import { WorkflowBuildTarget } from '../../domain/workflow-generator/workflowImporter';
+import { WorkflowBuildTarget, WorkflowPlatform } from '../../domain/workflow-generator/workflowImporter';
 import { FlavorManager } from '../../domain/flavor-manager';
 import { IdentityPlatform } from '../../domain/app-identity-studio';
 import { ScreenRecorder } from '../../domain/screen-recorder';
@@ -424,7 +424,7 @@ export class FlutterPanelController extends ADBBaseController {
               await this.selectWorkflowProject();
               break;
             case 'importWorkflowSettings':
-              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget);
+              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget, message.platform);
               break;
             case 'detectLocalToolchain':
               await this.detectLocalToolchain(message.projectPath, message.force);
@@ -1772,8 +1772,8 @@ export class FlutterPanelController extends ADBBaseController {
     return this.workflowHandler.selectWorkflowProject();
   }
 
-  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget) {
-    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget);
+  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget, platform?: WorkflowPlatform) {
+    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget, platform);
   }
 
   private async detectLocalToolchain(projectPath?: string, force?: boolean) {

@@ -1,6 +1,10 @@
 import * as fs from 'fs'
 import * as path from 'path'
 
+export type WorkflowPlatform = 'android' | 'web' | 'windows' | 'macos' | 'linux' | 'quality'
+
+export type WebDeployTarget = 'artifact' | 'pages'
+
 export interface WorkflowOptions {
   projectPath: string
   workflowFileName?: string
@@ -8,6 +12,8 @@ export interface WorkflowOptions {
   triggerOnPush: boolean
   triggerOnPr: boolean
   triggerManual: boolean
+  /** Defaults to android so existing callers and imported Android files keep working. */
+  platform?: WorkflowPlatform
   buildTarget: 'universal_apk' | 'split_apk' | 'appbundle' | 'both'
   workflowLayout?: 'single' | 'separate'
   buildMode: 'release' | 'debug'
@@ -38,6 +44,19 @@ export interface WorkflowOptions {
   installAndroidTools?: boolean
   ndkVersion?: string
   cmakeVersion?: string
+  // --- Web -------------------------------------------------------------
+  webWasm?: boolean
+  webBaseHref?: string
+  webSelfHostEngine?: boolean
+  webSourceMaps?: boolean
+  webDeployTarget?: WebDeployTarget
+  // --- Desktop ---------------------------------------------------------
+  desktopPackageFormat?: 'zip' | 'dmg' | 'tar.gz'
+  // --- Quality gate ----------------------------------------------------
+  qualityEnforceFormat?: boolean
+  qualityFatalInfos?: boolean
+  qualityFatalWarnings?: boolean
+  qualityUploadCoverage?: boolean
 }
 
 interface ReleaseConfig {
@@ -67,9 +86,9 @@ export class WorkflowGenerator {
   }
 
   public static generateWorkflowYaml(options: WorkflowOptions): string {
+    const platform = this.getPlatform(options)
     const releaseConfig = this.getReleaseConfig(options)
     const triggers: string[] = []
-
     if (options.triggerOnPush) {
       triggers.push(`  push:
     branches:
@@ -82,6 +101,11 @@ export class WorkflowGenerator {
     }
     if (options.triggerManual || triggers.length === 0) {
       triggers.push(this.generateWorkflowDispatchTrigger(releaseConfig))
+    }
+
+    const triggerBlock = triggers.join('\n')
+    if (platform !== 'android') {
+      return this.generatePlatformWorkflow(platform, options, triggerBlock)
     }
 
     const javaVer = this.getJavaVersion(options.javaVersion)
@@ -303,6 +327,341 @@ ${artifactSteps}${releaseAssetsStep}${releaseStep}
 
 ${failureDiagnosticsSteps}
 `
+  }
+
+  /**
+   * Non-Android workflows share the checkout/setup/diagnostics skeleton and add the
+   * platform build steps plus their artifact uploads.
+   */
+  private static generatePlatformWorkflow(
+    platform: Exclude<WorkflowPlatform, 'android'>,
+    options: WorkflowOptions,
+    triggerBlock: string
+  ): string {
+    if (platform === 'quality') {
+      return this.generateQualityWorkflow(options, triggerBlock)
+    }
+
+    const mode = options.buildMode || 'release'
+    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const flutterCache = options.flutterCache !== false
+
+    const flavors: Record<Exclude<WorkflowPlatform, 'android' | 'quality'>, {
+      label: string
+      runner: string
+      jobName: string
+      deployPermissions: boolean
+    }> = {
+      web: {
+        label: 'Web',
+        runner: 'ubuntu-24.04',
+        jobName: `Build Web (${mode})`,
+        deployPermissions: options.webDeployTarget === 'pages'
+      },
+      windows: {
+        label: 'Windows',
+        runner: 'windows-latest',
+        jobName: `Build Windows (${mode})`,
+        deployPermissions: false
+      },
+      macos: {
+        label: 'macOS',
+        runner: 'macos-14',
+        jobName: `Build macOS (${mode})`,
+        deployPermissions: false
+      },
+      linux: {
+        label: 'Linux',
+        runner: 'ubuntu-24.04',
+        jobName: `Build Linux (${mode})`,
+        deployPermissions: false
+      }
+    }
+
+    const flavor = flavors[platform]
+    const build = this.generatePlatformBuildSteps(platform, options, mode)
+    const artifact = this.generatePlatformArtifactSteps(platform, options, mode, retentionDays)
+    const diagnosticsSetupStep = this.generateDiagnosticsSetupStep(platform)
+    const failureDiagnosticsSteps = this.generateFailureDiagnosticsSteps(platform, platform === 'windows' ? 'pwsh' : 'bash')
+
+    const jobs: string[] = [`  build:
+    name: ${flavor.jobName}
+    runs-on: ${flavor.runner}
+    timeout-minutes: ${timeoutMinutes}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+${diagnosticsSetupStep}      - name: Set up Flutter (${flutterSdk.label})
+        uses: subosito/flutter-action@v2
+        with:
+          ${flutterSdk.key}: '${flutterSdk.value}'
+          cache: ${flutterCache}
+          pub-cache: ${flutterCache}
+
+      - name: Install dependencies
+        run: ${platform === 'windows'
+          ? 'flutter pub get'
+          : `|
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-pub-get" flutter pub get`}
+
+${build}
+${artifact}
+${failureDiagnosticsSteps}
+`]
+
+    if (platform === 'web' && options.webDeployTarget === 'pages') {
+      jobs.push(`  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+`)
+    }
+
+    return `# Generated by Air Flutter
+name: Flutter ${flavor.label} CI (${mode.toUpperCase()})
+
+on:
+${triggerBlock}
+
+${flavor.deployPermissions ? `permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+` : ''}jobs:
+${jobs.join('\n')}`
+  }
+
+  private static generatePlatformBuildSteps(
+    platform: Exclude<WorkflowPlatform, 'android' | 'quality'>,
+    options: WorkflowOptions,
+    mode: string
+  ): string {
+    if (platform === 'web') {
+      const flags = [`--${mode}`]
+      if (options.webWasm) flags.push('--wasm')
+      if (options.webSelfHostEngine) flags.push('--no-web-resources-cdn')
+      if (options.webSourceMaps) flags.push('--source-maps')
+      const baseHref = this.getWebBaseHref(options)
+      if (baseHref) flags.push(`--base-href "${baseHref}"`)
+
+      return `      - name: Build Web (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-web-build" flutter build web ${flags.join(' ')}
+`
+    }
+
+    if (platform === 'linux') {
+      // Official Linux desktop packages from docs.flutter.dev/platform-integration/linux/setup
+      return `      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+
+      - name: Build Linux (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-linux-build" flutter build linux --${mode}
+`
+    }
+
+    if (platform === 'windows') {
+      return `      - name: Build Windows (${mode})
+        run: flutter build windows --${mode}
+`
+    }
+
+    return `      - name: Build macOS (${mode})
+        run: |
+          source "$RUNNER_TEMP/air-flutter-diagnose.sh"
+          run_with_diagnostics "flutter-macos-build" flutter build macos --${mode}
+`
+  }
+
+  private static generatePlatformArtifactSteps(
+    platform: Exclude<WorkflowPlatform, 'android' | 'quality'>,
+    options: WorkflowOptions,
+    mode: string,
+    retentionDays: number
+  ): string {
+    if (platform === 'web') {
+      if (options.webDeployTarget === 'pages') {
+        return `      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+`
+      }
+      return `      - name: Upload Web Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-web
+          path: build/web
+          retention-days: ${retentionDays}
+`
+    }
+
+    if (platform === 'windows') {
+      return `      - name: Package Windows build
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/${this.capitalize(mode)}/* -DestinationPath flutter-${mode}-windows.zip
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-windows
+          path: flutter-${mode}-windows.zip
+          retention-days: ${retentionDays}
+`
+    }
+
+    if (platform === 'linux') {
+      return `      - name: Package Linux build
+        run: tar -czf flutter-${mode}-linux.tar.gz -C build/linux/x64/${mode}/bundle .
+
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-linux
+          path: flutter-${mode}-linux.tar.gz
+          retention-days: ${retentionDays}
+`
+    }
+
+    // shortcut: macOS ships a zipped .app only; DMG, code signing and notarization need
+    // Apple certificates and notary secrets, add them when publishing outside the App Store.
+    if (options.desktopPackageFormat === 'dmg') {
+      return `      - name: Create DMG
+        run: |
+          mkdir -p build/macos/dmg
+          cp -R build/macos/Build/Products/${this.capitalize(mode)}/*.app build/macos/dmg/
+          ln -s /Applications build/macos/dmg/Applications
+          hdiutil create -volname "App" -srcfolder build/macos/dmg -ov -format UDZO "flutter-${mode}-macos.dmg"
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-macos
+          path: flutter-${mode}-macos.dmg
+          retention-days: ${retentionDays}
+`
+    }
+
+    return `      - name: Package macOS build
+        run: |
+          cd build/macos/Build/Products/${this.capitalize(mode)}
+          ditto -c -k --sequesterRsrc --keepParent ./*.app "../../../../flutter-${mode}-macos.zip"
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-${mode}-macos
+          path: flutter-${mode}-macos.zip
+          retention-days: ${retentionDays}
+`
+  }
+
+  private static generateQualityWorkflow(options: WorkflowOptions, triggerBlock: string): string {
+    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const flutterCache = options.flutterCache !== false
+
+    const analyzeFlags = [
+      options.qualityFatalInfos !== false ? '--fatal-infos' : '',
+      options.qualityFatalWarnings !== false ? '--fatal-warnings' : ''
+    ].filter(Boolean)
+    const formatStep = options.qualityEnforceFormat === false
+      ? ''
+      : `      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+`
+    const coverageStep = options.qualityUploadCoverage
+      ? `
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage
+          path: coverage/lcov.info
+          if-no-files-found: warn
+          retention-days: ${retentionDays}
+`
+      : ''
+
+    return `# Generated by Air Flutter
+name: Flutter Quality Gate
+
+on:
+${triggerBlock}
+
+jobs:
+  quality:
+    name: Analyze, format and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${timeoutMinutes}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (${flutterSdk.label})
+        uses: subosito/flutter-action@v2
+        with:
+          ${flutterSdk.key}: '${flutterSdk.value}'
+          cache: ${flutterCache}
+          pub-cache: ${flutterCache}
+
+      - name: Install dependencies
+        run: flutter pub get
+
+${formatStep}      - name: Analyze project source
+        run: flutter analyze${analyzeFlags.length ? ` ${analyzeFlags.join(' ')}` : ''}
+
+      - name: Run tests
+        run: flutter test --coverage
+${coverageStep}`
+  }
+
+  private static capitalize(value: string): string {
+    return value.charAt(0).toUpperCase() + value.slice(1)
+  }
+
+  /** `--base-href` must start and end with a slash, or Flutter exits with a tool error. */
+  private static getWebBaseHref(options: WorkflowOptions): string {
+    const raw = (options.webBaseHref || '').trim()
+    if (!raw) return ''
+    const withLeading = raw.startsWith('/') ? raw : `/${raw}`
+    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`
+  }
+
+  private static getPlatform(options: WorkflowOptions): WorkflowPlatform {
+    const platform = options.platform || 'android'
+    if (!['android', 'web', 'windows', 'macos', 'linux', 'quality'].includes(platform)) {
+      throw new Error('Platform must be android, web, windows, macos, linux, or quality.')
+    }
+    if (platform !== 'android' && options.publishToReleases) {
+      throw new Error('Publishing to GitHub Releases is only available for Android targets.')
+    }
+    return platform
   }
 
   private static getReleaseConfig(options: WorkflowOptions): ReleaseConfig {
@@ -600,7 +959,9 @@ ${commands}
 `
   }
 
-  private static generateDiagnosticsSetupStep(): string {
+  private static generateDiagnosticsSetupStep(platform: WorkflowPlatform = 'android'): string {
+    // The helper is a Bash function sourced by build steps; windows-latest runs pwsh.
+    if (platform === 'windows') return ''
     return `      - name: Prepare CI diagnostics
         run: |
           mkdir -p "$RUNNER_TEMP/air-flutter-logs"
@@ -640,7 +1001,50 @@ ${commands}
 `
   }
 
-  private static generateFailureDiagnosticsSteps(): string {
+  private static generateFailureDiagnosticsSteps(platform: WorkflowPlatform = 'android', shell: 'bash' | 'pwsh' = 'bash'): string {
+    // Non-Android runners have no Android SDK, and windows-latest defaults to PowerShell.
+    const androidProbes = platform === 'android'
+      ? `            echo
+            echo "=== Gradle ==="
+            (cd android && ./gradlew --version) || true
+            echo
+            echo "=== Safe Gradle resource settings ==="
+            grep -E '^org\.gradle\.(jvmargs|workers\.max|parallel|daemon)=' android/gradle.properties 2>/dev/null || true
+            echo
+            echo "=== Installed NDK versions ==="
+            find "$ANDROID_SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
+            echo
+            echo "=== Installed CMake versions ==="
+            find "$ANDROID_SDK_ROOT/cmake" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
+`
+      : ''
+
+    if (shell === 'pwsh') {
+      return `      - name: Diagnose workflow failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/air-flutter-logs" | Out-Null
+          $log = "$env:RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
+          "Air Flutter runner diagnostics" | Out-File -FilePath $log
+          "Generated: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" | Out-File -Append $log
+          "=== Disk ===" | Out-File -Append $log
+          Get-PSDrive -PSProvider FileSystem | Out-File -Append $log
+          "=== Flutter ===" | Out-File -Append $log
+          flutter --version 2>&1 | Out-File -Append $log
+          Get-Content $log | Write-Host
+          echo "::error title=Workflow failed::Review the failing step annotation and download the flutter-build-diagnostics artifact for complete logs."
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-diagnostics-\${{ github.run_number }}-\${{ github.run_attempt }}
+          path: \${{ runner.temp }}/air-flutter-logs
+          if-no-files-found: warn
+          retention-days: 7`
+    }
+
     return `      - name: Diagnose workflow failure
         if: failure()
         run: |
@@ -660,19 +1064,7 @@ ${commands}
             echo
             echo "=== Flutter ==="
             flutter --version || true
-            echo
-            echo "=== Gradle ==="
-            (cd android && ./gradlew --version) || true
-            echo
-            echo "=== Safe Gradle resource settings ==="
-            grep -E '^org\.gradle\.(jvmargs|workers\.max|parallel|daemon)=' android/gradle.properties 2>/dev/null || true
-            echo
-            echo "=== Installed NDK versions ==="
-            find "$ANDROID_SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
-            echo
-            echo "=== Installed CMake versions ==="
-            find "$ANDROID_SDK_ROOT/cmake" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null | sort || true
-          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
+${androidProbes}          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnostics.txt"
           echo "::error title=Workflow failed::Review the failing step annotation and download the flutter-build-diagnostics artifact for complete logs."
 
       - name: Upload failure diagnostics
@@ -909,7 +1301,10 @@ android {
       throw new Error(validation.error)
     }
 
-    const androidTools = this.getAndroidToolsConfig(options)
+    const platform = this.getPlatform(options)
+    const androidTools = platform === 'android'
+      ? this.getAndroidToolsConfig(options)
+      : { usePreinstalledNdk: false, installAndroidTools: false, ndkVersion: undefined, cmakeVersion: undefined }
     const usesCiNdk = androidTools.usePreinstalledNdk || androidTools.installAndroidTools
     const androidBuildFilePath = usesCiNdk
       ? await this.configureCiNdkVersion(options.projectPath)
@@ -922,7 +1317,7 @@ android {
 
     const workflowFiles = this.getWorkflowFileNames(options).map(fileName => ({
       fileName,
-      buildTarget: options.buildTarget === 'both' && options.workflowLayout === 'separate'
+      buildTarget: platform === 'android' && options.buildTarget === 'both' && options.workflowLayout === 'separate'
         ? (fileName === 'build_apk.yml' ? 'universal_apk' as const : 'appbundle' as const)
         : options.buildTarget
     }))
@@ -939,7 +1334,7 @@ android {
     }
 
     let secretsGuidePath: string | undefined
-    if (options.enableSigning) {
+    if (options.enableSigning && platform === 'android') {
       const githubDir = path.join(options.projectPath, '.github')
       secretsGuidePath = path.join(githubDir, 'SECRETS_SETUP.md')
       const guideContent = this.generateSecretsGuide()
@@ -951,18 +1346,41 @@ android {
 
   /** File names the generator writes for the given options (one file, or two when split). */
   public static getWorkflowFileNames(options: WorkflowOptions): string[] {
+    const platform = options.platform || 'android'
+    if (platform !== 'android') {
+      return [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
+    }
     return options.buildTarget === 'both' && options.workflowLayout === 'separate'
       ? ['build_apk.yml', 'build_android.yml']
-      : [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget)]
+      : [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
   }
 
-  private static getDefaultWorkflowFileName(buildTarget: WorkflowOptions['buildTarget']): string {
-    return buildTarget === 'appbundle' || buildTarget === 'both'
-      ? 'build_android.yml'
-      : 'build_apk.yml'
+  private static getDefaultWorkflowFileName(
+    buildTarget: WorkflowOptions['buildTarget'],
+    platform: WorkflowPlatform = 'android'
+  ): string {
+    switch (platform) {
+      case 'web': return 'build_web.yml'
+      case 'windows': return 'build_windows.yml'
+      case 'macos': return 'build_macos.yml'
+      case 'linux': return 'build_linux.yml'
+      case 'quality': return 'quality.yml'
+      default:
+        return buildTarget === 'appbundle' || buildTarget === 'both'
+          ? 'build_android.yml'
+          : 'build_apk.yml'
+    }
   }
 
-  private static getWorkflowLabel(buildTarget: WorkflowOptions['buildTarget']): string {
+  private static getWorkflowLabel(
+    buildTarget: WorkflowOptions['buildTarget'],
+    platform: WorkflowPlatform = 'android'
+  ): string {
+    if (platform === 'web') return 'Web'
+    if (platform === 'windows') return 'Windows'
+    if (platform === 'macos') return 'macOS'
+    if (platform === 'linux') return 'Linux'
+    if (platform === 'quality') return 'Quality Gate'
     if (buildTarget === 'appbundle') return 'AAB'
     if (buildTarget === 'both') return 'Android'
     return 'APK'

@@ -62,8 +62,40 @@ export function getWorkflowModalHtml(): string {
                         </div>
                     </div>
 
-                    <!-- Build Target -->
+                    <!-- Platform -->
                     <div class="modal-field">
+                        <label>Platform</label>
+                        <div class="modal-options-grid" id="workflowPlatformField">
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="android" checked />
+                                <span>Android</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="web" />
+                                <span>Web</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="windows" />
+                                <span>Windows Desktop</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="macos" />
+                                <span>macOS Desktop</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="linux" />
+                                <span>Linux Desktop</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowPlatform" value="quality" />
+                                <span>Quality Gate (Tests + Analyze)</span>
+                            </label>
+                        </div>
+                        <span class="field-desc">iOS is not supported yet; its builds need Apple certificates and a macOS signing setup.</span>
+                    </div>
+
+                    <!-- Build Target -->
+                    <div class="modal-field" id="workflowAndroidTargetField">
                         <label>Build Target</label>
                         <div class="modal-options-grid">
                             <label class="modal-option-card">
@@ -83,6 +115,84 @@ export function getWorkflowModalHtml(): string {
                                 <span>Both (APK + AAB)</span>
                             </label>
                         </div>
+                    </div>
+
+                    <!-- Web options -->
+                    <div class="modal-field" id="workflowWebFields" hidden>
+                        <label>Web Build Options</label>
+                        <div class="modal-options-grid">
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowWebWasm" />
+                                <span>Compile to WebAssembly (<code>--wasm</code>)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowWebSelfHostEngine" />
+                                <span>Self-host engine (<code>--no-web-resources-cdn</code>)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowWebSourceMaps" />
+                                <span>Emit source maps (<code>--source-maps</code>)</span>
+                            </label>
+                        </div>
+                        <div class="modal-options-grid" style="margin-top: 8px;">
+                            <div class="modal-field">
+                                <label for="workflowWebBaseHref">Base Href</label>
+                                <input type="text" id="workflowWebBaseHref" placeholder="e.g. /my-app/" />
+                                <span class="field-desc">Required when hosting under a sub-path such as GitHub Pages. Slashes are added automatically.</span>
+                            </div>
+                            <div class="modal-field">
+                                <label>Web Output</label>
+                                <label class="modal-option-card">
+                                    <input type="radio" name="workflowWebDeployTarget" value="artifact" checked />
+                                    <span>Downloadable artifact</span>
+                                </label>
+                                <label class="modal-option-card">
+                                    <input type="radio" name="workflowWebDeployTarget" value="pages" />
+                                    <span>Deploy to GitHub Pages</span>
+                                </label>
+                                <span class="field-desc">Pages deployment needs Settings &gt; Pages &gt; Source set to <strong>GitHub Actions</strong>.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- macOS options -->
+                    <div class="modal-field" id="workflowMacosFields" hidden>
+                        <label>macOS Package Format</label>
+                        <div class="modal-options-grid">
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowDesktopPackageFormat" value="zip" checked />
+                                <span>Zipped .app (unsigned)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowDesktopPackageFormat" value="dmg" />
+                                <span>DMG installer</span>
+                            </label>
+                        </div>
+                        <span class="field-desc">Unsigned builds always succeed. Code signing &amp; notarization require Apple secrets and are not generated.</span>
+                    </div>
+
+                    <!-- Quality gate options -->
+                    <div class="modal-field" id="workflowQualityFields" hidden>
+                        <label>Quality Gate Checks</label>
+                        <div class="modal-options-grid">
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowQualityEnforceFormat" checked />
+                                <span>Enforce formatting (<code>dart format</code>)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowQualityFatalInfos" checked />
+                                <span>Fail on infos (<code>--fatal-infos</code>)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowQualityFatalWarnings" checked />
+                                <span>Fail on warnings (<code>--fatal-warnings</code>)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="checkbox" id="workflowQualityUploadCoverage" />
+                                <span>Upload coverage report (<code>--coverage</code>)</span>
+                            </label>
+                        </div>
+                        <span class="field-desc">Formatting, analysis and tests always run; the checkboxes only control strictness and the coverage artifact.</span>
                     </div>
 
                     <div class="modal-field workflow-layout-field" id="workflowLayoutField" hidden>
@@ -126,6 +236,7 @@ export function getWorkflowModalHtml(): string {
                         </div>
                     </div>
 
+                    <div id="workflowAndroidOnlyFields">
                     <!-- Build Mode -->
                     <div class="modal-field">
                         <label>Build Mode</label>
@@ -412,6 +523,7 @@ export function getWorkflowModalHtml(): string {
                             <span>Artifact: <code id="workflowArtifactNamePreview"></code></span>
                         </div>
                         <span class="field-desc">Variables: {app}, {slug}, {version}, {build}, {fullVersion}, {run}, {attempt}, {target}, {mode}, {branch}</span>
+                    </div>
                     </div>
                 </div>
                 <div class="modal-foot">
