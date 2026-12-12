@@ -18,7 +18,7 @@ import { IconSplashStudioConfig } from './config-writers';
 import { IconSplashStudioBase } from './discovery';
 
 /** Project-relative paths of existing images the studio will reuse instead of duplicating. */
-interface ReusableIconPaths {
+export interface ReusableIconPaths {
   androidLegacy?: string;
   androidForeground?: string;
   androidBackground?: string;
