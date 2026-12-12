@@ -343,6 +343,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchNetworkCommand(message)) return;
           if (await this.dispatchAppStateCommand(message)) return;
           if (await this.dispatchAssetCommand(message)) return;
+          if (await this.dispatchSigningKeyCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -362,15 +363,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'sendText':
               await this.sendTextToDevice();
-              break;
-            case 'openSigningKeyModal':
-              await this.openSigningKeyModal();
-              break;
-            case 'selectSigningKeyProject':
-              await this.selectSigningKeyProject();
-              break;
-            case 'createSigningKey':
-              await this.createSigningKey(message as unknown as SigningKeyOptions);
               break;
             case 'openFlavorsModal':
               await this.openFlavorsModal();
@@ -1262,6 +1254,23 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'saveOptimizedAsset':
               await this.assetHandler.saveOptimizedAsset(message.originalPath, message.newPath, message.base64);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The SigningKey panel commands. Returns true when it handled the message. */
+  private async dispatchSigningKeyCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openSigningKeyModal':
+              await this.openSigningKeyModal();
+        return true;
+      case 'selectSigningKeyProject':
+              await this.selectSigningKeyProject();
+        return true;
+      case 'createSigningKey':
+              await this.createSigningKey(message as unknown as SigningKeyOptions);
         return true;
       default:
         return false;
