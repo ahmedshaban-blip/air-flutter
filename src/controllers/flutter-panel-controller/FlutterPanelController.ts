@@ -352,6 +352,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchPermissionCommand(message)) return;
           if (await this.dispatchRuntimePermissionCommand(message)) return;
           if (await this.dispatchDeepLinkCommand(message)) return;
+          if (await this.dispatchStorageInspectorCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -374,27 +375,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openStorageInspectorModal':
-              await this.storageInspectorHandler.openModal(message.packageId);
-              break;
-            case 'storageInspectorListFiles':
-              await this.storageInspectorHandler.listFiles(message.serial, message.packageId, message.mode, message.selectedPresets);
-              break;
-            case 'storageInspectorReadPrefs':
-              await this.storageInspectorHandler.readSharedPreferences(message.serial, message.packageId, message.fileName);
-              break;
-            case 'storageInspectorSavePref':
-              await this.storageInspectorHandler.saveSharedPreference(message.serial, message.packageId, message.fileName, message.key, message.value, message.type);
-              break;
-            case 'storageInspectorDeletePref':
-              await this.storageInspectorHandler.deleteSharedPreference(message.serial, message.packageId, message.fileName, message.key);
-              break;
-            case 'storageInspectorListTables':
-              await this.storageInspectorHandler.listSqliteTables(message.serial, message.packageId, message.dbName);
-              break;
-            case 'storageInspectorQueryTable':
-              await this.storageInspectorHandler.querySqliteTable(message.serial, message.packageId, message.dbName, message.query);
               break;
             case 'openDebugOverlaysModal':
               await this.debugOverlaysHandler.openModal();
@@ -1343,6 +1323,35 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'dispatchPushNotification':
               await this.deepLinkHandler.dispatchPush(message.payload, message.packageName, message.deviceId);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The StorageInspector panel commands. Returns true when it handled the message. */
+  private async dispatchStorageInspectorCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openStorageInspectorModal':
+              await this.storageInspectorHandler.openModal(message.packageId);
+        return true;
+      case 'storageInspectorListFiles':
+              await this.storageInspectorHandler.listFiles(message.serial, message.packageId, message.mode, message.selectedPresets);
+        return true;
+      case 'storageInspectorReadPrefs':
+              await this.storageInspectorHandler.readSharedPreferences(message.serial, message.packageId, message.fileName);
+        return true;
+      case 'storageInspectorSavePref':
+              await this.storageInspectorHandler.saveSharedPreference(message.serial, message.packageId, message.fileName, message.key, message.value, message.type);
+        return true;
+      case 'storageInspectorDeletePref':
+              await this.storageInspectorHandler.deleteSharedPreference(message.serial, message.packageId, message.fileName, message.key);
+        return true;
+      case 'storageInspectorListTables':
+              await this.storageInspectorHandler.listSqliteTables(message.serial, message.packageId, message.dbName);
+        return true;
+      case 'storageInspectorQueryTable':
+              await this.storageInspectorHandler.querySqliteTable(message.serial, message.packageId, message.dbName, message.query);
         return true;
       default:
         return false;
