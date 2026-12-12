@@ -345,6 +345,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchAssetCommand(message)) return;
           if (await this.dispatchSigningKeyCommand(message)) return;
           if (await this.dispatchFlavorsCommand(message)) return;
+          if (await this.dispatchAppIdentityCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -364,21 +365,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'sendText':
               await this.sendTextToDevice();
-              break;
-            case 'openAppIdentityModal':
-              await this.openAppIdentityModal();
-              break;
-            case 'selectAppIdentityProject':
-              await this.selectAppIdentityProject();
-              break;
-            case 'detectAppIdentity':
-              await this.handleDetectAppIdentity(message.projectPath);
-              break;
-            case 'planAppIdentity':
-              await this.handlePlanAppIdentity(message);
-              break;
-            case 'applyAppIdentity':
-              await this.handleApplyAppIdentity(message);
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
@@ -1280,6 +1266,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'buildAllFlavors':
               await this.handleBuildAllFlavors(message.projectPath, message.flavors);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The AppIdentity panel commands. Returns true when it handled the message. */
+  private async dispatchAppIdentityCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openAppIdentityModal':
+              await this.openAppIdentityModal();
+        return true;
+      case 'selectAppIdentityProject':
+              await this.selectAppIdentityProject();
+        return true;
+      case 'detectAppIdentity':
+              await this.handleDetectAppIdentity(message.projectPath);
+        return true;
+      case 'planAppIdentity':
+              await this.handlePlanAppIdentity(message);
+        return true;
+      case 'applyAppIdentity':
+              await this.handleApplyAppIdentity(message);
         return true;
       default:
         return false;
