@@ -108,6 +108,16 @@ None recorded yet.
   once earlier. Treat that error as a build-state symptom, not a code failure: recompile,
   re-run the single entry, and only then believe it. This is why the gate recompiles before
   each sweep batch and why ARCHITECTURE.md now carries the rule in the inherited checklist.
+- **A split module's class name has to match the surface pin's pattern.** The pin collects
+  every `window.AirFlutterIconSplash*Module` class, so a module named
+  `AirFlutterIconStudioTransformModule` loads and mixes correctly but is invisible to the
+  pin, which then reports the moved members as disappeared. Every new module in this
+  feature is named `AirFlutterIconSplash<Stage>Module`.
+- **A static getter other members reference by class name stays on the parent.** Moving
+  `ICON_APPEARANCES` with its cluster left `AirFlutterIconSplashModule.ICON_APPEARANCES`
+  undefined for the moved `normalizeIconAppearance`, and three DOM suites failed with
+  "Cannot read properties of undefined (reading 'includes')". Shared static constants stay
+  in `iconSplashModule.js`; the extracted members keep referring to the parent class.
 - Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
   nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
   is the only place those entries are actually exercised.
