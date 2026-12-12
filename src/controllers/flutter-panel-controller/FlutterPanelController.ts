@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { ADBBaseController } from '../adb-controller/ADBBaseController';
+import { FlutterPanelControllerDelegates } from './FlutterPanelControllerDelegates';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -67,7 +68,7 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends ADBBaseController {
+export class FlutterPanelController extends FlutterPanelControllerDelegates {
   private currentPanel: vscode.WebviewPanel | undefined;
   private connectedDevices: Device[] = [];
   private usbDevices: Device[] = [];
@@ -99,32 +100,31 @@ export class FlutterPanelController extends ADBBaseController {
     return this.screenRecorder.getDurationSeconds();
   }
   private readonly extensionVersion: string;
-  private readonly compatHandler: PanelCompatHandler;
-  private readonly flavorHandler: PanelFlavorHandler;
-  private readonly appIdentityHandler: PanelAppIdentityHandler;
-  private readonly networkHandler: PanelNetworkHandler;
-  private readonly workflowHandler: PanelWorkflowHandler;
-  private readonly agentHandler: PanelAgentHandler;
-  private readonly mcpHandler: PanelMcpHandler;
-  private readonly signingKeyHandler: PanelSigningKeyHandler;
-  private readonly assetHandler: PanelAssetHandler;
-  private readonly codeCleanupHandler: PanelCodeCleanupHandler;
-  private readonly permissionHandler: PanelPermissionHandler;
-  private readonly appStateHandler: PanelAppStateHandler;
-  private readonly deepLinkHandler: PanelDeepLinkHandler;
-  private readonly storageInspectorHandler: PanelStorageInspectorHandler;
-  private readonly debugOverlaysHandler: PanelDebugOverlaysHandler;
-  private readonly mockGpsHandler: PanelMockGpsHandler;
-  private readonly apkSizeHandler: PanelApkSizeHandler;
-  private readonly pubHealthHandler: PanelPubHealthHandler;
-  private readonly buildRunnerHandler: PanelBuildRunnerHandler;
-  private readonly iconSplashHandler: PanelIconSplashHandler;
-  private readonly deviceEnvironmentHandler: PanelDeviceEnvironmentHandler;
-  private readonly localizationHandler: PanelLocalizationHandler;
-  private readonly sslDoctorHandler: PanelSslDoctorHandler;
+  protected readonly compatHandler: PanelCompatHandler;
+  protected readonly flavorHandler: PanelFlavorHandler;
+  protected readonly appIdentityHandler: PanelAppIdentityHandler;
+  protected readonly networkHandler: PanelNetworkHandler;
+  protected readonly workflowHandler: PanelWorkflowHandler;
+  protected readonly agentHandler: PanelAgentHandler;
+  protected readonly mcpHandler: PanelMcpHandler;
+  protected readonly signingKeyHandler: PanelSigningKeyHandler;
+  protected readonly assetHandler: PanelAssetHandler;
+  protected readonly codeCleanupHandler: PanelCodeCleanupHandler;
+  protected readonly permissionHandler: PanelPermissionHandler;
+  protected readonly appStateHandler: PanelAppStateHandler;
+  protected readonly deepLinkHandler: PanelDeepLinkHandler;
+  protected readonly storageInspectorHandler: PanelStorageInspectorHandler;
+  protected readonly debugOverlaysHandler: PanelDebugOverlaysHandler;
+  protected readonly mockGpsHandler: PanelMockGpsHandler;
+  protected readonly apkSizeHandler: PanelApkSizeHandler;
+  protected readonly pubHealthHandler: PanelPubHealthHandler;
+  protected readonly buildRunnerHandler: PanelBuildRunnerHandler;
+  protected readonly iconSplashHandler: PanelIconSplashHandler;
+  protected readonly deviceEnvironmentHandler: PanelDeviceEnvironmentHandler;
+  protected readonly localizationHandler: PanelLocalizationHandler;
+  protected readonly sslDoctorHandler: PanelSslDoctorHandler;
   private operationSequence = 0;
   private initialLoadPending = false;
-
 
   constructor(
     context: vscode.ExtensionContext,
@@ -1727,7 +1727,7 @@ export class FlutterPanelController extends ADBBaseController {
     }
   }
 
-  private getInitialProjectPath(): string {
+  protected getInitialProjectPath(): string {
     const workspaceFolders = vscode.workspace.workspaceFolders;
     if (workspaceFolders && workspaceFolders.length > 0) {
       for (const folder of workspaceFolders) {
@@ -1763,141 +1763,6 @@ export class FlutterPanelController extends ADBBaseController {
     return null;
   }
 
-  // --- Workflow Handler Delegations ---
-  private async openWorkflowModal() {
-    return this.workflowHandler.openWorkflowModal();
-  }
-
-  private async selectWorkflowProject() {
-    return this.workflowHandler.selectWorkflowProject();
-  }
-
-  private async importWorkflowSettings(projectPath: string, fileName?: string, buildTarget?: WorkflowBuildTarget, platform?: WorkflowPlatform) {
-    return this.workflowHandler.importWorkflowSettings(projectPath, fileName, buildTarget, platform);
-  }
-
-  private async detectLocalToolchain(projectPath?: string, force?: boolean) {
-    return this.workflowHandler.detectLocalToolchain(projectPath, force);
-  }
-
-  private async handleGenerateWorkflow(options: WorkflowOptions) {
-    return this.workflowHandler.handleGenerateWorkflow(options);
-  }
-
-  // --- Signing Key Handler Delegations ---
-  private async openSigningKeyModal() {
-    return this.signingKeyHandler.openSigningKeyModal();
-  }
-
-  private async selectSigningKeyProject() {
-    return this.signingKeyHandler.selectSigningKeyProject();
-  }
-
-  private async createSigningKey(options: SigningKeyOptions) {
-    return this.signingKeyHandler.createSigningKey(options);
-  }
-
-  // --- Agent Scaffold Handler Delegations ---
-  private async openAgentScaffoldModal(targetPath?: string) {
-    return this.agentHandler.openAgentScaffoldModal(targetPath);
-  }
-
-  private async selectAgentScaffoldProject() {
-    return this.agentHandler.selectAgentScaffoldProject();
-  }
-
-  private async handleGenerateAgentScaffold(options: AgentScaffoldOptions) {
-    return this.agentHandler.handleGenerateAgentScaffold(options);
-  }
-
-  // --- New Flutter Tools Delegations ---
-  public async openStorageInspectorModal(packageId?: string) {
-    return this.storageInspectorHandler.openModal(packageId);
-  }
-
-  public async openDebugOverlaysModal() {
-    return this.debugOverlaysHandler.openModal();
-  }
-
-  public async openMockGpsModal() {
-    return this.mockGpsHandler.openModal();
-  }
-
-  public async openApkSizeModal() {
-    return this.apkSizeHandler.openModal();
-  }
-
-  public async openPubHealthModal() {
-    return this.pubHealthHandler.openModal();
-  }
-
-  private async openMcpHubModal(workspaceRoot?: string) {
-    return this.mcpHandler.openMcpHubModal(workspaceRoot || this.getInitialProjectPath());
-  }
-
-  // --- Compat Doctor Handler Delegations ---
-  private async openCompatDoctorModal(targetPath?: string) {
-    return this.compatHandler.openCompatDoctorModal(targetPath);
-  }
-
-  private async selectCompatProject() {
-    return this.compatHandler.selectCompatProject();
-  }
-
-  private async handleRunCompatDoctorScan(projectPath?: string) {
-    return this.compatHandler.handleRunCompatDoctorScan(projectPath);
-  }
-
-  private async handleApplyCompatUpgrades(projectPath?: string) {
-    return this.compatHandler.handleApplyCompatUpgrades(projectPath);
-  }
-
-  private async handleApplyCustomStack(projectPath?: string, diffs?: StackDiffItem[]) {
-    return this.compatHandler.handleApplyCustomStack(projectPath, diffs);
-  }
-
-  // --- Flavors Handler Delegations ---
-  private async openFlavorsModal(projectPath?: string) {
-    return this.flavorHandler.openFlavorsModal(projectPath);
-  }
-
-  private async selectFlavorsProject() {
-    return this.flavorHandler.selectFlavorsProject();
-  }
-
-  private async handleDetectFlavors(projectPath?: string) {
-    return this.flavorHandler.handleDetectFlavors(projectPath);
-  }
-
-  private async handleSetupFlavors(projectPath?: string, flavors?: string[]) {
-    return this.flavorHandler.handleSetupFlavors(projectPath, flavors);
-  }
-
-  private async handleRunFlavor(projectPath?: string, flavor?: string, target?: string) {
-    return this.flavorHandler.handleRunFlavor(projectPath, flavor, target);
-  }
-
-  private async handleBuildFlavorApk(projectPath?: string, flavor?: string, target?: string) {
-    return this.flavorHandler.handleBuildFlavorApk(projectPath, flavor, target);
-  }
-
-  private async handleBuildAllFlavors(projectPath?: string, flavors?: string[]) {
-    return this.flavorHandler.handleBuildAllFlavors(projectPath, flavors);
-  }
-
-  // --- App Identity Handler Delegations ---
-  private async openAppIdentityModal(projectPath?: string) {
-    return this.appIdentityHandler.openModal(projectPath);
-  }
-
-  private async selectAppIdentityProject() {
-    return this.appIdentityHandler.selectProject();
-  }
-
-  private async handleDetectAppIdentity(projectPath?: string) {
-    return this.appIdentityHandler.handleDetect(projectPath);
-  }
-
   private async handlePlanAppIdentity(message: {
     projectPath?: string;
     platforms?: IdentityPlatform[];
@@ -1928,31 +1793,6 @@ export class FlutterPanelController extends ADBBaseController {
       displayName: message.displayName,
       renameAndroidSource: message.renameAndroidSource
     });
-  }
-
-  // --- Network / Proxy Handler Delegations ---
-  private async openProxyModal() {
-    return this.networkHandler.openProxyModal();
-  }
-
-  private async handleGetNetworkState() {
-    return this.networkHandler.handleGetNetworkState();
-  }
-
-  private async handleSetProxy(host?: string, port?: string) {
-    return this.networkHandler.handleSetProxy(host, port);
-  }
-
-  private async handleClearProxy() {
-    return this.networkHandler.handleClearProxy();
-  }
-
-  private async handleSetPrivateDns(host?: string) {
-    return this.networkHandler.handleSetPrivateDns(host);
-  }
-
-  private async handleClearPrivateDns() {
-    return this.networkHandler.handleClearPrivateDns();
   }
 
   // --- App State Wiper Handler Delegations ---
