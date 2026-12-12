@@ -1,10 +1,8 @@
-import { getSidebarWebviewHtml } from './sidebarHtml'
 import * as vscode from 'vscode'
+import { SidebarControllerBase } from './sidebarControllerBase'
 import * as path from 'path'
-import * as crypto from 'crypto'
-import { AndroidDeviceManager } from '../../domain/android-device-manager'
-import { DeviceToolsService, DeviceInfoSnapshot } from '../../domain/device-tools'
-import { LogcatService, LogcatLine, LogPriority, DEFAULT_LOG_PRIORITY } from '../../domain/logcat'
+import { DeviceInfoSnapshot } from '../../domain/device-tools'
+import { LogcatLine, LogPriority, DEFAULT_LOG_PRIORITY } from '../../domain/logcat'
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper'
 import { LocalhostBridge } from '../../domain/localhost-bridge'
 import { NetworkManager } from '../../domain/network-manager'
@@ -40,37 +38,7 @@ interface SidebarMessage {
  * phone (state card, logcat, one-shot tools). All logic lives here in the
  * extension host; the webview only renders and forwards intents.
  */
-export class SidebarController {
-  private view?: vscode.WebviewView
-  private readonly deviceManager: AndroidDeviceManager
-  private readonly deviceTools: DeviceToolsService
-  private readonly logcat: LogcatService
-  private readonly wiper: AppStateWiper
-  private readonly localhostBridge: LocalhostBridge
-
-  private infoTimer?: NodeJS.Timeout
-  private infoInFlight = false
-  private watchedSerial?: string
-  private lastInfoJson = ''
-  private lastRecordingState: { isRecording: boolean; duration: number } = { isRecording: false, duration: 0 }
-  private lastMirroringState: MirroringState = { isMirroring: false, displayOff: false }
-  /** Last package the user confirmed for the watched device, shown in the UI. */
-  private lastWipePackage?: string
-
-  constructor(
-    private readonly context: vscode.ExtensionContext,
-    deviceManager = new AndroidDeviceManager(context.globalState),
-    localhostBridge = new LocalhostBridge(context.globalState, deviceManager)
-  ) {
-    this.deviceManager = deviceManager
-    this.localhostBridge = localhostBridge
-    this.deviceTools = new DeviceToolsService(context.globalState, this.deviceManager)
-    this.logcat = new LogcatService(context.globalState)
-    this.wiper = new AppStateWiper(context.globalState, this.deviceManager)
-    context.subscriptions.push(
-      this.localhostBridge.onDidChange(() => this.pushLocalhostBridgeState())
-    )
-  }
+export class SidebarController extends SidebarControllerBase {
 
   register(): vscode.Disposable {
     const provider = vscode.window.registerWebviewViewProvider(
@@ -104,30 +72,6 @@ export class SidebarController {
     this.logcat.stop()
   }
 
-  public updateRecordingState(isRecording: boolean, duration: number): void {
-    this.lastRecordingState = { isRecording, duration }
-    this.view?.webview.postMessage({
-      command: 'recordingState',
-      isRecording,
-      duration
-    })
-  }
-
-  public updateMirroringState(state: MirroringState): void {
-    this.lastMirroringState = state
-    this.view?.webview.postMessage({ command: 'mirroringState', ...state })
-  }
-
-  private lastOfflineState = false
-  private lastSimStateJson = ''
-
-  public updateOfflineState(isOffline: boolean): void {
-    this.lastOfflineState = isOffline
-    this.post({
-      command: 'offlineState',
-      isOffline
-    })
-  }
 
   private resolve(webviewView: vscode.WebviewView) {
     this.view = webviewView
@@ -572,88 +516,6 @@ export class SidebarController {
 
   // --- live device info ----------------------------------------------------
 
-  private async pollDeviceInfo(force = false): Promise<void> {
-    if (!this.view || this.infoInFlight) {
-      return
-    }
-
-    this.infoInFlight = true
-    try {
-      const serial = await this.deviceTools.listConnectedSerial()
-
-      if (!serial) {
-        if (force || this.watchedSerial) {
-          const disconnectedSerial = this.watchedSerial
-          this.watchedSerial = undefined
-          this.lastInfoJson = ''
-          this.lastSimStateJson = ''
-          this.lastWipePackage = undefined
-          this.post({ command: 'deviceInfo', info: null })
-          this.pushWipeState()
-          if (disconnectedSerial) {
-            await this.localhostBridge.cleanupDevice(disconnectedSerial)
-          }
-          this.pushLocalhostBridgeState()
-          if (this.lastOfflineState) {
-            this.updateOfflineState(false)
-          }
-        }
-        return
-      }
-
-      if (this.watchedSerial !== serial) {
-        this.watchedSerial = serial
-        this.lastInfoJson = ''
-        // A different phone is now active; its remembered package no longer applies.
-        this.lastWipePackage = undefined
-        this.pushWipeState()
-        await this.refreshLocalhostBridge()
-      }
-
-      const info = await this.deviceTools.getDeviceInfo(serial)
-      const json = JSON.stringify(info)
-      if (json !== this.lastInfoJson) {
-        this.lastInfoJson = json
-        this.post({ command: 'deviceInfo', info })
-      }
-      void this.checkDeviceOfflineState(serial)
-    } catch {
-      // Device disappeared mid-read; the next tick will report it as absent.
-      this.post({ command: 'deviceInfo', info: null })
-    } finally {
-      this.infoInFlight = false
-    }
-  }
-
-  private async checkDeviceOfflineState(serial: string): Promise<void> {
-    try {
-      const adb = await this.deviceManager.getADBExecutable()
-      if (!adb) return
-      const netState = await NetworkManager.getNetworkState(adb, serial)
-      if (netState.isOffline !== this.lastOfflineState) {
-        this.updateOfflineState(netState.isOffline)
-      }
-
-      // Tell the sidebar how many temporary network modes are live, so the
-      // Restore-network tool can present itself as idle vs active with a count.
-      const summary = NetworkManager.summarizeSimulation(netState)
-      const json = JSON.stringify(summary)
-      if (json !== this.lastSimStateJson) {
-        this.lastSimStateJson = json
-        this.post({
-          command: 'networkSimState',
-          data: { isOffline: netState.isOffline, summary }
-        })
-      }
-    } catch {
-      // Background check failure ignored
-    }
-  }
-
-  private stopInfoPolling(): void {
-    this.infoTimer = undefined
-  }
-
   // --- logcat --------------------------------------------------------------
 
   private async startLogcat(priority?: LogPriority): Promise<void> {
@@ -706,41 +568,9 @@ export class SidebarController {
     this.pushLogState()
   }
 
-  private pushLogState(): void {
-    this.post({
-      command: 'logStatus',
-      running: this.logcat.isRunning,
-      serial: this.logcat.getSerial(),
-      file: this.logcat.logFilePath,
-      priority: this.logcat.getPriority(),
-      lines: this.logcat.buffer.slice(-400)
-    })
-  }
-
   /** Sends the package the Wiper will target, auto-detecting it when unset. */
-  private pushWipeState(): void {
-    let packageId = this.lastWipePackage
-    if (!packageId) {
-      const projectPath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-      const detected = projectPath ? AppStateWiper.readApplicationId(projectPath) : undefined
-      if (detected && !AppStateWiper.isLikelySystemPackage(detected)) {
-        packageId = detected
-      }
-    }
-    this.post({ command: 'wipeState', packageId: packageId || '' })
-  }
 
-  private pushLocalhostBridgeState(): void {
-    this.post({
-      command: 'localhostBridgeState',
-      deviceId: this.watchedSerial || '',
-      rules: this.watchedSerial
-        ? this.localhostBridge.getRules().filter(rule => rule.deviceId === this.watchedSerial)
-        : []
-    })
-  }
-
-  private async refreshLocalhostBridge(): Promise<void> {
+  protected async refreshLocalhostBridge(): Promise<void> {
     if (!this.watchedSerial) {
       this.pushLocalhostBridgeState()
       return
@@ -1114,12 +944,4 @@ export class SidebarController {
 
   // --- webview plumbing ----------------------------------------------------
 
-  private post(message: Record<string, unknown>): void {
-    void this.view?.webview.postMessage(message)
-  }
-
-  private html(webview: vscode.Webview, styleUri: vscode.Uri, scriptUri: vscode.Uri): string {
-    const version = this.context.extension.packageJSON.version as string;
-    return getSidebarWebviewHtml(webview, styleUri, scriptUri, version, this.context.extensionPath);
-  }
 }
