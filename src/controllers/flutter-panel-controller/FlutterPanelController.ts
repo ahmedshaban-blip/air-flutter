@@ -350,6 +350,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchCompatDoctorCommand(message)) return;
           if (await this.dispatchCodeCleanupCommand(message)) return;
           if (await this.dispatchPermissionCommand(message)) return;
+          if (await this.dispatchRuntimePermissionCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -387,21 +388,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'dispatchPushNotification':
               await this.deepLinkHandler.dispatchPush(message.payload, message.packageName, message.deviceId);
-              break;
-            case 'loadRuntimePermissions':
-              await this.permissionHandler.handleLoadRuntimePermissions(message.packageId);
-              break;
-            case 'grantRuntimePermission':
-              await this.permissionHandler.handleGrantPermission(message.packageId, message.permission);
-              break;
-            case 'revokeRuntimePermission':
-              await this.permissionHandler.handleRevokePermission(message.packageId, message.permission);
-              break;
-            case 'grantAllRuntimePermissions':
-              await this.permissionHandler.handleGrantAllPermissions(message.packageId, message.permissions);
-              break;
-            case 'revokeAllRuntimePermissions':
-              await this.permissionHandler.handleRevokeAllPermissions(message.packageId, message.permissions);
               break;
             case 'openStorageInspectorModal':
               await this.storageInspectorHandler.openModal(message.packageId);
@@ -1325,6 +1311,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
                 message.permission,
                 message.platform || 'android'
               );
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The RuntimePermission panel commands. Returns true when it handled the message. */
+  private async dispatchRuntimePermissionCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'loadRuntimePermissions':
+              await this.permissionHandler.handleLoadRuntimePermissions(message.packageId);
+        return true;
+      case 'grantRuntimePermission':
+              await this.permissionHandler.handleGrantPermission(message.packageId, message.permission);
+        return true;
+      case 'revokeRuntimePermission':
+              await this.permissionHandler.handleRevokePermission(message.packageId, message.permission);
+        return true;
+      case 'grantAllRuntimePermissions':
+              await this.permissionHandler.handleGrantAllPermissions(message.packageId, message.permissions);
+        return true;
+      case 'revokeAllRuntimePermissions':
+              await this.permissionHandler.handleRevokeAllPermissions(message.packageId, message.permissions);
         return true;
       default:
         return false;
