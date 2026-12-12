@@ -42,6 +42,7 @@ export function getPanelScriptTags(
   const iconSplashDarkModeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplash', 'splashDarkModeModule.js')));
   const iconStudioTransformModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplash', 'iconStudioTransformModule.js')));
   const iconInspectionModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplash', 'iconInspectionModule.js')));
+  const iconSourceModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplash', 'iconSourceModule.js')));
   const iconSplashConversionModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplash', 'iconConversionModule.js')));
   const iconSplashModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplashModule.js')));
   const deviceEnvironmentModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deviceEnvironmentModule.js')));
@@ -81,6 +82,7 @@ export function getPanelScriptTags(
         <script src="${iconSplashDarkModeModuleUri}"></script>
         <script src="${iconStudioTransformModuleUri}"></script>
         <script src="${iconInspectionModuleUri}"></script>
+        <script src="${iconSourceModuleUri}"></script>
         <script src="${iconSplashConversionModuleUri}"></script>
         <script src="${iconSplashModuleUri}"></script>
         <script src="${deviceEnvironmentModuleUri}"></script>

@@ -338,13 +338,26 @@ console.log('🎉 All 10 tabs, DOM elements, and view templates verified success
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashOptionsModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashDarkModeModule.js'), 'utf8'));
+    window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSourceModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconInspectionModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconStudioTransformModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
-    // The webview mixes both classes into one prototype; do the same here so a
-    // direct instance has the conversion stage too.
-    for (const name of Object.getOwnPropertyNames(window.AirFlutterIconSplashConversionModule.prototype)) {
-        if (name !== 'constructor') window.AirFlutterIconSplashModule.prototype[name] = window.AirFlutterIconSplashConversionModule.prototype[name];
+    // The webview mixes every stage class into one prototype; do the same here so a
+    // direct instance has all of them.
+    const stageClasses = [
+        'AirFlutterIconSplashConversionModule',
+        'AirFlutterIconSplashPreviewModule',
+        'AirFlutterIconSplashOptionsModule',
+        'AirFlutterIconSplashDarkModeModule',
+        'AirFlutterIconSplashSourceModule',
+        'AirFlutterIconSplashInspectionModule',
+        'AirFlutterIconSplashTransformModule'
+    ];
+    for (const className of stageClasses) {
+        const proto = window[className].prototype;
+        for (const name of Object.getOwnPropertyNames(proto)) {
+            if (name !== 'constructor') window.AirFlutterIconSplashModule.prototype[name] = proto[name];
+        }
     }
     const conversionStudio = new window.AirFlutterIconSplashModule();
     const fakeFile = (name, bytes, size = bytes.length) => ({
