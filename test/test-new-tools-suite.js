@@ -333,7 +333,14 @@ console.log('🎉 All 10 tabs, DOM elements, and view templates verified success
 
 // --- 4. Conversion engine behavior (async) ---
 (async () => {
+    // The conversion stage lives in its own module; load it first.
+    window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
+    // The webview mixes both classes into one prototype; do the same here so a
+    // direct instance has the conversion stage too.
+    for (const name of Object.getOwnPropertyNames(window.AirFlutterIconSplashConversionModule.prototype)) {
+        if (name !== 'constructor') window.AirFlutterIconSplashModule.prototype[name] = window.AirFlutterIconSplashConversionModule.prototype[name];
+    }
     const conversionStudio = new window.AirFlutterIconSplashModule();
     const fakeFile = (name, bytes, size = bytes.length) => ({
         name,

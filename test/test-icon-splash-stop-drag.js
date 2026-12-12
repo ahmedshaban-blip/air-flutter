@@ -26,6 +26,10 @@ const flushAnimationFrame = () => {
   callbacks.forEach(callback => callback(typeof performance !== 'undefined' ? performance.now() : Date.now()));
 };
 
+// The conversion stage lives in its own module; load it first.
+
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
+
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
 
 function mixinModule(targetClass, moduleClass) {
@@ -36,6 +40,7 @@ function mixinModule(targetClass, moduleClass) {
 }
 class FakeWebview {}
 mixinModule(FakeWebview, window.AirFlutterIconSplashModule);
+mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 
 const moduleInstance = new FakeWebview();
 moduleInstance.sendMessage = () => {};

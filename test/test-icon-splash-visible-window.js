@@ -8,6 +8,8 @@ console.log('🧪 Testing scale-as-visible-window semantics (logo size parity)..
 
 const dom = new JSDOM(`<body>${getIconSplashViewHtml()}</body>`, { runScripts: 'outside-only' });
 const { window } = dom;
+// The conversion stage lives in its own module; load it first.
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
 
 function mixinModule(targetClass, moduleClass) {
@@ -18,6 +20,7 @@ function mixinModule(targetClass, moduleClass) {
 }
 class FakeWebview {}
 mixinModule(FakeWebview, window.AirFlutterIconSplashModule);
+mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 const moduleInstance = new FakeWebview();
 moduleInstance.sendMessage = () => {};
 moduleInstance.initIconSplash();

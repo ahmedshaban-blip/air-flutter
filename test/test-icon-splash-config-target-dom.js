@@ -10,6 +10,10 @@ const dom = new JSDOM(`<body>${getIconSplashViewHtml()}</body>`, { runScripts: '
 const { window } = dom;
 const doc = window.document;
 
+// The conversion stage lives in its own module; load it first.
+
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
+
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
 
 function mixinModule(targetClass, moduleClass) {
@@ -20,6 +24,7 @@ function mixinModule(targetClass, moduleClass) {
 }
 class FakeWebview {}
 mixinModule(FakeWebview, window.AirFlutterIconSplashModule);
+mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 
 const moduleInstance = new FakeWebview();
 const sentMessages = [];
