@@ -340,6 +340,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchWorkflowCommand(message)) return;
           if (await this.dispatchDeviceCommand(message)) return;
           if (await this.dispatchMirrorCommand(message)) return;
+          if (await this.dispatchNetworkCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -404,39 +405,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'applyAppIdentity':
               await this.handleApplyAppIdentity(message);
-              break;
-            case 'openProxyModal':
-              await this.openProxyModal();
-              break;
-            case 'getNetworkState':
-              await this.handleGetNetworkState();
-              break;
-            case 'setProxy':
-              await this.handleSetProxy(message.host, message.port);
-              break;
-            case 'clearProxy':
-              await this.handleClearProxy();
-              break;
-            case 'setPrivateDns':
-              await this.handleSetPrivateDns(message.host);
-              break;
-            case 'clearPrivateDns':
-              await this.handleClearPrivateDns();
-              break;
-            case 'toggleOfflineMode':
-              await this.networkHandler.handleToggleOffline(message.modePreference);
-              break;
-            case 'generateFlutterOverrides':
-              await this.networkHandler.handleGenerateFlutterOverrides();
-              break;
-            case 'setNetworkThrottle':
-              await this.networkHandler.handleSetNetworkThrottle(message.preset);
-              break;
-            case 'simulateNetworkError':
-              await this.networkHandler.handleSimulateError(message.errorType);
-              break;
-            case 'resetNetworkSimulation':
-              await this.networkHandler.handleResetNetworkSimulation();
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
@@ -1235,6 +1203,47 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'stopMirroring':
               await this.stopMirroring();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Network panel commands. Returns true when it handled the message. */
+  private async dispatchNetworkCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openProxyModal':
+              await this.openProxyModal();
+        return true;
+      case 'getNetworkState':
+              await this.handleGetNetworkState();
+        return true;
+      case 'setProxy':
+              await this.handleSetProxy(message.host, message.port);
+        return true;
+      case 'clearProxy':
+              await this.handleClearProxy();
+        return true;
+      case 'setPrivateDns':
+              await this.handleSetPrivateDns(message.host);
+        return true;
+      case 'clearPrivateDns':
+              await this.handleClearPrivateDns();
+        return true;
+      case 'toggleOfflineMode':
+              await this.networkHandler.handleToggleOffline(message.modePreference);
+        return true;
+      case 'generateFlutterOverrides':
+              await this.networkHandler.handleGenerateFlutterOverrides();
+        return true;
+      case 'setNetworkThrottle':
+              await this.networkHandler.handleSetNetworkThrottle(message.preset);
+        return true;
+      case 'simulateNetworkError':
+              await this.networkHandler.handleSimulateError(message.errorType);
+        return true;
+      case 'resetNetworkSimulation':
+              await this.networkHandler.handleResetNetworkSimulation();
         return true;
       default:
         return false;
