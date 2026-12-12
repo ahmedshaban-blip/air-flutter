@@ -358,6 +358,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchApkSizeCommand(message)) return;
           if (await this.dispatchPubHealthCommand(message)) return;
           if (await this.dispatchBuildRunnerCommand(message)) return;
+          if (await this.dispatchIconSplashCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -396,39 +397,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
             case 'showTroubleshootingGuide':
               console.log('🔧 FlutterPanelController: Showing troubleshooting guide...')
               await this.showTroubleshootingGuide();
-              break;
-            case 'saveNativeAppIcons':
-              await this.iconSplashHandler.saveNativeIcons(message);
-              break;
-            case 'getIconStudioProjectInfo':
-              this.iconSplashHandler.sendProjectInfo();
-              break;
-            case 'validateIconAsset':
-              this.iconSplashHandler.validateIconAsset(message);
-              break;
-            case 'applyIconStudio':
-              await this.iconSplashHandler.applyIconStudio(message);
-              break;
-            case 'restoreLatestIcons':
-              this.iconSplashHandler.restoreLatestIcons();
-              break;
-            case 'deleteIconSplashAsset':
-              await this.iconSplashHandler.deleteAsset(message);
-              break;
-            case 'configureLauncherIconsYaml':
-              await this.iconSplashHandler.configureLauncherIconsYaml(message);
-              break;
-            case 'runLauncherIconsCli':
-              await this.iconSplashHandler.runLauncherIconsCli();
-              break;
-            case 'configureNativeSplashYaml':
-              await this.iconSplashHandler.configureNativeSplashYaml(message);
-              break;
-            case 'runNativeSplashCli':
-              await this.iconSplashHandler.runNativeSplashCli();
-              break;
-            case 'applySplashStudio':
-              await this.iconSplashHandler.applySplashStudio(message);
               break;
             case 'getDeviceEnvironmentState':
               await this.deviceEnvironmentHandler.fetchState();
@@ -1397,6 +1365,47 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'openBuildRunnerTerminal':
               await this.buildRunnerHandler.openInTerminal(Boolean(message.watch), message.buildFilter);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The IconSplash panel commands. Returns true when it handled the message. */
+  private async dispatchIconSplashCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'saveNativeAppIcons':
+              await this.iconSplashHandler.saveNativeIcons(message);
+        return true;
+      case 'getIconStudioProjectInfo':
+              this.iconSplashHandler.sendProjectInfo();
+        return true;
+      case 'validateIconAsset':
+              this.iconSplashHandler.validateIconAsset(message);
+        return true;
+      case 'applyIconStudio':
+              await this.iconSplashHandler.applyIconStudio(message);
+        return true;
+      case 'restoreLatestIcons':
+              this.iconSplashHandler.restoreLatestIcons();
+        return true;
+      case 'deleteIconSplashAsset':
+              await this.iconSplashHandler.deleteAsset(message);
+        return true;
+      case 'configureLauncherIconsYaml':
+              await this.iconSplashHandler.configureLauncherIconsYaml(message);
+        return true;
+      case 'runLauncherIconsCli':
+              await this.iconSplashHandler.runLauncherIconsCli();
+        return true;
+      case 'configureNativeSplashYaml':
+              await this.iconSplashHandler.configureNativeSplashYaml(message);
+        return true;
+      case 'runNativeSplashCli':
+              await this.iconSplashHandler.runNativeSplashCli();
+        return true;
+      case 'applySplashStudio':
+              await this.iconSplashHandler.applySplashStudio(message);
         return true;
       default:
         return false;
