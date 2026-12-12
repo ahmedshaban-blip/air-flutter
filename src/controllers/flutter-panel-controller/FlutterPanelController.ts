@@ -346,6 +346,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchSigningKeyCommand(message)) return;
           if (await this.dispatchFlavorsCommand(message)) return;
           if (await this.dispatchAppIdentityCommand(message)) return;
+          if (await this.dispatchAgentScaffoldCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -368,18 +369,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openAgentScaffoldModal':
-              await this.openAgentScaffoldModal();
-              break;
-            case 'selectAgentScaffoldProject':
-              await this.selectAgentScaffoldProject();
-              break;
-            case 'generateAgentScaffold':
-              await this.handleGenerateAgentScaffold(message as unknown as AgentScaffoldOptions);
-              break;
-            case 'openMcpHubModal':
-              await this.openMcpHubModal();
               break;
             case 'openCompatDoctorModal':
               await this.openCompatDoctorModal();
@@ -1289,6 +1278,26 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'applyAppIdentity':
               await this.handleApplyAppIdentity(message);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The AgentScaffold panel commands. Returns true when it handled the message. */
+  private async dispatchAgentScaffoldCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openAgentScaffoldModal':
+              await this.openAgentScaffoldModal();
+        return true;
+      case 'selectAgentScaffoldProject':
+              await this.selectAgentScaffoldProject();
+        return true;
+      case 'generateAgentScaffold':
+              await this.handleGenerateAgentScaffold(message as unknown as AgentScaffoldOptions);
+        return true;
+      case 'openMcpHubModal':
+              await this.openMcpHubModal();
         return true;
       default:
         return false;
