@@ -20,7 +20,7 @@ const EXPECTED_PUBLIC = [
 console.log('🧪 Testing the icon & splash panel handler surface...');
 
 const files = fs.readdirSync(handlerDir)
-  .filter((name) => name.startsWith('panelIconSplashHandler') && name.endsWith('.ts'))
+  .filter((name) => name.startsWith('panelIconSplash') && name.endsWith('.ts'))
   .map((name) => path.join(handlerDir, name))
   .sort();
 
