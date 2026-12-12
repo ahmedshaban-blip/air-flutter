@@ -99,6 +99,18 @@ No product code was touched, so no pixel, resource or generated file changed.
   orchestration further would mean rewriting one method body into call sequences, the same
   class of change that was declined for `initIconSplash`.
 
+- **`FlutterPanelController.ts` stops at 1204 lines on purpose.** After three splits it keeps
+  the webview lifecycle and `openFlutterPanel`, a 674-line method whose body is the 169-case
+  message dispatch, plus the small command registration around it. The three bases under it
+  hold the focused concerns: FlutterPanelControllerDelegates 231 (38 handler delegates and the
+  23 handler fields), FlutterPanelControllerHelpers 374 (localhost bridge, flutter CLI
+  wrappers, status reporting, recording) and FlutterPanelControllerDeviceOps 713 (connect,
+  disconnect, refresh, mirroring). The dispatch stays because splitting it means turning the
+  switch into a routing table and moving each case body into a named method - a method-body
+  rewrite rather than a block move, on the one path every webview command goes through. It is
+  left for the user to decide, with `test/test-panel-controller-surface.js` pinning all 169
+  command labels so a future split can prove nothing was dropped.
+
 ## 4. Follow-ups
 
 - `splashScaleCeiling(kind)` still ignores its `kind` argument (`void kind; return 100;`).
