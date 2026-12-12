@@ -470,4 +470,98 @@ window.AirFlutterIconSplashPreviewModule = class AirFlutterIconSplashPreviewModu
             this.drawSplashPreview(canvas, canvas.dataset.splashPreview);
         });
     }
+
+    syncSplashPreviewVisibility() {
+        const platform = this.iconStudioState.splashPreviewPlatform || 'all';
+        const container = document.querySelector('.is-splash-previews');
+        let visible = 0;
+        document.querySelectorAll('.is-splash-preview-card').forEach(card => {
+            const kind = card.querySelector('canvas[data-splash-preview]')?.dataset.splashPreview;
+            const show = platform === 'all'
+                || (platform === 'android12' ? kind === 'android12' : kind !== 'android12');
+            card.hidden = !show;
+            if (show) visible += 1;
+        });
+        if (container) container.dataset.splashPreviewVisible = String(visible);
+    }
+
+    /** Mirrors the Light/Dark preview toggle onto the device frames. */
+    syncSplashPreviewTheme() {
+        const dark = this.iconStudioState.splashPreviewTheme === 'dark';
+        document.querySelectorAll('.is-splash-preview-card').forEach(card => {
+            card.querySelector('.is-phone-preview')?.classList.toggle('is-splash-preview-dark', dark);
+        });
+        this.syncSplashDarkBlockVisibility();
+    }
+
+    /**
+     * Shows the dark editing block only while the Dark preview theme is active,
+     * so Light and Dark never compete for the same controls.
+     */
+    syncSplashDarkBlockVisibility() {
+        const dark = this.iconStudioState?.splashPreviewTheme === 'dark';
+        const block = document.getElementById('splashDarkControls');
+        if (block) block.hidden = !dark;
+        if (dark) this.syncSplashDarkControls();
+    }
+
+    /** States the dp math currently on screen, so the preview is self-explaining. */
+    updateSplashPreviewCaption() {
+        const caption = document.getElementById('splashPreviewCaption');
+        if (!caption) return;
+        const config = this.getSplashPreviewConfig('android12');
+        const assetDp = config.iconBackgroundColor ? 240 : 288;
+        const clipDp = config.iconBackgroundColor ? 160 : 192;
+        const bars = config.fullscreen ? 'fullscreen · no system bars' : 'status 24 dp + nav 48 dp';
+        caption.textContent = `360 × 780 dp · Android 12+ asset ${assetDp} dp, safe circle ${clipDp} dp · ${bars}`;
+    }
+
+    /** Wires the preview toolbar (platform, theme, guide) and the fullscreen flag. */
+    bindSplashPreviewControls() {
+        document.querySelectorAll('input[name="splashPreviewTheme"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.iconStudioState.splashPreviewTheme = event.target.value === 'dark' ? 'dark' : 'light';
+                this.syncSplashDarkBlockVisibility();
+                this.redrawSplashPreviews();
+            });
+        });
+        document.querySelectorAll('input[name="splashPreviewPlatform"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!event.target.checked) return;
+                this.iconStudioState.splashPreviewPlatform = event.target.value || 'all';
+                // The sliders and corner controls now edit the newly active platform.
+                this.syncSplashTransformControls();
+                this.syncSplashCornerControls();
+                this.updateSplashScaleWarning();
+                this.redrawSplashPreviews();
+            });
+        });
+        document.getElementById('showSplashSafeZoneCheckbox')?.addEventListener('change', event => {
+            this.iconStudioState.splashPreviewSafeZone = event.target.checked;
+            this.redrawSplashPreviews();
+        });
+        document.getElementById('splashFullscreenCheckbox')?.addEventListener('change', () => {
+            this.iconStudioState.dirty = true;
+            this.redrawSplashPreviews();
+        });
+        // The backing store follows the CSS box, so a panel resize needs a
+        // repaint or the device screen would stay at the old pixel density.
+        let resizeFrame = null;
+        const repaint = () => {
+            if (typeof window.requestAnimationFrame !== 'function') {
+                this.redrawSplashPreviews();
+                return;
+            }
+            if (resizeFrame !== null) return;
+            resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = null;
+                this.redrawSplashPreviews();
+            });
+        };
+        window.addEventListener('resize', repaint);
+        this.syncSplashPreviewTheme();
+        this.syncSplashPreviewVisibility();
+        this.updateSplashPreviewCaption();
+    }
 };

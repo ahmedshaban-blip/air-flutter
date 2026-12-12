@@ -12,6 +12,7 @@ const { window } = dom;
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashOptionsModule.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashDarkModeModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
 
 function mixinModule(targetClass, moduleClass) {
@@ -25,6 +26,7 @@ mixinModule(FakeWebview, window.AirFlutterIconSplashModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashPreviewModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashOptionsModule);
+mixinModule(FakeWebview, window.AirFlutterIconSplashDarkModeModule);
 const moduleInstance = new FakeWebview();
 moduleInstance.sendMessage = () => {};
 moduleInstance.showToast = () => {};
