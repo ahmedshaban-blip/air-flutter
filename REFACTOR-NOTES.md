@@ -118,6 +118,16 @@ None recorded yet.
   undefined for the moved `normalizeIconAppearance`, and three DOM suites failed with
   "Cannot read properties of undefined (reading 'includes')". Shared static constants stay
   in `iconSplashModule.js`; the extracted members keep referring to the parent class.
+- **`test/test-new-tools-suite.js` builds the studio class directly.** It calls
+  `new window.AirFlutterIconSplashModule()` and needs every stage class mixed into that
+  prototype, not just the conversion module it originally copied. When a new stage module
+  appears, add it to the `stageClasses` list there or the suite fails with
+  "<member> is not a function". This is the only harness that instantiates the class instead
+  of mixing into its own fake, so it is the one that breaks last and loudest.
+- **Member maps miss `async` methods.** A regex anchored on `^    name(` skips
+  `async name(`, so a cluster scan can under-report what an extraction range contains.
+  Always list the members of the new file after a split and use that list in the commit
+  message rather than the pre-split map.
 - Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
   nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
   is the only place those entries are actually exercised.
