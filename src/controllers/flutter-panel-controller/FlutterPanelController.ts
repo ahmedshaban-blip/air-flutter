@@ -337,6 +337,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         
         try {
           if (await this.dispatchMcpCommand(message)) return;
+          if (await this.dispatchWorkflowCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -401,27 +402,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'setScrcpyPath':
               await this.setScrcpyPath();
-              break;
-            case 'openWorkflowModal':
-              await this.openWorkflowModal();
-              break;
-            case 'getWorkflowInitialPath':
-              this.currentPanel?.webview.postMessage({
-                command: 'workflowProjectPath',
-                path: this.getInitialProjectPath()
-              });
-              break;
-            case 'selectWorkflowProject':
-              await this.selectWorkflowProject();
-              break;
-            case 'importWorkflowSettings':
-              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget, message.platform);
-              break;
-            case 'detectLocalToolchain':
-              await this.detectLocalToolchain(message.projectPath, message.force);
-              break;
-            case 'generateWorkflow':
-              await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
               break;
             case 'openSigningKeyModal':
               await this.openSigningKeyModal();
@@ -1208,6 +1188,35 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
                 message.serverId,
                 typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
               );
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Workflow panel commands. Returns true when it handled the message. */
+  private async dispatchWorkflowCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openWorkflowModal':
+              await this.openWorkflowModal();
+        return true;
+      case 'getWorkflowInitialPath':
+              this.currentPanel?.webview.postMessage({
+                command: 'workflowProjectPath',
+                path: this.getInitialProjectPath()
+              });
+        return true;
+      case 'selectWorkflowProject':
+              await this.selectWorkflowProject();
+        return true;
+      case 'importWorkflowSettings':
+              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget, message.platform);
+        return true;
+      case 'detectLocalToolchain':
+              await this.detectLocalToolchain(message.projectPath, message.force);
+        return true;
+      case 'generateWorkflow':
+              await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
         return true;
       default:
         return false;
