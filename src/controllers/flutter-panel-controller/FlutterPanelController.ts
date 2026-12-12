@@ -341,6 +341,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchDeviceCommand(message)) return;
           if (await this.dispatchMirrorCommand(message)) return;
           if (await this.dispatchNetworkCommand(message)) return;
+          if (await this.dispatchAppStateCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -508,21 +509,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
                 message.permission,
                 message.platform || 'android'
               );
-              break;
-            case 'clearAppCache':
-              await this.handleWipe('cache', message.deviceId, message.packageId);
-              break;
-            case 'resetAppDatabases':
-              await this.handleWipe('databases', message.deviceId, message.packageId);
-              break;
-            case 'factoryResetApp':
-              await this.handleWipe('factory', message.deviceId, message.packageId);
-              break;
-            case 'clearAllAppData':
-              await this.handleWipe('all-data', message.deviceId, message.packageId);
-              break;
-            case 'pickAppPackage':
-              await this.pickAppPackage(message.deviceId);
               break;
             case 'loadDeepLinkStudio':
               this.deepLinkHandler.load();
@@ -1244,6 +1230,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'resetNetworkSimulation':
               await this.networkHandler.handleResetNetworkSimulation();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The AppState panel commands. Returns true when it handled the message. */
+  private async dispatchAppStateCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'clearAppCache':
+              await this.handleWipe('cache', message.deviceId, message.packageId);
+        return true;
+      case 'resetAppDatabases':
+              await this.handleWipe('databases', message.deviceId, message.packageId);
+        return true;
+      case 'factoryResetApp':
+              await this.handleWipe('factory', message.deviceId, message.packageId);
+        return true;
+      case 'clearAllAppData':
+              await this.handleWipe('all-data', message.deviceId, message.packageId);
+        return true;
+      case 'pickAppPackage':
+              await this.pickAppPackage(message.deviceId);
         return true;
       default:
         return false;
