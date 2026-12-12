@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
-import { NetworkManager, NetworkConfigState } from '../../../domain/network-manager';
+import { NetworkManager } from '../../../domain/network-manager';
 import { SslDoctorService } from '../../../domain/ssl-doctor';
 import { PanelHandlerContext } from './panelCompatHandler';
+import { PanelNetworkProxyHandler } from './panelNetworkProxyHandler';
 
 export interface PanelDeviceContext extends PanelHandlerContext {
   getActiveDeviceSerial(): string | undefined;
@@ -9,9 +10,7 @@ export interface PanelDeviceContext extends PanelHandlerContext {
   notifyOfflineState?(isOffline: boolean): void;
 }
 
-export class PanelNetworkHandler {
-  constructor(private readonly ctx: PanelDeviceContext) {}
-
+export class PanelNetworkHandler extends PanelNetworkProxyHandler {
   public async openProxyModal(): Promise<void> {
     await this.ctx.openFlutterPanel();
     const panel = this.ctx.getPanel();
@@ -19,60 +18,6 @@ export class PanelNetworkHandler {
       panel.webview.postMessage({ command: 'openProxyModal' });
     }
     await this.handleGetNetworkState();
-  }
-
-  public async handleGetNetworkState(): Promise<void> {
-    const serial = this.ctx.getActiveDeviceSerial();
-    const localIp = NetworkManager.getLocalIp();
-
-    if (!serial) {
-      const data: NetworkConfigState = {
-        proxy: null,
-        dnsMode: null,
-        dnsSpecifier: null,
-        localIp,
-        isWireless: false,
-        isEmulator: false,
-        isOffline: false,
-        offlineMode: null,
-        activeThrottle: null,
-        activeErrorSimulation: null
-      };
-      this.ctx.getPanel()?.webview.postMessage({
-        command: 'networkState',
-        data: { ...data, simulationSummary: NetworkManager.summarizeSimulation(data) }
-      });
-      return;
-    }
-
-    try {
-      const adbPath = await this.ctx.getADBExecutable();
-      const state = await NetworkManager.getNetworkState(adbPath, serial);
-      this.ctx.getPanel()?.webview.postMessage({
-        command: 'networkState',
-        data: { ...state, simulationSummary: NetworkManager.summarizeSimulation(state) }
-      });
-      this.ctx.notifyOfflineState?.(state.isOffline);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.postStatus(`⚠️ Network state check failed: ${msg}`, 'warning');
-      const data: NetworkConfigState = {
-        proxy: null,
-        dnsMode: null,
-        dnsSpecifier: null,
-        localIp,
-        isWireless: NetworkManager.isWirelessDevice(serial),
-        isEmulator: NetworkManager.isEmulator(serial),
-        isOffline: false,
-        offlineMode: null,
-        activeThrottle: null,
-        activeErrorSimulation: null
-      };
-      this.ctx.getPanel()?.webview.postMessage({
-        command: 'networkState',
-        data: { ...data, simulationSummary: NetworkManager.summarizeSimulation(data) }
-      });
-    }
   }
 
   public async handleToggleOffline(modePreference?: 'auto' | 'dns_drop' | 'hardware'): Promise<void> {
@@ -221,91 +166,4 @@ export class PanelNetworkHandler {
     }
   }
 
-  public async handleSetProxy(host?: string, port?: string): Promise<void> {
-    const serial = this.ctx.getActiveDeviceSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No online device connected.');
-      return;
-    }
-    if (!host || !port) {
-      this.ctx.showErrorMessage('Proxy Host and Port are required.');
-      return;
-    }
-
-    try {
-      const adbPath = await this.ctx.getADBExecutable();
-      await NetworkManager.setHttpProxy(adbPath, serial, host, port);
-      this.ctx.postStatus(`✅ HTTP Proxy set to ${host}:${port}`, 'success');
-      vscode.window.showInformationMessage(`✅ HTTP Proxy set to ${host}:${port}`);
-      await this.handleGetNetworkState();
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to set HTTP proxy: ${msg}`);
-      this.ctx.postStatus(`❌ Proxy error: ${msg}`, 'error');
-    }
-  }
-
-  public async handleClearProxy(): Promise<void> {
-    const serial = this.ctx.getActiveDeviceSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No online device connected.');
-      return;
-    }
-
-    try {
-      const adbPath = await this.ctx.getADBExecutable();
-      await NetworkManager.clearHttpProxy(adbPath, serial);
-      this.ctx.postStatus('✅ HTTP Proxy cleared.', 'success');
-      vscode.window.showInformationMessage('✅ HTTP Proxy cleared on device.');
-      await this.handleGetNetworkState();
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to clear HTTP proxy: ${msg}`);
-      this.ctx.postStatus(`❌ Proxy error: ${msg}`, 'error');
-    }
-  }
-
-  public async handleSetPrivateDns(host?: string): Promise<void> {
-    const serial = this.ctx.getActiveDeviceSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No online device connected.');
-      return;
-    }
-    if (!host) {
-      this.ctx.showErrorMessage('Private DNS hostname is required.');
-      return;
-    }
-
-    try {
-      const adbPath = await this.ctx.getADBExecutable();
-      await NetworkManager.setPrivateDns(adbPath, serial, host);
-      this.ctx.postStatus(`✅ Private DNS set to ${host}`, 'success');
-      vscode.window.showInformationMessage(`✅ Private DNS set to ${host}`);
-      await this.handleGetNetworkState();
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to set Private DNS: ${msg}`);
-      this.ctx.postStatus(`❌ DNS error: ${msg}`, 'error');
-    }
-  }
-
-  public async handleClearPrivateDns(): Promise<void> {
-    const serial = this.ctx.getActiveDeviceSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No online device connected.');
-      return;
-    }
-
-    try {
-      const adbPath = await this.ctx.getADBExecutable();
-      await NetworkManager.clearPrivateDns(adbPath, serial);
-      this.ctx.postStatus('✅ Private DNS turned off.', 'success');
-      vscode.window.showInformationMessage('✅ Private DNS turned off on device.');
-      await this.handleGetNetworkState();
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to clear Private DNS: ${msg}`);
-      this.ctx.postStatus(`❌ DNS error: ${msg}`, 'error');
-    }
-  }
 }
