@@ -356,6 +356,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchDebugOverlaysCommand(message)) return;
           if (await this.dispatchMockGpsCommand(message)) return;
           if (await this.dispatchApkSizeCommand(message)) return;
+          if (await this.dispatchPubHealthCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -378,27 +379,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openPubHealthModal':
-              await this.pubHealthHandler.openModal();
-              break;
-            case 'checkPubHealth':
-              await this.pubHealthHandler.checkHealth(message.projectPath);
-              break;
-            case 'pubHealthSelectProject':
-              await this.pubHealthHandler.selectProject();
-              break;
-            case 'runPubUpgrade':
-              await this.pubHealthHandler.runPubUpgrade();
-              break;
-            case 'openPubspecAtLine':
-              await this.pubHealthHandler.openPubspecAtLine(message.filePath, message.line, message.column);
-              break;
-            case 'updatePubPackages':
-              await this.pubHealthHandler.updatePackages(message.packages);
-              break;
-            case 'upgradeTransitivePubPackage':
-              await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
               break;
             case 'applyLocalhostBridge':
               await this.applyLocalhostBridge(message.deviceId, Number(message.port));
@@ -1379,6 +1359,35 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'pickAndAnalyzeApk':
               await this.apkSizeHandler.pickAndAnalyze();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The PubHealth panel commands. Returns true when it handled the message. */
+  private async dispatchPubHealthCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openPubHealthModal':
+              await this.pubHealthHandler.openModal();
+        return true;
+      case 'checkPubHealth':
+              await this.pubHealthHandler.checkHealth(message.projectPath);
+        return true;
+      case 'pubHealthSelectProject':
+              await this.pubHealthHandler.selectProject();
+        return true;
+      case 'runPubUpgrade':
+              await this.pubHealthHandler.runPubUpgrade();
+        return true;
+      case 'openPubspecAtLine':
+              await this.pubHealthHandler.openPubspecAtLine(message.filePath, message.line, message.column);
+        return true;
+      case 'updatePubPackages':
+              await this.pubHealthHandler.updatePackages(message.packages);
+        return true;
+      case 'upgradeTransitivePubPackage':
+              await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
         return true;
       default:
         return false;
