@@ -124,7 +124,8 @@ withInjection(
 
 console.log('[9] Remove the mcpRequestData host case');
 withInjection(
-  path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts'),
+  // The arm lives in the sibling dispatcher file since the grouped-dispatch split.
+  path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'FlutterPanelControllerDispatch.ts'),
   (s) => s.replace("case 'mcpRequestData':", "case 'mcpRequestData_DISABLED':"),
   'a missing catalog request handler must be caught'
 );

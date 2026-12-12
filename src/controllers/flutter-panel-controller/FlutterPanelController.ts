@@ -52,6 +52,7 @@ import { PanelIconSplashHandler } from './handlers/panelIconSplashHandler';
 import { PanelDeviceEnvironmentHandler } from './handlers/panelDeviceEnvironmentHandler';
 import { PanelLocalizationHandler } from './handlers/panelLocalizationHandler';
 import { PanelSslDoctorHandler } from './handlers/panelSslDoctorHandler';
+import { FlutterPanelControllerDispatch } from './FlutterPanelControllerDispatch';
 import { SigningKeyOptions } from '../../domain/signing-key-generator';
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper';
 import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
@@ -113,6 +114,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
   protected readonly deviceEnvironmentHandler: PanelDeviceEnvironmentHandler;
   protected readonly localizationHandler: PanelLocalizationHandler;
   protected readonly sslDoctorHandler: PanelSslDoctorHandler;
+  private readonly commands: FlutterPanelControllerDispatch;
   private operationSequence = 0;
   private initialLoadPending = false;
 
@@ -179,6 +181,76 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
     this.deviceEnvironmentHandler = new PanelDeviceEnvironmentHandler(handlerCtx);
     this.localizationHandler = new PanelLocalizationHandler(handlerCtx);
     this.sslDoctorHandler = new PanelSslDoctorHandler(handlerCtx);
+    this.commands = new FlutterPanelControllerDispatch({
+      mcpHandler: this.mcpHandler,
+      networkHandler: this.networkHandler,
+      assetHandler: this.assetHandler,
+      codeCleanupHandler: this.codeCleanupHandler,
+      permissionHandler: this.permissionHandler,
+      deepLinkHandler: this.deepLinkHandler,
+      storageInspectorHandler: this.storageInspectorHandler,
+      debugOverlaysHandler: this.debugOverlaysHandler,
+      mockGpsHandler: this.mockGpsHandler,
+      apkSizeHandler: this.apkSizeHandler,
+      pubHealthHandler: this.pubHealthHandler,
+      buildRunnerHandler: this.buildRunnerHandler,
+      iconSplashHandler: this.iconSplashHandler,
+      deviceEnvironmentHandler: this.deviceEnvironmentHandler,
+      localizationHandler: this.localizationHandler,
+      sslDoctorHandler: this.sslDoctorHandler,
+      currentPanel: () => this.currentPanel,
+      networkDevices: () => this.networkDevices,
+      getInitialProjectPath: this.getInitialProjectPath.bind(this),
+      openWorkflowModal: this.openWorkflowModal.bind(this),
+      selectWorkflowProject: this.selectWorkflowProject.bind(this),
+      importWorkflowSettings: this.importWorkflowSettings.bind(this),
+      detectLocalToolchain: this.detectLocalToolchain.bind(this),
+      handleGenerateWorkflow: this.handleGenerateWorkflow.bind(this),
+      handleConnectDevice: this.handleConnectDevice.bind(this),
+      handleFlutterCommand: this.handleFlutterCommand.bind(this),
+      refreshConnectedDevices: this.refreshConnectedDevices.bind(this),
+      postStatus: this.postStatus.bind(this),
+      handleConnectUSBDevice: this.handleConnectUSBDevice.bind(this),
+      handleConnectNetworkDevice: this.handleConnectNetworkDevice.bind(this),
+      setScrcpyPath: this.setScrcpyPath.bind(this),
+      handleDisconnectDevice: this.handleDisconnectDevice.bind(this),
+      handleMirrorDevice: this.handleMirrorDevice.bind(this),
+      wakeDeviceScreen: this.wakeDeviceScreen.bind(this),
+      toggleMirroredDisplay: this.toggleMirroredDisplay.bind(this),
+      stopMirroring: this.stopMirroring.bind(this),
+      openProxyModal: this.openProxyModal.bind(this),
+      handleGetNetworkState: this.handleGetNetworkState.bind(this),
+      handleSetProxy: this.handleSetProxy.bind(this),
+      handleClearProxy: this.handleClearProxy.bind(this),
+      handleSetPrivateDns: this.handleSetPrivateDns.bind(this),
+      handleClearPrivateDns: this.handleClearPrivateDns.bind(this),
+      handleWipe: this.handleWipe.bind(this),
+      pickAppPackage: this.pickAppPackage.bind(this),
+      openSigningKeyModal: this.openSigningKeyModal.bind(this),
+      selectSigningKeyProject: this.selectSigningKeyProject.bind(this),
+      createSigningKey: this.createSigningKey.bind(this),
+      openFlavorsModal: this.openFlavorsModal.bind(this),
+      selectFlavorsProject: this.selectFlavorsProject.bind(this),
+      handleDetectFlavors: this.handleDetectFlavors.bind(this),
+      handleSetupFlavors: this.handleSetupFlavors.bind(this),
+      handleRunFlavor: this.handleRunFlavor.bind(this),
+      handleBuildFlavorApk: this.handleBuildFlavorApk.bind(this),
+      handleBuildAllFlavors: this.handleBuildAllFlavors.bind(this),
+      openAppIdentityModal: this.openAppIdentityModal.bind(this),
+      selectAppIdentityProject: this.selectAppIdentityProject.bind(this),
+      handleDetectAppIdentity: this.handleDetectAppIdentity.bind(this),
+      handlePlanAppIdentity: this.handlePlanAppIdentity.bind(this),
+      handleApplyAppIdentity: this.handleApplyAppIdentity.bind(this),
+      openAgentScaffoldModal: this.openAgentScaffoldModal.bind(this),
+      selectAgentScaffoldProject: this.selectAgentScaffoldProject.bind(this),
+      handleGenerateAgentScaffold: this.handleGenerateAgentScaffold.bind(this),
+      openMcpHubModal: this.openMcpHubModal.bind(this),
+      openCompatDoctorModal: this.openCompatDoctorModal.bind(this),
+      selectCompatProject: this.selectCompatProject.bind(this),
+      handleRunCompatDoctorScan: this.handleRunCompatDoctorScan.bind(this),
+      handleApplyCompatUpgrades: this.handleApplyCompatUpgrades.bind(this),
+      handleApplyCustomStack: this.handleApplyCustomStack.bind(this),
+    });
   }
 
   async onInit() {
@@ -336,32 +408,32 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         }
         
         try {
-          if (await this.dispatchMcpCommand(message)) return;
-          if (await this.dispatchWorkflowCommand(message)) return;
-          if (await this.dispatchDeviceCommand(message)) return;
-          if (await this.dispatchMirrorCommand(message)) return;
-          if (await this.dispatchNetworkCommand(message)) return;
-          if (await this.dispatchAppStateCommand(message)) return;
-          if (await this.dispatchAssetCommand(message)) return;
-          if (await this.dispatchSigningKeyCommand(message)) return;
-          if (await this.dispatchFlavorsCommand(message)) return;
-          if (await this.dispatchAppIdentityCommand(message)) return;
-          if (await this.dispatchAgentScaffoldCommand(message)) return;
-          if (await this.dispatchCompatDoctorCommand(message)) return;
-          if (await this.dispatchCodeCleanupCommand(message)) return;
-          if (await this.dispatchPermissionCommand(message)) return;
-          if (await this.dispatchRuntimePermissionCommand(message)) return;
-          if (await this.dispatchDeepLinkCommand(message)) return;
-          if (await this.dispatchStorageInspectorCommand(message)) return;
-          if (await this.dispatchDebugOverlaysCommand(message)) return;
-          if (await this.dispatchMockGpsCommand(message)) return;
-          if (await this.dispatchApkSizeCommand(message)) return;
-          if (await this.dispatchPubHealthCommand(message)) return;
-          if (await this.dispatchBuildRunnerCommand(message)) return;
-          if (await this.dispatchIconSplashCommand(message)) return;
-          if (await this.dispatchDeviceEnvironmentCommand(message)) return;
-          if (await this.dispatchLocalizationCommand(message)) return;
-          if (await this.dispatchSslDoctorCommand(message)) return;
+          if (await this.commands.dispatchMcpCommand(message)) return;
+          if (await this.commands.dispatchWorkflowCommand(message)) return;
+          if (await this.commands.dispatchDeviceCommand(message)) return;
+          if (await this.commands.dispatchMirrorCommand(message)) return;
+          if (await this.commands.dispatchNetworkCommand(message)) return;
+          if (await this.commands.dispatchAppStateCommand(message)) return;
+          if (await this.commands.dispatchAssetCommand(message)) return;
+          if (await this.commands.dispatchSigningKeyCommand(message)) return;
+          if (await this.commands.dispatchFlavorsCommand(message)) return;
+          if (await this.commands.dispatchAppIdentityCommand(message)) return;
+          if (await this.commands.dispatchAgentScaffoldCommand(message)) return;
+          if (await this.commands.dispatchCompatDoctorCommand(message)) return;
+          if (await this.commands.dispatchCodeCleanupCommand(message)) return;
+          if (await this.commands.dispatchPermissionCommand(message)) return;
+          if (await this.commands.dispatchRuntimePermissionCommand(message)) return;
+          if (await this.commands.dispatchDeepLinkCommand(message)) return;
+          if (await this.commands.dispatchStorageInspectorCommand(message)) return;
+          if (await this.commands.dispatchDebugOverlaysCommand(message)) return;
+          if (await this.commands.dispatchMockGpsCommand(message)) return;
+          if (await this.commands.dispatchApkSizeCommand(message)) return;
+          if (await this.commands.dispatchPubHealthCommand(message)) return;
+          if (await this.commands.dispatchBuildRunnerCommand(message)) return;
+          if (await this.commands.dispatchIconSplashCommand(message)) return;
+          if (await this.commands.dispatchDeviceEnvironmentCommand(message)) return;
+          if (await this.commands.dispatchLocalizationCommand(message)) return;
+          if (await this.commands.dispatchSslDoctorCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -719,723 +791,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
   
 
 
-  /**
-   * The MCP Hub commands. Returns true when the message was one of them, so the main
-   * dispatch does not have to know them.
-   */
-  private async dispatchMcpCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'mcpRequestData':
-              // The modal opens immediately in the webview and asks for the
-              // catalog; reply with data only, so no open/request loop occurs.
-              this.mcpHandler.pushCatalogData(
-                typeof message.workspaceRoot === 'string' && message.workspaceRoot.length > 0
-                  ? message.workspaceRoot
-                  : this.getInitialProjectPath()
-              );
-        return true;
-      case 'mcpCheckPrerequisites':
-              await this.mcpHandler.handleMcpCheckPrerequisites(
-                Array.isArray(message.serverIds) ? message.serverIds : []
-              );
-        return true;
-      case 'mcpWrite':
-              await this.mcpHandler.handleMcpWrite({
-                agentIds: Array.isArray(message.agentIds) ? message.agentIds : [],
-                scope: message.scope === 'global' ? 'global' : 'workspace',
-                serverIds: Array.isArray(message.serverIds) ? message.serverIds : [],
-                parameters: message.parameters && typeof message.parameters === 'object'
-                  ? message.parameters
-                  : {},
-                instructions: message.instructions && typeof message.instructions === 'object'
-                  ? message.instructions
-                  : {},
-                workspaceRoot: typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              });
-        return true;
-      case 'mcpCompanionStatus':
-              await this.mcpHandler.handleCompanionStatus(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
-        return true;
-      case 'mcpCompanionInstall':
-              await this.mcpHandler.handleCompanionInstall(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
-        return true;
-      case 'mcpCompanionGuideFile':
-              await this.mcpHandler.handleCompanionGuideFile(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Workflow panel commands. Returns true when it handled the message. */
-  private async dispatchWorkflowCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openWorkflowModal':
-              await this.openWorkflowModal();
-        return true;
-      case 'getWorkflowInitialPath':
-              this.currentPanel?.webview.postMessage({
-                command: 'workflowProjectPath',
-                path: this.getInitialProjectPath()
-              });
-        return true;
-      case 'selectWorkflowProject':
-              await this.selectWorkflowProject();
-        return true;
-      case 'importWorkflowSettings':
-              await this.importWorkflowSettings(message.projectPath, message.fileName, message.buildTarget, message.platform);
-        return true;
-      case 'detectLocalToolchain':
-              await this.detectLocalToolchain(message.projectPath, message.force);
-        return true;
-      case 'generateWorkflow':
-              await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Device panel commands. Returns true when it handled the message. */
-  private async dispatchDeviceCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'connectDevice':
-              console.log('🔗 FlutterPanelController: Connecting device...')
-              await this.handleConnectDevice(message.ip, message.port);
-        return true;
-      case 'runFlutterCommand':
-              console.log('⚡ FlutterPanelController: Running Flutter command:', message.commandId)
-              await this.handleFlutterCommand(message.commandId);
-        return true;
-      case 'refreshDevices':
-              console.log('🔄 FlutterPanelController: Refreshing devices...')
-              await this.refreshConnectedDevices();
-              this.postStatus(
-                this.networkDevices.length > 0
-                  ? `🔎 Found ${this.networkDevices.length} reachable wireless device(s).`
-                  : '🔎 Scan finished. No phone answered on port 5555 — plug the phone in via USB once and press "Connect wirelessly" to enable wireless ADB.',
-                this.networkDevices.length > 0 ? 'success' : 'warning'
-              );
-        return true;
-      case 'connectUsbDevice':
-              await this.handleConnectUSBDevice(message.deviceId);
-        return true;
-      case 'connectNetworkDevice':
-              await this.handleConnectNetworkDevice(message.endpoint);
-        return true;
-      case 'setScrcpyPath':
-              await this.setScrcpyPath();
-        return true;
-      case 'disconnectDevice':
-              console.log('❌ FlutterPanelController: Disconnecting device...')
-              await this.handleDisconnectDevice(message.deviceId);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Mirror panel commands. Returns true when it handled the message. */
-  private async dispatchMirrorCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'mirrorDevice':
-              await this.handleMirrorDevice(message.deviceId, {
-                displayOff: message.mode === 'screen-off' || message.mode === 'keyboard',
-                hardwareKeyboard: message.mode === 'keyboard',
-                wirelessDisplay: message.mode === 'virtual-display',
-                audioRoute: message.audioRoute,
-                performanceProfile: message.performanceProfile
-              });
-        return true;
-      case 'wakeDevice':
-              await this.wakeDeviceScreen(message.deviceId);
-        return true;
-      case 'toggleMirrorDisplay':
-              await this.toggleMirroredDisplay(message.deviceId);
-        return true;
-      case 'stopMirroring':
-              await this.stopMirroring();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Network panel commands. Returns true when it handled the message. */
-  private async dispatchNetworkCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openProxyModal':
-              await this.openProxyModal();
-        return true;
-      case 'getNetworkState':
-              await this.handleGetNetworkState();
-        return true;
-      case 'setProxy':
-              await this.handleSetProxy(message.host, message.port);
-        return true;
-      case 'clearProxy':
-              await this.handleClearProxy();
-        return true;
-      case 'setPrivateDns':
-              await this.handleSetPrivateDns(message.host);
-        return true;
-      case 'clearPrivateDns':
-              await this.handleClearPrivateDns();
-        return true;
-      case 'toggleOfflineMode':
-              await this.networkHandler.handleToggleOffline(message.modePreference);
-        return true;
-      case 'generateFlutterOverrides':
-              await this.networkHandler.handleGenerateFlutterOverrides();
-        return true;
-      case 'setNetworkThrottle':
-              await this.networkHandler.handleSetNetworkThrottle(message.preset);
-        return true;
-      case 'simulateNetworkError':
-              await this.networkHandler.handleSimulateError(message.errorType);
-        return true;
-      case 'resetNetworkSimulation':
-              await this.networkHandler.handleResetNetworkSimulation();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The AppState panel commands. Returns true when it handled the message. */
-  private async dispatchAppStateCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'clearAppCache':
-              await this.handleWipe('cache', message.deviceId, message.packageId);
-        return true;
-      case 'resetAppDatabases':
-              await this.handleWipe('databases', message.deviceId, message.packageId);
-        return true;
-      case 'factoryResetApp':
-              await this.handleWipe('factory', message.deviceId, message.packageId);
-        return true;
-      case 'clearAllAppData':
-              await this.handleWipe('all-data', message.deviceId, message.packageId);
-        return true;
-      case 'pickAppPackage':
-              await this.pickAppPackage(message.deviceId);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Asset panel commands. Returns true when it handled the message. */
-  private async dispatchAssetCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'scanAssets':
-              await this.assetHandler.handleScanAssets();
-        return true;
-      case 'scanAndSyncAssets':
-              await this.assetHandler.handleScanAndSyncAssets();
-        return true;
-      case 'generateAssetConstants':
-              await this.assetHandler.handleGenerateAssetConstants();
-        return true;
-      case 'deleteUnusedAsset':
-              await this.assetHandler.deleteUnusedAsset(message.file);
-        return true;
-      case 'deleteAssetsBatch':
-              await this.assetHandler.deleteAssetsBatch(message.files);
-        return true;
-      case 'openAssetInEditor':
-              await this.assetHandler.openAssetInEditor(message.file);
-        return true;
-      case 'importAssets':
-              await this.assetHandler.importAssets(message.files);
-        return true;
-      case 'addAssetsToPubspec':
-              await this.assetHandler.addAssetsToPubspec(message.files);
-        return true;
-      case 'saveOptimizedAsset':
-              await this.assetHandler.saveOptimizedAsset(message.originalPath, message.newPath, message.base64);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The SigningKey panel commands. Returns true when it handled the message. */
-  private async dispatchSigningKeyCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openSigningKeyModal':
-              await this.openSigningKeyModal();
-        return true;
-      case 'selectSigningKeyProject':
-              await this.selectSigningKeyProject();
-        return true;
-      case 'createSigningKey':
-              await this.createSigningKey(message as unknown as SigningKeyOptions);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Flavors panel commands. Returns true when it handled the message. */
-  private async dispatchFlavorsCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openFlavorsModal':
-              await this.openFlavorsModal();
-        return true;
-      case 'selectFlavorsProject':
-              await this.selectFlavorsProject();
-        return true;
-      case 'detectFlavors':
-              await this.handleDetectFlavors(message.projectPath);
-        return true;
-      case 'setupFlavors':
-              await this.handleSetupFlavors(message.projectPath, message.flavors);
-        return true;
-      case 'runFlavor':
-              await this.handleRunFlavor(message.projectPath, message.flavor, message.target);
-        return true;
-      case 'buildFlavorApk':
-              await this.handleBuildFlavorApk(message.projectPath, message.flavor, message.target);
-        return true;
-      case 'buildAllFlavors':
-              await this.handleBuildAllFlavors(message.projectPath, message.flavors);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The AppIdentity panel commands. Returns true when it handled the message. */
-  private async dispatchAppIdentityCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openAppIdentityModal':
-              await this.openAppIdentityModal();
-        return true;
-      case 'selectAppIdentityProject':
-              await this.selectAppIdentityProject();
-        return true;
-      case 'detectAppIdentity':
-              await this.handleDetectAppIdentity(message.projectPath);
-        return true;
-      case 'planAppIdentity':
-              await this.handlePlanAppIdentity(message);
-        return true;
-      case 'applyAppIdentity':
-              await this.handleApplyAppIdentity(message);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The AgentScaffold panel commands. Returns true when it handled the message. */
-  private async dispatchAgentScaffoldCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openAgentScaffoldModal':
-              await this.openAgentScaffoldModal();
-        return true;
-      case 'selectAgentScaffoldProject':
-              await this.selectAgentScaffoldProject();
-        return true;
-      case 'generateAgentScaffold':
-              await this.handleGenerateAgentScaffold(message as unknown as AgentScaffoldOptions);
-        return true;
-      case 'openMcpHubModal':
-              await this.openMcpHubModal();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The CompatDoctor panel commands. Returns true when it handled the message. */
-  private async dispatchCompatDoctorCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openCompatDoctorModal':
-              await this.openCompatDoctorModal();
-        return true;
-      case 'selectCompatProject':
-              await this.selectCompatProject();
-        return true;
-      case 'runCompatDoctorScan':
-              await this.handleRunCompatDoctorScan(message.projectPath);
-        return true;
-      case 'showCompatDoctorOutput':
-              CompatibilityModule.showOutput();
-        return true;
-      case 'applyCompatUpgrades':
-              await this.handleApplyCompatUpgrades(message.projectPath);
-        return true;
-      case 'applyCustomStack':
-              await this.handleApplyCustomStack(message.projectPath, message.diffs);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The CodeCleanup panel commands. Returns true when it handled the message. */
-  private async dispatchCodeCleanupCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'runCodeCleanupScan':
-              await this.codeCleanupHandler.scan();
-        return true;
-      case 'openCodeCleanupTarget':
-              await this.codeCleanupHandler.openTarget(message.file, message.line, message.column, message.endLine);
-        return true;
-      case 'removeCommentedCodeBlock':
-              await this.codeCleanupHandler.removeCommentedBlock(message.file, message.line, message.endLine);
-        return true;
-      case 'uncommentCodeBlock':
-              await this.codeCleanupHandler.uncommentBlock(message.file, message.line, message.endLine);
-        return true;
-      case 'removeAllCommentedCode':
-              await this.codeCleanupHandler.removeAllCommentedCode();
-        return true;
-      case 'deleteUnusedDartFile':
-              await this.codeCleanupHandler.deleteUnusedDartFile(message.file);
-        return true;
-      case 'deleteAllUnusedDartFiles':
-              await this.codeCleanupHandler.deleteAllUnusedDartFiles();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Permission panel commands. Returns true when it handled the message. */
-  private async dispatchPermissionCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'loadAndroidPermissions':
-              await this.permissionHandler.handleLoadPermissions('android');
-        return true;
-      case 'loadPermissions':
-              await this.permissionHandler.handleLoadPermissions(message.platform || 'android');
-        return true;
-      case 'addAndroidPermissions':
-              await this.permissionHandler.handleAddPermissions(message.selectedPermissions, 'android');
-        return true;
-      case 'addPermissions':
-              await this.permissionHandler.handleAddPermissions(
-                message.selectedPermissions,
-                message.platform || 'android',
-                message.permissionsMap
-              );
-        return true;
-      case 'removePermission':
-              await this.permissionHandler.handleRemovePermission(
-                message.permission,
-                message.platform || 'android'
-              );
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The RuntimePermission panel commands. Returns true when it handled the message. */
-  private async dispatchRuntimePermissionCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'loadRuntimePermissions':
-              await this.permissionHandler.handleLoadRuntimePermissions(message.packageId);
-        return true;
-      case 'grantRuntimePermission':
-              await this.permissionHandler.handleGrantPermission(message.packageId, message.permission);
-        return true;
-      case 'revokeRuntimePermission':
-              await this.permissionHandler.handleRevokePermission(message.packageId, message.permission);
-        return true;
-      case 'grantAllRuntimePermissions':
-              await this.permissionHandler.handleGrantAllPermissions(message.packageId, message.permissions);
-        return true;
-      case 'revokeAllRuntimePermissions':
-              await this.permissionHandler.handleRevokeAllPermissions(message.packageId, message.permissions);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The DeepLink panel commands. Returns true when it handled the message. */
-  private async dispatchDeepLinkCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'loadDeepLinkStudio':
-              this.deepLinkHandler.load();
-        return true;
-      case 'dispatchDeepLink':
-              await this.deepLinkHandler.dispatch(message.uri, message.deviceId, message.packageName);
-        return true;
-      case 'saveDeepLinkPreset':
-              await this.deepLinkHandler.savePreset(message.name, message.uri, message.packageName);
-        return true;
-      case 'deleteDeepLinkPreset':
-              await this.deepLinkHandler.deletePreset(message.name);
-        return true;
-      case 'dispatchPushNotification':
-              await this.deepLinkHandler.dispatchPush(message.payload, message.packageName, message.deviceId);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The StorageInspector panel commands. Returns true when it handled the message. */
-  private async dispatchStorageInspectorCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openStorageInspectorModal':
-              await this.storageInspectorHandler.openModal(message.packageId);
-        return true;
-      case 'storageInspectorListFiles':
-              await this.storageInspectorHandler.listFiles(message.serial, message.packageId, message.mode, message.selectedPresets);
-        return true;
-      case 'storageInspectorReadPrefs':
-              await this.storageInspectorHandler.readSharedPreferences(message.serial, message.packageId, message.fileName);
-        return true;
-      case 'storageInspectorSavePref':
-              await this.storageInspectorHandler.saveSharedPreference(message.serial, message.packageId, message.fileName, message.key, message.value, message.type);
-        return true;
-      case 'storageInspectorDeletePref':
-              await this.storageInspectorHandler.deleteSharedPreference(message.serial, message.packageId, message.fileName, message.key);
-        return true;
-      case 'storageInspectorListTables':
-              await this.storageInspectorHandler.listSqliteTables(message.serial, message.packageId, message.dbName);
-        return true;
-      case 'storageInspectorQueryTable':
-              await this.storageInspectorHandler.querySqliteTable(message.serial, message.packageId, message.dbName, message.query);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The DebugOverlays panel commands. Returns true when it handled the message. */
-  private async dispatchDebugOverlaysCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openDebugOverlaysModal':
-              await this.debugOverlaysHandler.openModal();
-        return true;
-      case 'getDebugOverlaysState':
-              this.debugOverlaysHandler.postState();
-        return true;
-      case 'toggleDebugOverlay':
-              await this.debugOverlaysHandler.toggleOverlay(message.overlay);
-        return true;
-      case 'resetDebugOverlays':
-              this.debugOverlaysHandler.resetAll();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The MockGps panel commands. Returns true when it handled the message. */
-  private async dispatchMockGpsCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openMockGpsModal':
-              await this.mockGpsHandler.openModal();
-        return true;
-      case 'setMockGpsLocation':
-              await this.mockGpsHandler.setLocation(
-                Number(message.lat),
-                Number(message.lon),
-                Number(message.altitude || 0),
-                message.serial
-              );
-        return true;
-      case 'resetMockGps':
-              await this.mockGpsHandler.resetLocation(message.serial);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The ApkSize panel commands. Returns true when it handled the message. */
-  private async dispatchApkSizeCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openApkSizeModal':
-              await this.apkSizeHandler.openModal();
-        return true;
-      case 'analyzeApkSize':
-              this.apkSizeHandler.analyze(message.apkPath);
-        return true;
-      case 'pickAndAnalyzeApk':
-              await this.apkSizeHandler.pickAndAnalyze();
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The PubHealth panel commands. Returns true when it handled the message. */
-  private async dispatchPubHealthCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'openPubHealthModal':
-              await this.pubHealthHandler.openModal();
-        return true;
-      case 'checkPubHealth':
-              await this.pubHealthHandler.checkHealth(message.projectPath);
-        return true;
-      case 'pubHealthSelectProject':
-              await this.pubHealthHandler.selectProject();
-        return true;
-      case 'runPubUpgrade':
-              await this.pubHealthHandler.runPubUpgrade();
-        return true;
-      case 'openPubspecAtLine':
-              await this.pubHealthHandler.openPubspecAtLine(message.filePath, message.line, message.column);
-        return true;
-      case 'updatePubPackages':
-              await this.pubHealthHandler.updatePackages(message.packages);
-        return true;
-      case 'upgradeTransitivePubPackage':
-              await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The BuildRunner panel commands. Returns true when it handled the message. */
-  private async dispatchBuildRunnerCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'startBuildRunner':
-              await this.buildRunnerHandler.startBuildRunner(message);
-        return true;
-      case 'stopBuildRunner':
-              this.buildRunnerHandler.stopBuildRunner();
-        return true;
-      case 'clearBuildRunnerCache':
-              this.buildRunnerHandler.clearBuildRunnerCache();
-        return true;
-      case 'openBuildRunnerTerminal':
-              await this.buildRunnerHandler.openInTerminal(Boolean(message.watch), message.buildFilter);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The IconSplash panel commands. Returns true when it handled the message. */
-  private async dispatchIconSplashCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'saveNativeAppIcons':
-              await this.iconSplashHandler.saveNativeIcons(message);
-        return true;
-      case 'getIconStudioProjectInfo':
-              this.iconSplashHandler.sendProjectInfo();
-        return true;
-      case 'validateIconAsset':
-              this.iconSplashHandler.validateIconAsset(message);
-        return true;
-      case 'applyIconStudio':
-              await this.iconSplashHandler.applyIconStudio(message);
-        return true;
-      case 'restoreLatestIcons':
-              this.iconSplashHandler.restoreLatestIcons();
-        return true;
-      case 'deleteIconSplashAsset':
-              await this.iconSplashHandler.deleteAsset(message);
-        return true;
-      case 'configureLauncherIconsYaml':
-              await this.iconSplashHandler.configureLauncherIconsYaml(message);
-        return true;
-      case 'runLauncherIconsCli':
-              await this.iconSplashHandler.runLauncherIconsCli();
-        return true;
-      case 'configureNativeSplashYaml':
-              await this.iconSplashHandler.configureNativeSplashYaml(message);
-        return true;
-      case 'runNativeSplashCli':
-              await this.iconSplashHandler.runNativeSplashCli();
-        return true;
-      case 'applySplashStudio':
-              await this.iconSplashHandler.applySplashStudio(message);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The DeviceEnvironment panel commands. Returns true when it handled the message. */
-  private async dispatchDeviceEnvironmentCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'getDeviceEnvironmentState':
-              await this.deviceEnvironmentHandler.fetchState();
-        return true;
-      case 'setDeviceFontScale':
-              await this.deviceEnvironmentHandler.setFontScale(Number(message.scale));
-        return true;
-      case 'setDeviceDarkMode':
-              await this.deviceEnvironmentHandler.setDarkMode(Boolean(message.enabled));
-        return true;
-      case 'setDeviceBatteryLevel':
-              await this.deviceEnvironmentHandler.setBatteryLevel(Number(message.level), Boolean(message.charging));
-        return true;
-      case 'resetDeviceBattery':
-              await this.deviceEnvironmentHandler.resetBattery();
-        return true;
-      case 'setDeviceLocale':
-              await this.deviceEnvironmentHandler.setLocale(String(message.localeTag));
-        return true;
-      case 'setDeviceDensity':
-              await this.deviceEnvironmentHandler.setDensity(message.dpi === 'reset' ? 'reset' : Number(message.dpi));
-        return true;
-      case 'setDeviceRotation':
-              await this.deviceEnvironmentHandler.setRotation(message.rotation);
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The Localization panel commands. Returns true when it handled the message. */
-  private async dispatchLocalizationCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'loadLocalizationMatrix':
-              await this.localizationHandler.fetchMatrix();
-        return true;
-      case 'saveLocalizationEntry':
-              await this.localizationHandler.saveKey(message);
-        return true;
-      case 'initLocalizationWorkspace':
-              await this.localizationHandler.initWorkspace();
-        return true;
-      case 'runGenL10n':
-              await this.localizationHandler.runGenL10n();
-        return true;
-      case 'generateAiTranslatePrompt':
-              this.localizationHandler.generateAiPrompt(String(message.targetLocale));
-        return true;
-      default:
-        return false;
-    }
-  }
 
-  /** The SslDoctor panel commands. Returns true when it handled the message. */
-  private async dispatchSslDoctorCommand(message: any): Promise<boolean> {
-    switch (message.command) {
-      case 'checkNetworkSecurityStatus':
-              await this.sslDoctorHandler.fetchStatus();
-        return true;
-      case 'applyNetworkSecurityConfig':
-              await this.sslDoctorHandler.applyNetworkSecurityConfig();
-        return true;
-      case 'generateDevHttpOverridesFile':
-              await this.sslDoctorHandler.generateDevHttpOverrides();
-        return true;
-      default:
-        return false;
-    }
-  }
 }

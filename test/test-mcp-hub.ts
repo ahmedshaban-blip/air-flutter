@@ -1067,6 +1067,20 @@ function readWebviewSources(): string {
 }
 
 /** The MCP panel handler is split across handlers/panelMcp*.ts. */
+/**
+ * Every FlutterPanelController*.ts file, concatenated. The dispatch arms live in the controller and
+ * in its sibling dispatcher file, so a check that reads only the main file goes blind the moment an
+ * arm moves.
+ */
+function readPanelControllerSources(): string {
+  const controllerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller');
+  return fs.readdirSync(controllerDir)
+    .filter((name) => /^FlutterPanelController.*\.ts$/.test(name))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(controllerDir, name), 'utf8'))
+    .join('\n');
+}
+
 function readMcpHandlerSources(): string {
   const handlerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'handlers');
   return fs.readdirSync(handlerDir)
@@ -1108,9 +1122,7 @@ check('sidebar exposes an MCP Hub tool button wired to the command', () => {
 
 check('every command the modal sends is handled by the extension host', () => {
   const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
-  const controller = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts')
-  );
+  const controller = readPanelControllerSources();
 
   const sent = new Set<string>();
   const sendRe = /sendMessage\('([a-zA-Z]+)'/g;
@@ -1164,9 +1176,7 @@ check('modal stepper uses the existing is-completed class, not a new one', () =>
 });
 
 check('no duplicate command id is registered for the MCP hub', () => {
-  const panelController = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts')
-  );
+  const panelController = readPanelControllerSources();
   const mcpModule = readRepoFile(path.join('src', 'mcp', 'index.ts'));
 
   const panelOwns = panelController.includes("registerCommand('airFlutter.openMcpHub'");
@@ -1184,9 +1194,7 @@ check('no duplicate command id is registered for the MCP hub', () => {
 });
 
 check('companion messages are handled end to end', () => {
-  const controller = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts')
-  );
+  const controller = readPanelControllerSources();
   const handler = readMcpHandlerSources();
   const webview = readWebviewSources();
   const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
