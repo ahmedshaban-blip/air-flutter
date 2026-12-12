@@ -104,136 +104,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             previewRevealDone: false
         };
 
-        const fileInput = document.getElementById('iconFileInput');
-        const iosFileInput = document.getElementById('iosIconFileInput');
-        const clearIosBtn = document.getElementById('clearIosIconBtn');
-        const backgroundFileInput = document.getElementById('iconBackgroundFileInput');
-        const monochromeFileInput = document.getElementById('iconMonochromeFileInput');
-        const controls = ['iconScaleInput', 'iconOffsetXInput', 'iconOffsetYInput'];
+        this.bindIconSourceAndBackgroundControls(dropZone);
 
-        fileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'foreground'));
-        iosFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'ios'));
-        backgroundFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'background'));
-        monochromeFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'monochrome'));
-        clearIosBtn?.addEventListener('click', () => {
-            this.iconStudioState.ios = null;
-            if (iosFileInput) iosFileInput.value = '';
-            clearIosBtn.hidden = true;
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
-        });
-        document.getElementById('clearIconBackgroundBtn')?.addEventListener('click', () => {
-            this.iconStudioState.backgroundImage = null;
-            if (backgroundFileInput) backgroundFileInput.value = '';
-            const status = document.getElementById('iconBackgroundStatus');
-            if (status) status.textContent = 'Choose a background image.';
-            document.getElementById('clearIconBackgroundBtn').disabled = true;
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
-        });
-        document.getElementById('clearIconMonochromeBtn')?.addEventListener('click', () => {
-            this.iconStudioState.monochrome = null;
-            if (monochromeFileInput) monochromeFileInput.value = '';
-            document.getElementById('clearIconMonochromeBtn').hidden = true;
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
-        });
-
-        document.querySelectorAll('input[name="iconBackgroundMode"]').forEach(input => {
-            input.addEventListener('change', event => {
-                this.iconStudioState.backgroundMode = event.target.value;
-                const controlsPanel = document.getElementById('iconBackgroundImageControls');
-                if (controlsPanel) controlsPanel.hidden = event.target.value !== 'image';
-                const gradientPanel = document.getElementById('iconGradientControls');
-                if (gradientPanel) gradientPanel.hidden = event.target.value !== 'gradient';
-                if (event.target.value === 'image' || event.target.value === 'gradient') {
-                    const advanced = document.getElementById('iconAdvancedControls');
-                    if (advanced) advanced.open = true;
-                }
-                this.syncGradientStopRows();
-                this.iconStudioState.dirty = true;
-                this.renderIconStudio();
-            });
-        });
-        const backgroundControlMap = {
-            iconBackgroundScaleInput: 'backgroundScale',
-            iconBackgroundOffsetXInput: 'backgroundOffsetX',
-            iconBackgroundOffsetYInput: 'backgroundOffsetY'
-        };
-        Object.entries(backgroundControlMap).forEach(([id, key]) => {
-            document.getElementById(id)?.addEventListener('input', event => {
-                this.iconStudioState[key] = Number(event.target.value);
-                this.iconStudioState.dirty = true;
-                this.renderIconStudio();
-            });
-        });
-        document.getElementById('iconBackgroundFitSelect')?.addEventListener('change', event => {
-            this.iconStudioState.backgroundFit = event.target.value;
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
-        });
-
-        document.getElementById('iconGradientAngleInput')?.addEventListener('input', event => {
-            this.setGradientAngle(event.target.value);
-        });
-        const angleSlider = document.getElementById('iconGradientAngleInput');
-        angleSlider?.addEventListener('pointerdown', () => this.beginGradientStopDrag(angleSlider));
-        angleSlider?.addEventListener('pointerup', () => this.endGradientStopDrag(angleSlider));
-        angleSlider?.addEventListener('pointercancel', () => this.endGradientStopDrag(angleSlider));
-        angleSlider?.addEventListener('change', () => this.endGradientStopDrag(angleSlider));
-        document.getElementById('iconGradientAngleText')?.addEventListener('input', event => {
-            const raw = event.target.value.trim();
-            if (/^\d{1,3}$/.test(raw)) this.setGradientAngle(raw);
-        });
-        document.getElementById('addGradientStopBtn')?.addEventListener('click', () => this.addGradientStop());
-        this.syncGradientStopRows();
-
-        dropZone.addEventListener('click', event => {
-            if (!event.target.closest('label')) fileInput?.click();
-        });
-        dropZone.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                fileInput?.click();
-            }
-        });
-        dropZone.addEventListener('dragover', event => {
-            event.preventDefault();
-            dropZone.classList.add('dragover');
-        });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-        dropZone.addEventListener('drop', event => {
-            event.preventDefault();
-            dropZone.classList.remove('dragover');
-            const files = event.dataTransfer?.files;
-            if (files?.length !== 1) {
-                this.rejectIconStudioFile('Drop one image file at a time.');
-                return;
-            }
-            this.loadIconStudioFile(files[0], 'foreground');
-        });
-
-        for (const id of controls) {
-            document.getElementById(id)?.addEventListener('input', event => {
-                const key = id === 'iconScaleInput' ? 'scale' : id === 'iconOffsetXInput' ? 'offsetX' : 'offsetY';
-                this.setIconTransform({ [key]: Number(event.target.value) });
-                this.signalIconPreviewChange();
-            });
-        }
-        document.getElementById('jumpToPreviewBtn')?.addEventListener('click', () => this.jumpToIconPreview());
-
-        const bgColorInput = document.getElementById('iconBgColorInput');
-        const bgColorText = document.getElementById('iconBgColorText');
-        const syncColor = color => {
-            if (!/^#[0-9A-F]{6}$/i.test(color)) return;
-            this.iconStudioState.backgroundColor = color.toUpperCase();
-            if (bgColorInput) bgColorInput.value = color;
-            if (bgColorText) bgColorText.value = color.toUpperCase();
-            this.iconStudioState.dirty = true;
-            this.renderIconStudio();
-        };
-        bgColorInput?.addEventListener('input', event => syncColor(event.target.value));
-        bgColorText?.addEventListener('input', event => syncColor(event.target.value));
 
         document.getElementById('fitIconSafeZoneBtn')?.addEventListener('click', () => {
             this.fitIconToSafeZone();
@@ -474,6 +346,140 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.gradientStopPointerDown = false;
         this.bindIconInspectionInteraction();
         this.renderIconStudio();
+    }
+
+    /// Wires the icon source inputs, the background controls and the transform sliders.
+    bindIconSourceAndBackgroundControls(dropZone) {
+        const fileInput = document.getElementById('iconFileInput');
+        const iosFileInput = document.getElementById('iosIconFileInput');
+        const clearIosBtn = document.getElementById('clearIosIconBtn');
+        const backgroundFileInput = document.getElementById('iconBackgroundFileInput');
+        const monochromeFileInput = document.getElementById('iconMonochromeFileInput');
+        const controls = ['iconScaleInput', 'iconOffsetXInput', 'iconOffsetYInput'];
+
+        fileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'foreground'));
+        iosFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'ios'));
+        backgroundFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'background'));
+        monochromeFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'monochrome'));
+        clearIosBtn?.addEventListener('click', () => {
+            this.iconStudioState.ios = null;
+            if (iosFileInput) iosFileInput.value = '';
+            clearIosBtn.hidden = true;
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        });
+        document.getElementById('clearIconBackgroundBtn')?.addEventListener('click', () => {
+            this.iconStudioState.backgroundImage = null;
+            if (backgroundFileInput) backgroundFileInput.value = '';
+            const status = document.getElementById('iconBackgroundStatus');
+            if (status) status.textContent = 'Choose a background image.';
+            document.getElementById('clearIconBackgroundBtn').disabled = true;
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        });
+        document.getElementById('clearIconMonochromeBtn')?.addEventListener('click', () => {
+            this.iconStudioState.monochrome = null;
+            if (monochromeFileInput) monochromeFileInput.value = '';
+            document.getElementById('clearIconMonochromeBtn').hidden = true;
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        });
+
+        document.querySelectorAll('input[name="iconBackgroundMode"]').forEach(input => {
+            input.addEventListener('change', event => {
+                this.iconStudioState.backgroundMode = event.target.value;
+                const controlsPanel = document.getElementById('iconBackgroundImageControls');
+                if (controlsPanel) controlsPanel.hidden = event.target.value !== 'image';
+                const gradientPanel = document.getElementById('iconGradientControls');
+                if (gradientPanel) gradientPanel.hidden = event.target.value !== 'gradient';
+                if (event.target.value === 'image' || event.target.value === 'gradient') {
+                    const advanced = document.getElementById('iconAdvancedControls');
+                    if (advanced) advanced.open = true;
+                }
+                this.syncGradientStopRows();
+                this.iconStudioState.dirty = true;
+                this.renderIconStudio();
+            });
+        });
+        const backgroundControlMap = {
+            iconBackgroundScaleInput: 'backgroundScale',
+            iconBackgroundOffsetXInput: 'backgroundOffsetX',
+            iconBackgroundOffsetYInput: 'backgroundOffsetY'
+        };
+        Object.entries(backgroundControlMap).forEach(([id, key]) => {
+            document.getElementById(id)?.addEventListener('input', event => {
+                this.iconStudioState[key] = Number(event.target.value);
+                this.iconStudioState.dirty = true;
+                this.renderIconStudio();
+            });
+        });
+        document.getElementById('iconBackgroundFitSelect')?.addEventListener('change', event => {
+            this.iconStudioState.backgroundFit = event.target.value;
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        });
+
+        document.getElementById('iconGradientAngleInput')?.addEventListener('input', event => {
+            this.setGradientAngle(event.target.value);
+        });
+        const angleSlider = document.getElementById('iconGradientAngleInput');
+        angleSlider?.addEventListener('pointerdown', () => this.beginGradientStopDrag(angleSlider));
+        angleSlider?.addEventListener('pointerup', () => this.endGradientStopDrag(angleSlider));
+        angleSlider?.addEventListener('pointercancel', () => this.endGradientStopDrag(angleSlider));
+        angleSlider?.addEventListener('change', () => this.endGradientStopDrag(angleSlider));
+        document.getElementById('iconGradientAngleText')?.addEventListener('input', event => {
+            const raw = event.target.value.trim();
+            if (/^\d{1,3}$/.test(raw)) this.setGradientAngle(raw);
+        });
+        document.getElementById('addGradientStopBtn')?.addEventListener('click', () => this.addGradientStop());
+        this.syncGradientStopRows();
+
+        dropZone.addEventListener('click', event => {
+            if (!event.target.closest('label')) fileInput?.click();
+        });
+        dropZone.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                fileInput?.click();
+            }
+        });
+        dropZone.addEventListener('dragover', event => {
+            event.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', event => {
+            event.preventDefault();
+            dropZone.classList.remove('dragover');
+            const files = event.dataTransfer?.files;
+            if (files?.length !== 1) {
+                this.rejectIconStudioFile('Drop one image file at a time.');
+                return;
+            }
+            this.loadIconStudioFile(files[0], 'foreground');
+        });
+
+        for (const id of controls) {
+            document.getElementById(id)?.addEventListener('input', event => {
+                const key = id === 'iconScaleInput' ? 'scale' : id === 'iconOffsetXInput' ? 'offsetX' : 'offsetY';
+                this.setIconTransform({ [key]: Number(event.target.value) });
+                this.signalIconPreviewChange();
+            });
+        }
+        document.getElementById('jumpToPreviewBtn')?.addEventListener('click', () => this.jumpToIconPreview());
+
+        const bgColorInput = document.getElementById('iconBgColorInput');
+        const bgColorText = document.getElementById('iconBgColorText');
+        const syncColor = color => {
+            if (!/^#[0-9A-F]{6}$/i.test(color)) return;
+            this.iconStudioState.backgroundColor = color.toUpperCase();
+            if (bgColorInput) bgColorInput.value = color;
+            if (bgColorText) bgColorText.value = color.toUpperCase();
+            this.iconStudioState.dirty = true;
+            this.renderIconStudio();
+        };
+        bgColorInput?.addEventListener('input', event => syncColor(event.target.value));
+        bgColorText?.addEventListener('input', event => syncColor(event.target.value));
     }
 
 
