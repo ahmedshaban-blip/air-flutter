@@ -349,6 +349,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchAgentScaffoldCommand(message)) return;
           if (await this.dispatchCompatDoctorCommand(message)) return;
           if (await this.dispatchCodeCleanupCommand(message)) return;
+          if (await this.dispatchPermissionCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -371,28 +372,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'loadAndroidPermissions':
-              await this.permissionHandler.handleLoadPermissions('android');
-              break;
-            case 'loadPermissions':
-              await this.permissionHandler.handleLoadPermissions(message.platform || 'android');
-              break;
-            case 'addAndroidPermissions':
-              await this.permissionHandler.handleAddPermissions(message.selectedPermissions, 'android');
-              break;
-            case 'addPermissions':
-              await this.permissionHandler.handleAddPermissions(
-                message.selectedPermissions,
-                message.platform || 'android',
-                message.permissionsMap
-              );
-              break;
-            case 'removePermission':
-              await this.permissionHandler.handleRemovePermission(
-                message.permission,
-                message.platform || 'android'
-              );
               break;
             case 'loadDeepLinkStudio':
               this.deepLinkHandler.load();
@@ -1316,6 +1295,36 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'deleteAllUnusedDartFiles':
               await this.codeCleanupHandler.deleteAllUnusedDartFiles();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Permission panel commands. Returns true when it handled the message. */
+  private async dispatchPermissionCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'loadAndroidPermissions':
+              await this.permissionHandler.handleLoadPermissions('android');
+        return true;
+      case 'loadPermissions':
+              await this.permissionHandler.handleLoadPermissions(message.platform || 'android');
+        return true;
+      case 'addAndroidPermissions':
+              await this.permissionHandler.handleAddPermissions(message.selectedPermissions, 'android');
+        return true;
+      case 'addPermissions':
+              await this.permissionHandler.handleAddPermissions(
+                message.selectedPermissions,
+                message.platform || 'android',
+                message.permissionsMap
+              );
+        return true;
+      case 'removePermission':
+              await this.permissionHandler.handleRemovePermission(
+                message.permission,
+                message.platform || 'android'
+              );
         return true;
       default:
         return false;
