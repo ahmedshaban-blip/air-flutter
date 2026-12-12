@@ -338,6 +338,7 @@ console.log('🎉 All 10 tabs, DOM elements, and view templates verified success
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashOptionsModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashDarkModeModule.js'), 'utf8'));
+    window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconPreviewModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSplashTransformModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSourceModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconInspectionModule.js'), 'utf8'));
@@ -353,7 +354,8 @@ console.log('🎉 All 10 tabs, DOM elements, and view templates verified success
         'AirFlutterIconSplashSourceModule',
         'AirFlutterIconSplashInspectionModule',
         'AirFlutterIconSplashTransformModule',
-        'AirFlutterIconSplashTransformStageModule'
+        'AirFlutterIconSplashTransformStageModule',
+        'AirFlutterIconSplashPreviewStageModule'
     ];
     for (const className of stageClasses) {
         const proto = window[className].prototype;
