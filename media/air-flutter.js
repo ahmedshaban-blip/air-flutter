@@ -746,6 +746,7 @@ mixinModule(AirFlutterWebview, window.AirFlutterIconSplashSourceModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashTransformStageModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashPreviewStageModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashGradientModule);
+mixinModule(AirFlutterWebview, window.AirFlutterIconSplashExportModule);
 mixinModule(AirFlutterWebview, window.AirFlutterDeviceEnvironmentModule);
 mixinModule(AirFlutterWebview, window.AirFlutterLocalizationModule);
 mixinModule(AirFlutterWebview, window.AirFlutterSslDoctorModule);

@@ -13,6 +13,7 @@ window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'icon
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashOptionsModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashDarkModeModule.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconExportModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconGradientModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconPreviewModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSplashTransformModule.js'), 'utf8'));
@@ -32,6 +33,7 @@ mixin(FakeWebview, window.AirFlutterIconSplashModule);
 mixin(FakeWebview, window.AirFlutterIconSplashPreviewModule);
 mixin(FakeWebview, window.AirFlutterIconSplashOptionsModule);
 mixin(FakeWebview, window.AirFlutterIconSplashDarkModeModule);
+mixin(FakeWebview, window.AirFlutterIconSplashExportModule);
 mixin(FakeWebview, window.AirFlutterIconSplashGradientModule);
 mixin(FakeWebview, window.AirFlutterIconSplashPreviewStageModule);
 mixin(FakeWebview, window.AirFlutterIconSplashTransformStageModule);
