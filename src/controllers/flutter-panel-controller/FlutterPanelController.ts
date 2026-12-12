@@ -336,6 +336,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         }
         
         try {
+          if (await this.dispatchMcpCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -514,52 +515,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'openMcpHubModal':
               await this.openMcpHubModal();
-              break;
-            case 'mcpRequestData':
-              // The modal opens immediately in the webview and asks for the
-              // catalog; reply with data only, so no open/request loop occurs.
-              this.mcpHandler.pushCatalogData(
-                typeof message.workspaceRoot === 'string' && message.workspaceRoot.length > 0
-                  ? message.workspaceRoot
-                  : this.getInitialProjectPath()
-              );
-              break;
-            case 'mcpCheckPrerequisites':
-              await this.mcpHandler.handleMcpCheckPrerequisites(
-                Array.isArray(message.serverIds) ? message.serverIds : []
-              );
-              break;
-            case 'mcpWrite':
-              await this.mcpHandler.handleMcpWrite({
-                agentIds: Array.isArray(message.agentIds) ? message.agentIds : [],
-                scope: message.scope === 'global' ? 'global' : 'workspace',
-                serverIds: Array.isArray(message.serverIds) ? message.serverIds : [],
-                parameters: message.parameters && typeof message.parameters === 'object'
-                  ? message.parameters
-                  : {},
-                instructions: message.instructions && typeof message.instructions === 'object'
-                  ? message.instructions
-                  : {},
-                workspaceRoot: typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              });
-              break;
-            case 'mcpCompanionStatus':
-              await this.mcpHandler.handleCompanionStatus(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
-              break;
-            case 'mcpCompanionInstall':
-              await this.mcpHandler.handleCompanionInstall(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
-              break;
-            case 'mcpCompanionGuideFile':
-              await this.mcpHandler.handleCompanionGuideFile(
-                message.serverId,
-                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
-              );
               break;
             case 'openCompatDoctorModal':
               await this.openCompatDoctorModal();
@@ -1201,4 +1156,61 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
 
   
 
+
+  /**
+   * The MCP Hub commands. Returns true when the message was one of them, so the main
+   * dispatch does not have to know them.
+   */
+  private async dispatchMcpCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'mcpRequestData':
+              // The modal opens immediately in the webview and asks for the
+              // catalog; reply with data only, so no open/request loop occurs.
+              this.mcpHandler.pushCatalogData(
+                typeof message.workspaceRoot === 'string' && message.workspaceRoot.length > 0
+                  ? message.workspaceRoot
+                  : this.getInitialProjectPath()
+              );
+        return true;
+      case 'mcpCheckPrerequisites':
+              await this.mcpHandler.handleMcpCheckPrerequisites(
+                Array.isArray(message.serverIds) ? message.serverIds : []
+              );
+        return true;
+      case 'mcpWrite':
+              await this.mcpHandler.handleMcpWrite({
+                agentIds: Array.isArray(message.agentIds) ? message.agentIds : [],
+                scope: message.scope === 'global' ? 'global' : 'workspace',
+                serverIds: Array.isArray(message.serverIds) ? message.serverIds : [],
+                parameters: message.parameters && typeof message.parameters === 'object'
+                  ? message.parameters
+                  : {},
+                instructions: message.instructions && typeof message.instructions === 'object'
+                  ? message.instructions
+                  : {},
+                workspaceRoot: typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
+              });
+        return true;
+      case 'mcpCompanionStatus':
+              await this.mcpHandler.handleCompanionStatus(
+                message.serverId,
+                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
+              );
+        return true;
+      case 'mcpCompanionInstall':
+              await this.mcpHandler.handleCompanionInstall(
+                message.serverId,
+                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
+              );
+        return true;
+      case 'mcpCompanionGuideFile':
+              await this.mcpHandler.handleCompanionGuideFile(
+                message.serverId,
+                typeof message.workspaceRoot === 'string' ? message.workspaceRoot : undefined
+              );
+        return true;
+      default:
+        return false;
+    }
+  }
 }
