@@ -25,6 +25,7 @@ window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'icon
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSourceModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconInspectionModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconStudioTransformModule.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSplashBindModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
 
 function mixinModule(targetClass, moduleClass) {
@@ -34,6 +35,7 @@ function mixinModule(targetClass, moduleClass) {
   }
 }
 class FakeWebview {}
+mixinModule(FakeWebview, window.AirFlutterIconSplashBindModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashPreviewModule);

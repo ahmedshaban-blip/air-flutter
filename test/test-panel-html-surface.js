@@ -31,7 +31,7 @@ const EXPECTED_SCRIPT_ORDER = [
   'deepLinkStudioModule.js', 'localhostBridgeModule.js', 'mcpHubModule.js',
   'mirrorSetupModule.js', 'storageInspectorModule.js', 'debugOverlaysModule.js',
   'mockGpsModule.js', 'apkSizeModule.js', 'pubHealthModule.js', 'buildRunnerModule.js',
-  'splashPreviewModule.js', 'splashOptionsModule.js', 'splashDarkModeModule.js', 'iconStudioTransformModule.js', 'iconInspectionModule.js', 'iconSourceModule.js', 'iconSplashTransformModule.js', 'iconPreviewModule.js', 'iconGradientModule.js', 'iconExportModule.js', 'iconRecordModule.js', 'splashStudioModule.js', 'iconPaintModule.js', 'iconApplyModule.js', 'splashSourceModule.js', 'iconConversionModule.js', 'iconSplashModule.js', 'deviceEnvironmentModule.js', 'localizationModule.js',
+  'splashPreviewModule.js', 'splashOptionsModule.js', 'splashDarkModeModule.js', 'iconStudioTransformModule.js', 'iconInspectionModule.js', 'iconSourceModule.js', 'iconSplashTransformModule.js', 'iconPreviewModule.js', 'iconGradientModule.js', 'iconExportModule.js', 'iconRecordModule.js', 'splashStudioModule.js', 'iconPaintModule.js', 'iconApplyModule.js', 'splashSourceModule.js', 'iconConversionModule.js', 'iconSplashBindModule.js', 'iconSplashModule.js', 'deviceEnvironmentModule.js', 'localizationModule.js',
   'sslDoctorModule.js', 'panelNavModule.js', 'modalControllerModule.js',
   'hostDispatchModule.js', 'air-flutter.js'
 ];

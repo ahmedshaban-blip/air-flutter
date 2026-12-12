@@ -735,6 +735,7 @@ mixinModule(AirFlutterWebview, window.AirFlutterMockGpsModule);
 mixinModule(AirFlutterWebview, window.AirFlutterApkSizeModule);
 mixinModule(AirFlutterWebview, window.AirFlutterPubHealthModule);
 mixinModule(AirFlutterWebview, window.AirFlutterBuildRunnerModule);
+mixinModule(AirFlutterWebview, window.AirFlutterIconSplashBindModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashConversionModule);
 mixinModule(AirFlutterWebview, window.AirFlutterIconSplashPreviewModule);
