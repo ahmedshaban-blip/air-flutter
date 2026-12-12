@@ -1,0 +1,85 @@
+# REFACTOR-NOTES.md
+
+Running record for the Air Flutter refactor: deliberate pre-refactor fixes, bugs found
+but intentionally not fixed, splits skipped, and follow-ups.
+
+## 1. Pre-refactor fix: the stale Android 12 splash-ceiling test
+
+**Commit:** `test(icon-splash): pin the content-aware Android 12 ceiling (no behaviour change)`
+**File touched:** `test/test-icon-splash-artwork-fit.js` (test only - no product code)
+**Baseline before:** `3b8fe9b`
+
+### Before
+
+`test/test-icon-splash-artwork-fit.js` asserted that the artwork at `splashScaleCeiling('android12')`
+fits the circle's inscribed square. `splashScaleCeiling()` returns 100, so the assertion
+failed at HEAD:
+
+```
+AssertionError: android12: artwork at the 100% ceiling must fit the circle's inscribed
+square (drawn 1024.0px of a 724.1px limit)
+```
+
+### Why the test, not the implementation
+
+Git history settles which side is stale:
+
+- `test/test-icon-splash-artwork-fit.js` was last written in `8bd4a54`, Nov 23 2026 21:35.
+- Commit `ed12908`, Nov 24 2026 00:02, "fix(icon-splash): content-aware Android 12 splash
+  clip warning and per-platform guidance", **deliberately** replaced the hard `100/√2`
+  ceiling. Its own comment on `splashScaleCeiling()` says the inscribed square is a
+  "full-square worst case: a crest or round mark can be larger and still never be clipped.
+  The real limit is content-aware and surfaced through `splashArtworkOverflow` / the
+  warning, so the slider itself keeps the full range on every platform."
+- The same commit updated two other suites to assert the new design:
+  `test/test-icon-splash-preview-geometry.js:190` and
+  `test/test-icon-splash-visible-window.js:47-48` both assert
+  `splashScaleCeiling('android12') === 100`, "the slider keeps the full range".
+
+So the shipped design is: the slider keeps 20-100% everywhere, and clipping is handled by a
+content-aware measurement plus a "Fit to N%" button. `artwork-fit` was simply left behind.
+Changing `splashScaleCeiling()` back to 70 would have reverted a deliberate product decision,
+changed what the slider allows on Android 12, and broken three assertions in two other
+suites - a behaviour change, which this refactor forbids.
+
+### After
+
+The test now pins the behaviour that actually ships, for both halves of the rule:
+
+| Case | Fixture | Assertion |
+|---|---|---|
+| Crest, empty corners | visible bounds 25-75% of the canvas | `splashScaleCeiling('android12') === 100`; `splashArtworkOverflow(100)` reports `overflowing: false`; its visible artwork sits inside the inscribed square |
+| Full-bleed square | visible bounds 0-100% | `splashArtworkOverflow(100)` reports `overflowing: true` and offers `safeScale: 70`; at 70% the drawn artwork is 716.8px against the 724.1px limit, and `splashArtworkOverflow(70)` reports `overflowing: false` |
+
+Everything the file asserted before about the asset canvas (20/45/70/100% all stay inside
+1024px, a square logo fills the expected size, artwork never starts outside the canvas) is
+unchanged.
+
+### Verification
+
+- `node test/test-icon-splash-artwork-fit.js` - pass
+- `node test/test-icon-splash-preview-geometry.js` - pass (its `=== 100` assertions untouched)
+- `node test/test-icon-splash-visible-window.js` - pass (same)
+- `npm run test:icon-splash` - pass
+
+No product code was touched, so no pixel, resource or generated file changed.
+
+## 2. Bugs found but not fixed
+
+None recorded yet.
+
+## 3. Splits skipped
+
+None recorded yet.
+
+## 4. Follow-ups
+
+- `splashScaleCeiling(kind)` still ignores its `kind` argument (`void kind; return 100;`).
+  That is intentional per `ed12908`, but the signature now misleads readers; worth a rename
+  or a doc comment in a later, separately-approved change.
+- `test/test-mcp-hub.ts` and `test/test-mcp-workspace-scope` assert `path.isAbsolute()` on
+  Windows-only fixture paths, so they fail on any POSIX checkout. Not touched here; a
+  cross-platform fixture would fix both.
+- The brief's Phase 0 should run `npm run package` before `npm run test:vsix`: both vsix
+  suites read a packaged `.vsix` from the repo root, and `*.vsix` is gitignored, so a fresh
+  clone has none.
