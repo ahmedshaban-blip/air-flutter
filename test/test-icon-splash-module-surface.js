@@ -25,6 +25,7 @@ const EXPECTED_METHODS = [
   "bindLauncherIconsOptions", "bindSplashDarkControls",
   "bindSplashOptions", "bindSplashPreviewControls", "captureIconPreviewDeclaredSizes", "clampGradientAngle",
   "bindSplashSourceAndBackgroundControls",
+  "bindAppearanceAndConversionControls",
   "clampGradientPosition", "clampIconOffset", "clampIconScale", "clampSplashCornerRadius",
   "clampSplashScale", "clearIconStudioForeground", "clipSplashArtwork", "closeIconConversion",
   "closeIconReview", "collectAppearanceRecord", "collectIconReusePaths", "collectLauncherIconsConfig",

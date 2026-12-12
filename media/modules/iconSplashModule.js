@@ -143,6 +143,25 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             });
         });
 
+        this.bindAppearanceAndConversionControls();
+
+
+        window.addEventListener('beforeunload', event => {
+            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
+            event.preventDefault();
+            event.returnValue = '';
+        });
+
+        this.sendMessage('getIconStudioProjectInfo', {});
+        this.iconStudioRenderFrame = null;
+        this.gradientStopDragSlider = null;
+        this.gradientStopPointerDown = false;
+        this.bindIconInspectionInteraction();
+        this.renderIconStudio();
+    }
+
+    /// Wires the appearance slots, the deployment targets, the review panel and the conversion modal.
+    bindAppearanceAndConversionControls() {
         document.querySelectorAll('input[name="iconAppearance"]').forEach(input => {
             input.addEventListener('change', event => {
                 if (!event.target.checked) return;
@@ -231,19 +250,6 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             event.preventDefault();
             this.closeIconConversion();
         });
-
-        window.addEventListener('beforeunload', event => {
-            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
-            event.preventDefault();
-            event.returnValue = '';
-        });
-
-        this.sendMessage('getIconStudioProjectInfo', {});
-        this.iconStudioRenderFrame = null;
-        this.gradientStopDragSlider = null;
-        this.gradientStopPointerDown = false;
-        this.bindIconInspectionInteraction();
-        this.renderIconStudio();
     }
 
     /// Wires the splash source, transform, colour and background controls.
