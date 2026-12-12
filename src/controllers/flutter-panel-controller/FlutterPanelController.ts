@@ -359,6 +359,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchPubHealthCommand(message)) return;
           if (await this.dispatchBuildRunnerCommand(message)) return;
           if (await this.dispatchIconSplashCommand(message)) return;
+          if (await this.dispatchDeviceEnvironmentCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -397,30 +398,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
             case 'showTroubleshootingGuide':
               console.log('🔧 FlutterPanelController: Showing troubleshooting guide...')
               await this.showTroubleshootingGuide();
-              break;
-            case 'getDeviceEnvironmentState':
-              await this.deviceEnvironmentHandler.fetchState();
-              break;
-            case 'setDeviceFontScale':
-              await this.deviceEnvironmentHandler.setFontScale(Number(message.scale));
-              break;
-            case 'setDeviceDarkMode':
-              await this.deviceEnvironmentHandler.setDarkMode(Boolean(message.enabled));
-              break;
-            case 'setDeviceBatteryLevel':
-              await this.deviceEnvironmentHandler.setBatteryLevel(Number(message.level), Boolean(message.charging));
-              break;
-            case 'resetDeviceBattery':
-              await this.deviceEnvironmentHandler.resetBattery();
-              break;
-            case 'setDeviceLocale':
-              await this.deviceEnvironmentHandler.setLocale(String(message.localeTag));
-              break;
-            case 'setDeviceDensity':
-              await this.deviceEnvironmentHandler.setDensity(message.dpi === 'reset' ? 'reset' : Number(message.dpi));
-              break;
-            case 'setDeviceRotation':
-              await this.deviceEnvironmentHandler.setRotation(message.rotation);
               break;
             case 'loadLocalizationMatrix':
               await this.localizationHandler.fetchMatrix();
@@ -1406,6 +1383,38 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'applySplashStudio':
               await this.iconSplashHandler.applySplashStudio(message);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The DeviceEnvironment panel commands. Returns true when it handled the message. */
+  private async dispatchDeviceEnvironmentCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'getDeviceEnvironmentState':
+              await this.deviceEnvironmentHandler.fetchState();
+        return true;
+      case 'setDeviceFontScale':
+              await this.deviceEnvironmentHandler.setFontScale(Number(message.scale));
+        return true;
+      case 'setDeviceDarkMode':
+              await this.deviceEnvironmentHandler.setDarkMode(Boolean(message.enabled));
+        return true;
+      case 'setDeviceBatteryLevel':
+              await this.deviceEnvironmentHandler.setBatteryLevel(Number(message.level), Boolean(message.charging));
+        return true;
+      case 'resetDeviceBattery':
+              await this.deviceEnvironmentHandler.resetBattery();
+        return true;
+      case 'setDeviceLocale':
+              await this.deviceEnvironmentHandler.setLocale(String(message.localeTag));
+        return true;
+      case 'setDeviceDensity':
+              await this.deviceEnvironmentHandler.setDensity(message.dpi === 'reset' ? 'reset' : Number(message.dpi));
+        return true;
+      case 'setDeviceRotation':
+              await this.deviceEnvironmentHandler.setRotation(message.rotation);
         return true;
       default:
         return false;
