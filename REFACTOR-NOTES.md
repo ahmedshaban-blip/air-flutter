@@ -128,6 +128,12 @@ None recorded yet.
   `async name(`, so a cluster scan can under-report what an extraction range contains.
   Always list the members of the new file after a split and use that list in the commit
   message rather than the pre-split map.
+- **Grep harnesses for `AirFlutterIconSplashModule.prototype.<member>`.** A test that
+  reaches for a method through the parent class's prototype (test-icon-splash-corners-dom.js
+  did, for `createSplashAssetCanvas`) gets `undefined` once that method moves to a stage
+  module, and the failure shows up later as "is not a function" on the assigned property
+  rather than at the assignment. Point such references at the stage class that now owns the
+  member.
 - Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
   nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
   is the only place those entries are actually exercised.
