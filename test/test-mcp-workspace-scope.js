@@ -48,7 +48,15 @@ function ok(label, cond, detail) {
 
 console.log('\ud83e\uddea MCP workspace-scope support checks\n');
 
-const WS = path.join('D:', 'fake', 'workspace');
+/**
+ * A workspace root that is absolute on whatever host runs the tests, so path.isAbsolute()
+ * below means what it says. FAKE_WINDOWS_WORKSPACE keeps the Windows-shaped root covered and
+ * is judged by prefix, which does not depend on the host.
+ */
+const FAKE_WINDOWS_WORKSPACE = 'D:\\fake\\workspace';
+const WS = process.platform === 'win32'
+  ? path.join('D:', 'fake', 'workspace')
+  : path.join(path.parse(process.cwd()).root, 'fake', 'workspace');
 const join = path.join;
 
 // -----------------------------------------------------------------------------
@@ -265,6 +273,21 @@ for (const a of AGENT_ADAPTERS) {
   }
 }
 ok('every declared scope resolves to an absolute, labelled target', hygiene);
+
+// A Windows workspace root must survive resolution unchanged, whichever host runs the tests.
+// Global-scope targets resolve from the home directory instead, so they are not part of this.
+let windowsRoot = true;
+for (const a of AGENT_ADAPTERS) {
+  for (const scope of a.capabilities.supportedScopes) {
+    if (scope !== 'workspace') continue;
+    const t = a.resolveTarget(scope, FAKE_WINDOWS_WORKSPACE);
+    if (!t.path.startsWith(FAKE_WINDOWS_WORKSPACE)) {
+      windowsRoot = false;
+      console.log(`     ${a.id}/${scope} -> ${JSON.stringify(t)}`);
+    }
+  }
+}
+ok('every declared scope keeps a Windows workspace root intact', windowsRoot);
 ok('no adapter advertises an undeclared scope target', AGENT_ADAPTERS.every((a) => a.capabilities.supportedScopes.length > 0));
 
 fs.rmSync(stub, { force: true });

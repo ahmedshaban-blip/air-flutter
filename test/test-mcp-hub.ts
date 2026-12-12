@@ -117,6 +117,16 @@ async function settleChecks(): Promise<void> {
 // Temp scratch directory for all file-based tests.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'airflutter-mcp-'));
 
+/**
+ * A workspace root that is absolute on whatever host runs the tests, so path.isAbsolute()
+ * below means what it says. FAKE_WINDOWS_WORKSPACE keeps the Windows-shaped root covered and
+ * is judged by prefix, which does not depend on the host.
+ */
+const FAKE_WINDOWS_WORKSPACE = 'D:\\fake\\workspace';
+const FAKE_WORKSPACE = process.platform === 'win32'
+  ? FAKE_WINDOWS_WORKSPACE
+  : path.join(path.parse(process.cwd()).root, 'fake', 'workspace');
+
 process.on('exit', () => {
   try {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -277,9 +287,18 @@ check('every adapter resolves only its declared scopes to a concrete target', ()
   for (const a of AGENT_ADAPTERS) {
     assert.ok(a.capabilities.supportedScopes.length > 0, `${a.id} has no supported scope`);
     for (const scope of a.capabilities.supportedScopes) {
-      const target = a.resolveTarget(scope, 'D:\\fake\\workspace');
+      const target = a.resolveTarget(scope, FAKE_WORKSPACE);
       assert.ok(target.path.length > 0, `${a.id}/${scope} produced an empty path`);
       assert.ok(path.isAbsolute(target.path), `${a.id}/${scope} path must be absolute: ${target.path}`);
+      if (scope === 'workspace') {
+        // Global-scope targets resolve from the home directory, so only workspace scope can
+        // show that a Windows root survives.
+        const windowsTarget = a.resolveTarget(scope, FAKE_WINDOWS_WORKSPACE);
+        assert.ok(
+          windowsTarget.path.startsWith(FAKE_WINDOWS_WORKSPACE),
+          `${a.id}/${scope} must keep a Windows root intact: ${windowsTarget.path}`
+        );
+      }
       assert.ok(validFormats.includes(target.format), `${a.id}/${scope} bad format ${target.format}`);
       assert.ok(target.label.length > 0, `${a.id}/${scope} missing label`);
     }
@@ -287,7 +306,7 @@ check('every adapter resolves only its declared scopes to a concrete target', ()
 });
 
 check('workspace paths and unsupported agents match official capabilities', () => {
-  const workspace = 'D:\\fake\\workspace';
+  const workspace = FAKE_WORKSPACE;
   const expected: Record<string, string> = {
     copilot: path.join(workspace, '.mcp.json'),
     cursor: path.join(workspace, '.cursor', 'mcp.json'),
@@ -325,12 +344,12 @@ check('Antigravity supports workspace + global and ignores instructions', () => 
   const ag = findAdapterById('antigravity')!;
   assert.deepStrictEqual(ag.capabilities.supportedScopes, ['workspace', 'global']);
   assert.ok(
-    ag.resolveTarget('workspace', 'D:\\fake\\workspace').path.endsWith(
+    ag.resolveTarget('workspace', FAKE_WORKSPACE).path.endsWith(
       path.join('.agents', 'mcp_config.json')
     )
   );
   assert.ok(
-    ag.resolveTarget('global', 'D:\\fake\\workspace').path.endsWith(
+    ag.resolveTarget('global', FAKE_WORKSPACE).path.endsWith(
       path.join('.gemini', 'config', 'mcp_config.json')
     )
   );
@@ -406,7 +425,7 @@ check('Claude Code Plugin adapter emits .claude-plugin/plugin.json + .mcp.json',
 });
 
 check('new workspace-capable adapters resolve official project paths', () => {
-  const workspace = 'D:\\fake\\workspace';
+  const workspace = FAKE_WORKSPACE;
   const cases: Array<[string, string, string]> = [
     ['claude-code', path.join('.mcp.json'), path.join('.claude.json')],
     ['gemini-cli', path.join('.gemini', 'settings.json'), path.join('.gemini', 'settings.json')],
@@ -1033,6 +1052,20 @@ function readPanelDocument(): string {
   return parts.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
 }
 
+/**
+ * The webview is air-flutter.js plus the modules under media/modules/. Message dispatch lives
+ * in the module set, so a check about what the webview handles reads all of it.
+ */
+function readWebviewSources(): string {
+  const mediaDir = path.join(repoRoot, 'media');
+  const parts = [path.join(mediaDir, 'air-flutter.js')];
+  const moduleDir = path.join(mediaDir, 'modules');
+  for (const name of fs.readdirSync(moduleDir).sort()) {
+    if (name.endsWith('.js')) parts.push(path.join(moduleDir, name));
+  }
+  return parts.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+}
+
 /** The MCP panel handler is split across handlers/panelMcp*.ts. */
 function readMcpHandlerSources(): string {
   const handlerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'handlers');
@@ -1052,7 +1085,7 @@ check('panel injects the MCP modal markup, css and script', () => {
 });
 
 check('panel has a visible MCP Hub button in the commands grid', () => {
-  const html = readRepoFile(path.join('src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts'));
+  const html = readPanelDocument();
   assert.ok(html.includes('data-command="mcpHubModal"'), 'a command button must exist');
   assert.ok(/cmd-label">MCP Hub</.test(html), 'the button must be labelled "MCP Hub"');
 });
@@ -1096,10 +1129,8 @@ check('every command the modal sends is handled by the extension host', () => {
 });
 
 check('every message the host posts is handled by the webview', () => {
-  const handler = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'handlers', 'panelMcpHandler.ts')
-  );
-  const webview = readRepoFile(path.join('media', 'air-flutter.js'));
+  const handler = readMcpHandlerSources();
+  const webview = readWebviewSources();
 
   const posted = new Set<string>();
   const postRe = /command: '([a-zA-Z]+)'/g;
@@ -1156,10 +1187,8 @@ check('companion messages are handled end to end', () => {
   const controller = readRepoFile(
     path.join('src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts')
   );
-  const handler = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'handlers', 'panelMcpHandler.ts')
-  );
-  const webview = readRepoFile(path.join('media', 'air-flutter.js'));
+  const handler = readMcpHandlerSources();
+  const webview = readWebviewSources();
   const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
 
   // webview -> host
@@ -1242,7 +1271,7 @@ check('every module method referenced by air-flutter.js exists on a module', () 
   // Guards the "button does nothing" bug: a host-message case called
   // `this.openMcpHub(...)` while the method lived on the host class instead of
   // a mixed-in module, so the call threw and the handler aborted silently.
-  const webview = readRepoFile(path.join('media', 'air-flutter.js'));
+  const webview = readWebviewSources();
   const modulesDir = path.join(repoRoot, 'media', 'modules');
   const moduleSource = fs
     .readdirSync(modulesDir)
