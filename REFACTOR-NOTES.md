@@ -83,3 +83,16 @@ None recorded yet.
 - The brief's Phase 0 should run `npm run package` before `npm run test:vsix`: both vsix
   suites read a packaged `.vsix` from the repo root, and `*.vsix` is gitignored, so a fresh
   clone has none.
+
+## 5. Gate procedure learned during wave 0
+
+- **Always `rm -rf out` before `npm run compile` in the gate.** `tsc -p ./` left a
+  stale `out/` behind after files were added or moved, and a stale build renders a stale
+  panel: the pinning test caught it twice. A clean build is the only trustworthy one.
+- `test-panel-html-surface.js` pins the script order, the stylesheet order, the 855 element
+  ids and the document head. It deliberately does **not** hash the whole document: the
+  modal builders and the embedded CSS bundle belong to other suites, and hashing them made
+  the test depend on state outside the file it pins.
+- The wave-0 split was verified byte-identical against the pre-split build: both trees
+  render the same 570144-byte document with the same sha256, and the extracted head and
+  script blocks compare equal to the originals character for character.

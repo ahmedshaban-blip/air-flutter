@@ -8,7 +8,7 @@
  *   2. the ordered list of local stylesheets,
  *   3. the multiset of element ids (duplicates included - they are part of
  *      today's output, bug or not),
- *   4. the whole document, normalised for the extension path.
+ *   4. the document head itself, with the embedded CSS bundle masked out.
  *
  * If a check fails, render the same function at the previous commit and diff:
  *   git stash && npm run compile && node test/test-panel-html-surface.js
@@ -47,7 +47,7 @@ const EXPECTED_LOCAL_CSS_ORDER = [
 // sha256 over the sorted id list, one id per line. 855 ids, one duplicate.
 const EXPECTED_ID_COUNT = 855;
 const EXPECTED_ID_HASH = 'c0ebd759ba104fb8e410a3fc29b98071db5942e3ac43f95b7d403fbb3cfa2d03';
-const EXPECTED_DOCUMENT_HASH = 'd0a6ca8321e158a5392f5e0c6550dec052c1d9f8afd25f31a2df0da0350fa688';
+const EXPECTED_HEAD_HASH = 'd62c7c914fa959f97042e8d1a0192478f9793ef6d2a6da4d5083b2f62c5d1665';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.
 const Module = require('module');
@@ -88,8 +88,13 @@ assert.strictEqual(ids.length, EXPECTED_ID_COUNT, `element id count changed (${i
 const idHash = crypto.createHash('sha256').update([...ids].sort().join('\n')).digest('hex');
 assert.strictEqual(idHash, EXPECTED_ID_HASH, 'the set of element ids changed - ids are a frozen contract');
 
-// 4. The document itself, normalised for the machine-specific extension path.
-const documentHash = crypto.createHash('sha256').update(html.split(repoRoot).join('<root>')).digest('hex');
-assert.strictEqual(documentHash, EXPECTED_DOCUMENT_HASH, 'the generated panel HTML changed');
+// 4. The document head, normalised for the extension path and with the embedded
+//    CSS bundle masked out. The head is where the split moved code; the rest of
+//    the document belongs to the modal builders, which other suites already pin.
+const headHtml = html.slice(html.indexOf('<!DOCTYPE html>'), html.indexOf('</head>') + '</head>'.length)
+  .replace(/<style id="air-flutter-bundled-css">[\s\S]*?<\/style>/, '<style id="air-flutter-bundled-css"></style>')
+  .split(repoRoot).join('<root>');
+const headHash = crypto.createHash('sha256').update(headHtml).digest('hex');
+assert.strictEqual(headHash, EXPECTED_HEAD_HASH, 'the generated panel head changed');
 
 console.log(`✅ panel HTML surface pinned: ${scripts.length} scripts, ${localCss.length} stylesheets, ${ids.length} ids, ${html.length} bytes`);

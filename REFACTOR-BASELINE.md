@@ -8,7 +8,7 @@ every later split must leave this set of passing tests passing.
 | Code baseline commit | `3b8fe9b68622955d9b22b5511c64c2ab9ce78e2a` |
 | Commit date | 2026-12-12 14:09:54 +0200 |
 | Commit subject | Merge branch 'feature/app-identity' |
-| Test baseline commit | `1fcfe88` - the same tree plus one test-only commit (REFACTOR-NOTES.md section 1). No product code differs from the code baseline. |
+| Test baseline commit | current HEAD on `refactor/architecture` - the code baseline plus the test-only splash fix (REFACTOR-NOTES.md 1), the two wave-0 pinning tests and the panel head/script-manifest split |
 | Branch | `refactor/architecture` (local only, nothing pushed) |
 | Version | 3.6.2 |
 | Tree state at capture | clean |
@@ -35,7 +35,7 @@ every later split must leave this set of passing tests passing.
 
 ## Test baseline
 
-**90 test entry points run: 87 pass, 3 fail.**
+**92 test entry points run: 89 pass, 3 fail.**
 
 Every `node` entry named in a `package.json` test script (44 unique) plus every
 `test/test-*.js` those scripts do not already cover (46) was run individually, so a
@@ -65,9 +65,9 @@ described below; its other four tests pass.
 | `script: test:mcp :: test/test-mcp-panel-button` | PASS | 2s |  |
 | `script: test:mcp :: test/test-mcp-loadorder` | PASS | 3s |  |
 | `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
-| `script: test:workflow :: test/test-workflow-dom` | PASS | 0s |  |
+| `script: test:workflow :: test/test-workflow-dom` | PASS | 1s |  |
 | `script: test:pub-health :: test/test-pub-health` | PASS | 0s |  |
-| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 1s |  |
+| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 0s |  |
 | `script: test:app-identity :: test/test-app-identity-studio` | PASS | 0s |  |
 | `script: test:app-identity :: test/test-app-identity-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-panel-webview-listener-order` | PASS | 0s |  |
@@ -76,14 +76,14 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-existing-project` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-config` | PASS | 0s |  |
@@ -93,16 +93,16 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 1s |  |
-| `script: test:vsix :: test/test-mcp-vsix` | PASS | 1s |  |
-| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 2s |  |
+| `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
+| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 3s |  |
 | `standalone :: test-android-permissions` | PASS | 0s |  |
 | `standalone :: test-apk-size-analyzer` | PASS | 0s |  |
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
@@ -111,8 +111,9 @@ described below; its other four tests pass.
 | `standalone :: test-asset-preview-roots` | PASS | 0s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
+| `standalone :: test-bridge-surface` | PASS | 2s |  |
 | `standalone :: test-bug-report-packager` | PASS | 0s |  |
-| `standalone :: test-code-cleanup-packages` | PASS | 1s |  |
+| `standalone :: test-code-cleanup-packages` | PASS | 0s |  |
 | `standalone :: test-code-cleanup-production-scope` | PASS | 0s |  |
 | `standalone :: test-commented-code-detector` | PASS | 0s |  |
 | `standalone :: test-compat` | PASS | 0s |  |
@@ -124,30 +125,31 @@ described below; its other four tests pass.
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
-| `standalone :: test-mcp-regression` | PASS | 80s |  |
+| `standalone :: test-mcp-regression` | PASS | 79s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
 | `standalone :: test-mcp-workspace-scope` | FAIL | 0s | POSIX-only failure: same Windows-path assertion |
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
 | `standalone :: test-mirroring-ui` | PASS | 0s |  |
 | `standalone :: test-mock-gps` | PASS | 0s |  |
-| `standalone :: test-network-reset-defaults` | PASS | 1s |  |
+| `standalone :: test-network-reset-defaults` | PASS | 0s |  |
 | `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
-| `standalone :: test-new-tools-dom` | PASS | 0s |  |
-| `standalone :: test-new-tools-suite` | PASS | 1s |  |
+| `standalone :: test-new-tools-dom` | PASS | 1s |  |
+| `standalone :: test-new-tools-suite` | PASS | 0s |  |
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
 | `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
 | `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
-| `standalone :: test-panel-nav` | PASS | 1s |  |
-| `standalone :: test-panel-refresh-button` | PASS | 2s |  |
-| `standalone :: test-permission-manager-dom` | PASS | 0s |  |
-| `standalone :: test-pub-package-registry` | PASS | 1s |  |
+| `standalone :: test-panel-html-surface` | PASS | 0s |  |
+| `standalone :: test-panel-nav` | PASS | 2s |  |
+| `standalone :: test-panel-refresh-button` | PASS | 1s |  |
+| `standalone :: test-permission-manager-dom` | PASS | 1s |  |
+| `standalone :: test-pub-package-registry` | PASS | 0s |  |
 | `standalone :: test-push-notification-tester` | PASS | 0s |  |
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
 | `standalone :: test-screen-power` | PASS | 1s |  |
 | `standalone :: test-sidebar-styles` | PASS | 0s |  |
 | `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
-| `standalone :: test-theme-fouc` | PASS | 0s |  |
+| `standalone :: test-theme-fouc` | PASS | 1s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
 
 ## The three failures, all host artefacts
