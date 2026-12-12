@@ -191,6 +191,63 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.sendMessage('deleteIconSplashAsset', { asset: 'both' });
         });
 
+        this.bindSplashSourceAndBackgroundControls();
+
+
+        document.getElementById('closeIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
+        document.getElementById('cancelIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
+        document.getElementById('confirmIconConvertBtn')?.addEventListener('click', () => this.confirmIconConversion());
+        document.querySelectorAll('input[name="iconConvertMode"]').forEach(input => {
+            input.addEventListener('change', event => {
+                if (!this.iconStudioState?.conversion) return;
+                this.iconStudioState.conversion.mode = event.target.value === 'cover' ? 'cover' : 'fit';
+                this.renderIconConversion();
+            });
+        });
+        for (const [id, key] of [
+            ['iconConvertOffsetXInput', 'offsetX'],
+            ['iconConvertOffsetYInput', 'offsetY']
+        ]) {
+            document.getElementById(id)?.addEventListener('input', event => {
+                if (!this.iconStudioState?.conversion) return;
+                this.iconStudioState.conversion[key] = Number(event.target.value);
+                this.renderIconConversion();
+            });
+        }
+        document.getElementById('iconConvertTransparentCheckbox')?.addEventListener('change', event => {
+            if (!this.iconStudioState?.conversion) return;
+            this.iconStudioState.conversion.transparent = event.target.checked;
+            const colorInput = document.getElementById('iconConvertBgInput');
+            if (colorInput) colorInput.disabled = event.target.checked;
+            this.renderIconConversion();
+        });
+        document.getElementById('iconConvertBgInput')?.addEventListener('input', event => {
+            if (!this.iconStudioState?.conversion) return;
+            this.iconStudioState.conversion.color = event.target.value.toUpperCase();
+            this.renderIconConversion();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || !this.iconStudioState?.conversionOpen) return;
+            event.preventDefault();
+            this.closeIconConversion();
+        });
+
+        window.addEventListener('beforeunload', event => {
+            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
+            event.preventDefault();
+            event.returnValue = '';
+        });
+
+        this.sendMessage('getIconStudioProjectInfo', {});
+        this.iconStudioRenderFrame = null;
+        this.gradientStopDragSlider = null;
+        this.gradientStopPointerDown = false;
+        this.bindIconInspectionInteraction();
+        this.renderIconStudio();
+    }
+
+    /// Wires the splash source, transform, colour and background controls.
+    bindSplashSourceAndBackgroundControls() {
         const splashFileInput = document.getElementById('splashFileInput');
         splashFileInput?.addEventListener('change', event => this.handleIconStudioInputChange(event, 'splash'));
         document.getElementById('useAppIconForSplashCheckbox')?.addEventListener('change', event => {
@@ -295,57 +352,6 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('closeSplashReviewBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('cancelSplashApplyBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('confirmSplashApplyBtn')?.addEventListener('click', () => this.applySplashStudio());
-
-        document.getElementById('closeIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
-        document.getElementById('cancelIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
-        document.getElementById('confirmIconConvertBtn')?.addEventListener('click', () => this.confirmIconConversion());
-        document.querySelectorAll('input[name="iconConvertMode"]').forEach(input => {
-            input.addEventListener('change', event => {
-                if (!this.iconStudioState?.conversion) return;
-                this.iconStudioState.conversion.mode = event.target.value === 'cover' ? 'cover' : 'fit';
-                this.renderIconConversion();
-            });
-        });
-        for (const [id, key] of [
-            ['iconConvertOffsetXInput', 'offsetX'],
-            ['iconConvertOffsetYInput', 'offsetY']
-        ]) {
-            document.getElementById(id)?.addEventListener('input', event => {
-                if (!this.iconStudioState?.conversion) return;
-                this.iconStudioState.conversion[key] = Number(event.target.value);
-                this.renderIconConversion();
-            });
-        }
-        document.getElementById('iconConvertTransparentCheckbox')?.addEventListener('change', event => {
-            if (!this.iconStudioState?.conversion) return;
-            this.iconStudioState.conversion.transparent = event.target.checked;
-            const colorInput = document.getElementById('iconConvertBgInput');
-            if (colorInput) colorInput.disabled = event.target.checked;
-            this.renderIconConversion();
-        });
-        document.getElementById('iconConvertBgInput')?.addEventListener('input', event => {
-            if (!this.iconStudioState?.conversion) return;
-            this.iconStudioState.conversion.color = event.target.value.toUpperCase();
-            this.renderIconConversion();
-        });
-        document.addEventListener('keydown', event => {
-            if (event.key !== 'Escape' || !this.iconStudioState?.conversionOpen) return;
-            event.preventDefault();
-            this.closeIconConversion();
-        });
-
-        window.addEventListener('beforeunload', event => {
-            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
-            event.preventDefault();
-            event.returnValue = '';
-        });
-
-        this.sendMessage('getIconStudioProjectInfo', {});
-        this.iconStudioRenderFrame = null;
-        this.gradientStopDragSlider = null;
-        this.gradientStopPointerDown = false;
-        this.bindIconInspectionInteraction();
-        this.renderIconStudio();
     }
 
     /// Wires the icon source inputs, the background controls and the transform sliders.
