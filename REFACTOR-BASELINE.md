@@ -84,8 +84,8 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-launcher-options-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-launcher-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-hydration-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-state` | PASS | 0s |  |
@@ -100,16 +100,16 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-studio-surface` | PASS | 0s |  |
-| `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
-| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 3s |  |
+| `script: test:vsix :: test/test-mcp-vsix` | PASS | 1s |  |
+| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 2s |  |
 | `standalone :: test-android-permissions` | PASS | 0s |  |
 | `standalone :: test-apk-size-analyzer` | PASS | 0s |  |
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
 | `standalone :: test-asset-assistant-pubspec-bug` | PASS | 0s |  |
-| `standalone :: test-asset-modal-dom` | PASS | 0s |  |
-| `standalone :: test-asset-preview-roots` | PASS | 1s |  |
+| `standalone :: test-asset-modal-dom` | PASS | 1s |  |
+| `standalone :: test-asset-preview-roots` | PASS | 0s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
 | `standalone :: test-bridge-surface` | PASS | 2s |  |
@@ -135,23 +135,23 @@ described below; its other four tests pass.
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
 | `standalone :: test-mirroring-ui` | PASS | 0s |  |
 | `standalone :: test-mock-gps` | PASS | 0s |  |
-| `standalone :: test-network-reset-defaults` | PASS | 0s |  |
-| `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
+| `standalone :: test-network-reset-defaults` | PASS | 1s |  |
+| `standalone :: test-network-state-and-permissions` | PASS | 0s |  |
 | `standalone :: test-new-tools-dom` | PASS | 1s |  |
 | `standalone :: test-new-tools-suite` | PASS | 1s |  |
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
-| `standalone :: test-offline-mode-toggle` | PASS | 0s |  |
-| `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
+| `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
+| `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
 | `standalone :: test-panel-nav` | PASS | 1s |  |
 | `standalone :: test-panel-refresh-button` | PASS | 2s |  |
-| `standalone :: test-permission-manager-dom` | PASS | 0s |  |
+| `standalone :: test-permission-manager-dom` | PASS | 1s |  |
 | `standalone :: test-pub-package-registry` | PASS | 0s |  |
 | `standalone :: test-push-notification-tester` | PASS | 0s |  |
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
 | `standalone :: test-screen-power` | PASS | 1s |  |
-| `standalone :: test-sidebar-styles` | PASS | 1s |  |
-| `standalone :: test-sidebar-tool-filter` | PASS | 0s |  |
+| `standalone :: test-sidebar-styles` | PASS | 0s |  |
+| `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
 | `standalone :: test-theme-fouc` | PASS | 1s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
