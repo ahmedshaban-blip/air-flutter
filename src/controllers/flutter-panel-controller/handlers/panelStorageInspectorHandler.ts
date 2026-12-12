@@ -1,18 +1,10 @@
 import * as vscode from 'vscode';
-import {
-  StorageInspectorService,
-  StorageInspectorMode,
-  KNOWN_STORAGE_PRESETS
-} from '../../../domain/storage-inspector';
+import { KNOWN_STORAGE_PRESETS } from '../../../domain/storage-inspector';
 import { AppStateWiper } from '../../../domain/app-state-wiper';
 import { PanelDeviceContext } from './panelNetworkHandler';
+import { PanelStorageInspectorPrefsHandler } from './panelStorageInspectorPrefsHandler';
 
-export class PanelStorageInspectorHandler {
-  private readonly service: StorageInspectorService;
-
-  constructor(private readonly ctx: PanelDeviceContext) {
-    this.service = new StorageInspectorService(() => this.ctx.getADBExecutable());
-  }
+export class PanelStorageInspectorHandler extends PanelStorageInspectorPrefsHandler {
 
   public async openModal(packageId?: string): Promise<void> {
     await this.ctx.openFlutterPanel();
@@ -45,148 +37,6 @@ export class PanelStorageInspectorHandler {
     const targetSerial = this.resolveSerial(serial);
     if (targetSerial && effectivePackageId) {
       await this.listFiles(targetSerial, effectivePackageId, 'auto', []);
-    }
-  }
-
-  private resolveSerial(serial?: string): string {
-    return (serial && serial.trim().length > 0) ? serial.trim() : (this.ctx.getActiveDeviceSerial() || '');
-  }
-
-  public async listFiles(
-    serial: string,
-    packageId: string,
-    mode: StorageInspectorMode = 'auto',
-    selectedPresets: string[] = []
-  ): Promise<void> {
-    const panel = this.ctx.getPanel();
-    if (!panel) return;
-
-    const targetSerial = this.resolveSerial(serial);
-    if (!targetSerial) {
-      panel.webview.postMessage({
-        command: 'storageInspectorState',
-        status: 'error',
-        error: 'No active device selected. Please connect or select an Android device.'
-      });
-      return;
-    }
-
-    try {
-      panel.webview.postMessage({
-        command: 'storageInspectorState',
-        status: 'loading',
-        message: 'Reading storage directory via run-as…'
-      });
-
-      const result = await this.service.listStorageFiles(targetSerial, packageId, mode, selectedPresets);
-
-      panel.webview.postMessage({
-        command: 'storageInspectorState',
-        status: 'success',
-        result
-      });
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      panel.webview.postMessage({
-        command: 'storageInspectorState',
-        status: 'error',
-        error: msg
-      });
-    }
-  }
-
-  public async readSharedPreferences(serial: string, packageId: string, fileName: string): Promise<void> {
-    const panel = this.ctx.getPanel();
-    if (!panel) return;
-
-    const targetSerial = this.resolveSerial(serial);
-    if (!targetSerial) {
-      panel.webview.postMessage({
-        command: 'storageInspectorDetailError',
-        fileName,
-        error: 'No active device selected.'
-      });
-      return;
-    }
-
-    try {
-      panel.webview.postMessage({
-        command: 'storageInspectorDetailLoading',
-        fileName
-      });
-
-      const items = await this.service.readSharedPreferences(targetSerial, packageId, fileName);
-
-      panel.webview.postMessage({
-        command: 'storageInspectorSharedPrefsLoaded',
-        fileName,
-        items
-      });
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      panel.webview.postMessage({
-        command: 'storageInspectorDetailError',
-        fileName,
-        error: msg
-      });
-    }
-  }
-
-  public async saveSharedPreference(
-    serial: string,
-    packageId: string,
-    fileName: string,
-    key: string,
-    value: string,
-    type: 'string' | 'int' | 'long' | 'float' | 'boolean'
-  ): Promise<void> {
-    const panel = this.ctx.getPanel();
-    const targetSerial = this.resolveSerial(serial);
-    if (!targetSerial) {
-      this.ctx.showErrorMessage('No active device selected.');
-      return;
-    }
-
-    try {
-      await this.service.setSharedPreference(targetSerial, packageId, fileName, key, value, type);
-      this.ctx.showSuccessMessage(`Saved "${key}" in ${fileName}`);
-      await this.readSharedPreferences(targetSerial, packageId, fileName);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to save preference: ${msg}`);
-      panel?.webview.postMessage({
-        command: 'storageInspectorDetailError',
-        fileName,
-        error: msg
-      });
-    }
-  }
-
-  public async deleteSharedPreference(
-    serial: string,
-    packageId: string,
-    fileName: string,
-    key: string
-  ): Promise<void> {
-    const panel = this.ctx.getPanel();
-    const targetSerial = this.resolveSerial(serial);
-    if (!targetSerial) {
-      this.ctx.showErrorMessage('No active device selected.');
-      return;
-    }
-
-    try {
-      await this.service.deleteSharedPreference(targetSerial, packageId, fileName, key);
-      this.ctx.showSuccessMessage(`Deleted "${key}" from ${fileName}`);
-      await this.readSharedPreferences(targetSerial, packageId, fileName);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.ctx.showErrorMessage(`Failed to delete preference: ${msg}`);
-      panel?.webview.postMessage({
-        command: 'storageInspectorDetailError',
-        fileName,
-        error: msg
-      });
     }
   }
 
