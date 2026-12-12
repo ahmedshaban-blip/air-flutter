@@ -360,6 +360,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchBuildRunnerCommand(message)) return;
           if (await this.dispatchIconSplashCommand(message)) return;
           if (await this.dispatchDeviceEnvironmentCommand(message)) return;
+          if (await this.dispatchLocalizationCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -398,21 +399,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
             case 'showTroubleshootingGuide':
               console.log('🔧 FlutterPanelController: Showing troubleshooting guide...')
               await this.showTroubleshootingGuide();
-              break;
-            case 'loadLocalizationMatrix':
-              await this.localizationHandler.fetchMatrix();
-              break;
-            case 'saveLocalizationEntry':
-              await this.localizationHandler.saveKey(message);
-              break;
-            case 'initLocalizationWorkspace':
-              await this.localizationHandler.initWorkspace();
-              break;
-            case 'runGenL10n':
-              await this.localizationHandler.runGenL10n();
-              break;
-            case 'generateAiTranslatePrompt':
-              this.localizationHandler.generateAiPrompt(String(message.targetLocale));
               break;
             case 'checkNetworkSecurityStatus':
               await this.sslDoctorHandler.fetchStatus();
@@ -1415,6 +1401,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'setDeviceRotation':
               await this.deviceEnvironmentHandler.setRotation(message.rotation);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Localization panel commands. Returns true when it handled the message. */
+  private async dispatchLocalizationCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'loadLocalizationMatrix':
+              await this.localizationHandler.fetchMatrix();
+        return true;
+      case 'saveLocalizationEntry':
+              await this.localizationHandler.saveKey(message);
+        return true;
+      case 'initLocalizationWorkspace':
+              await this.localizationHandler.initWorkspace();
+        return true;
+      case 'runGenL10n':
+              await this.localizationHandler.runGenL10n();
+        return true;
+      case 'generateAiTranslatePrompt':
+              this.localizationHandler.generateAiPrompt(String(message.targetLocale));
         return true;
       default:
         return false;
