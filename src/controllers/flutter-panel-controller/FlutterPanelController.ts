@@ -354,6 +354,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchDeepLinkCommand(message)) return;
           if (await this.dispatchStorageInspectorCommand(message)) return;
           if (await this.dispatchDebugOverlaysCommand(message)) return;
+          if (await this.dispatchMockGpsCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -376,20 +377,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'openMockGpsModal':
-              await this.mockGpsHandler.openModal();
-              break;
-            case 'setMockGpsLocation':
-              await this.mockGpsHandler.setLocation(
-                Number(message.lat),
-                Number(message.lon),
-                Number(message.altitude || 0),
-                message.serial
-              );
-              break;
-            case 'resetMockGps':
-              await this.mockGpsHandler.resetLocation(message.serial);
               break;
             case 'openApkSizeModal':
               await this.apkSizeHandler.openModal();
@@ -1361,6 +1348,28 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'resetDebugOverlays':
               this.debugOverlaysHandler.resetAll();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The MockGps panel commands. Returns true when it handled the message. */
+  private async dispatchMockGpsCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openMockGpsModal':
+              await this.mockGpsHandler.openModal();
+        return true;
+      case 'setMockGpsLocation':
+              await this.mockGpsHandler.setLocation(
+                Number(message.lat),
+                Number(message.lon),
+                Number(message.altitude || 0),
+                message.serial
+              );
+        return true;
+      case 'resetMockGps':
+              await this.mockGpsHandler.resetLocation(message.serial);
         return true;
       default:
         return false;
