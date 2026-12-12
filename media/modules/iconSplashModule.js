@@ -106,7 +106,26 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
         this.bindIconSourceAndBackgroundControls(dropZone);
 
+        this.bindPreviewControls();
 
+        this.bindAppearanceAndConversionControls();
+
+        window.addEventListener('beforeunload', event => {
+            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
+            event.preventDefault();
+            event.returnValue = '';
+        });
+
+        this.sendMessage('getIconStudioProjectInfo', {});
+        this.iconStudioRenderFrame = null;
+        this.gradientStopDragSlider = null;
+        this.gradientStopPointerDown = false;
+        this.bindIconInspectionInteraction();
+        this.renderIconStudio();
+    }
+
+    /// Wires the preview platform, safe zone, wallpaper and label controls.
+    bindPreviewControls() {
         document.getElementById('fitIconSafeZoneBtn')?.addEventListener('click', () => {
             this.fitIconToSafeZone();
             this.signalIconPreviewChange();
@@ -142,22 +161,6 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 this.applyIconPreviewPlatform(event.target.value);
             });
         });
-
-        this.bindAppearanceAndConversionControls();
-
-
-        window.addEventListener('beforeunload', event => {
-            if (!this.iconStudioState?.dirty || this.iconStudioState?.applying || this.iconStudioState?.splashApplying) return;
-            event.preventDefault();
-            event.returnValue = '';
-        });
-
-        this.sendMessage('getIconStudioProjectInfo', {});
-        this.iconStudioRenderFrame = null;
-        this.gradientStopDragSlider = null;
-        this.gradientStopPointerDown = false;
-        this.bindIconInspectionInteraction();
-        this.renderIconStudio();
     }
 
     /// Wires the appearance slots, the deployment targets, the review panel and the conversion modal.
