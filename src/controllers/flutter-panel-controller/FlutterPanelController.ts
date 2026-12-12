@@ -357,6 +357,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchMockGpsCommand(message)) return;
           if (await this.dispatchApkSizeCommand(message)) return;
           if (await this.dispatchPubHealthCommand(message)) return;
+          if (await this.dispatchBuildRunnerCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -395,18 +396,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
             case 'showTroubleshootingGuide':
               console.log('🔧 FlutterPanelController: Showing troubleshooting guide...')
               await this.showTroubleshootingGuide();
-              break;
-            case 'startBuildRunner':
-              await this.buildRunnerHandler.startBuildRunner(message);
-              break;
-            case 'stopBuildRunner':
-              this.buildRunnerHandler.stopBuildRunner();
-              break;
-            case 'clearBuildRunnerCache':
-              this.buildRunnerHandler.clearBuildRunnerCache();
-              break;
-            case 'openBuildRunnerTerminal':
-              await this.buildRunnerHandler.openInTerminal(Boolean(message.watch), message.buildFilter);
               break;
             case 'saveNativeAppIcons':
               await this.iconSplashHandler.saveNativeIcons(message);
@@ -1388,6 +1377,26 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'upgradeTransitivePubPackage':
               await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The BuildRunner panel commands. Returns true when it handled the message. */
+  private async dispatchBuildRunnerCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'startBuildRunner':
+              await this.buildRunnerHandler.startBuildRunner(message);
+        return true;
+      case 'stopBuildRunner':
+              this.buildRunnerHandler.stopBuildRunner();
+        return true;
+      case 'clearBuildRunnerCache':
+              this.buildRunnerHandler.clearBuildRunnerCache();
+        return true;
+      case 'openBuildRunnerTerminal':
+              await this.buildRunnerHandler.openInTerminal(Boolean(message.watch), message.buildFilter);
         return true;
       default:
         return false;
