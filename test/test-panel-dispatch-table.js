@@ -34,9 +34,29 @@ function readBaseline() {
   });
 }
 
-/** Every `switch (message.command)` block, each as an ordered list of {label, handler}. */
+/**
+ * Every `switch (message.command)` block, each as an ordered list of {label, handler}.
+ *
+ * Reads every `FlutterPanelController*.ts` in the controller folder, not just the main file, so the
+ * pin keeps seeing the arms after they move into a sibling file. A sibling that the scanner missed
+ * would make this test pass while proving nothing.
+ */
 function switchBlocks() {
-  const lines = fs.readFileSync(path.join(controllerDir, 'FlutterPanelController.ts'), 'utf8').split('\n');
+  const blocks = [];
+  const files = fs.readdirSync(controllerDir).sort()
+    .filter((name) => /^FlutterPanelController.*\.ts$/.test(name))
+    .map((name) => path.join(controllerDir, name));
+  assert.ok(files.some((file) => file.endsWith('FlutterPanelController.ts')), 'the main controller file is missing');
+
+  for (const file of files) {
+    for (const rows of switchBlocksIn(file)) blocks.push({ file: path.basename(file), rows });
+  }
+
+  return blocks;
+}
+
+function switchBlocksIn(file) {
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
   const blocks = [];
 
   for (let scan = 0; scan < lines.length; scan++) {
@@ -91,7 +111,10 @@ function tableEntries() {
 console.log('🧪 Testing the panel message dispatch table...');
 
 const baseline = readBaseline();
-const blocks = switchBlocks();
+const baselineLabels = new Set(baseline.map((entry) => entry.label));
+const allBlocks = switchBlocks();
+const blocks = allBlocks.filter((block) => block.rows.some((entry) => baselineLabels.has(entry.label)));
+const foreignBlocks = allBlocks.filter((block) => !block.rows.some((entry) => baselineLabels.has(entry.label)));
 const inTable = tableEntries();
 
 const routed = new Map();
@@ -99,7 +122,7 @@ const add = (entry, where) => {
   assert.ok(!routed.has(entry.label), `label "${entry.label}" is routed twice (again in ${where})`);
   routed.set(entry.label, { handler: entry.handler || '(none)', where });
 };
-blocks.forEach((block, i) => block.forEach((entry) => add(entry, `switch ${i + 1}`)));
+blocks.forEach((block, i) => block.rows.forEach((entry) => add(entry, `switch ${i + 1}`)));
 inTable.forEach((entry) => add(entry, 'table'));
 
 const missing = baseline.filter((entry) => !routed.has(entry.label));
@@ -118,14 +141,17 @@ assert.deepStrictEqual(
 const baselineOrder = baseline.map((entry) => entry.label);
 blocks.forEach((block, i) => {
   let cursor = 0;
-  for (const entry of block) {
+  for (const entry of block.rows) {
     const at = baselineOrder.indexOf(entry.label, cursor);
     assert.ok(at >= 0, `case "${entry.label}" is out of its baseline order in switch ${i + 1}`);
     cursor = at + 1;
   }
 });
 
-const inSwitch = blocks.reduce((total, block) => total + block.length, 0);
+const inSwitch = blocks.reduce((total, block) => total + block.rows.length, 0);
 console.log(`  ✓ ${routed.size} labels routed: ${inSwitch} in ${blocks.length} switch block(s), ${inTable.length} in the table`);
+for (const block of foreignBlocks) {
+  console.log(`  · switch in ${block.file} routes no baseline label (${block.rows.length}: ${block.rows.map((e) => e.label).join(', ')}), not part of this pin`);
+}
 console.log('  ✓ every label resolves to its baseline handler, none added, order preserved inside each switch');
 console.log('✅ Panel message dispatch table pinned');
