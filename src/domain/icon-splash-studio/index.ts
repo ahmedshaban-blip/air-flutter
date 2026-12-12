@@ -68,28 +68,9 @@ export class IconSplashStudioService extends IconSplashStudioBackups {
           ? this.resolveReusableIconPaths(options)
           : {};
         this.writePackageIconAssets(options, writtenFiles, reuse);
-        const configResult = this.configureFlutterLauncherIcons({
-          projectRoot: options.projectRoot,
-          imagePath: `${PACKAGE_ASSET_DIR}/android_legacy.png`,
-          android: options.applyAndroid,
-          ios: options.applyIos,
-          androidImagePath: reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`,
-          iosImagePath: reuse.ios || `${PACKAGE_ASSET_DIR}/ios_icon.png`,
-          adaptiveForegroundPath: reuse.androidForeground || `${PACKAGE_ASSET_DIR}/android_foreground.png`,
-          adaptiveIconBackground: reuse.androidBackground
-            || (options.androidBackgroundMasterBase64
-              ? `${PACKAGE_ASSET_DIR}/android_background.png`
-              : options.backgroundColorHex),
-          adaptiveBackgroundPath: reuse.androidBackground || `${PACKAGE_ASSET_DIR}/android_background.png`,
-          adaptiveBackgroundIsRaster: Boolean(reuse.androidBackground || options.androidBackgroundMasterBase64),
-          adaptiveMonochromePath: reuse.androidMonochrome || `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
-          backgroundColorHex: options.backgroundColorHex,
-          config: options.launcherIconsConfig,
-          configTarget: options.configTarget,
-          replaceConflictingBlock: options.replaceConflictingBlock === true,
-          reusePaths: reuse,
-          overwriteStudioPaths: true
-        });
+        const configResult = this.configureFlutterLauncherIcons(
+          this.launcherIconsOptionsFor(options, reuse)
+        );
         if (!configResult.ok) {
           if (configResult.conflict) {
             // Nothing was committed: the config write is the last step, so undo the
@@ -126,6 +107,36 @@ export class IconSplashStudioService extends IconSplashStudioBackups {
       };
     }
   }
+
+  /** The launcher-icons configuration the package path writes, built from the request. */
+  private launcherIconsOptionsFor(
+    options: IconStudioApplyOptions,
+    reuse: ReturnType<IconSplashStudioService['resolveReusableIconPaths']>
+  ): LauncherIconsConfigOptions {
+    return {
+            projectRoot: options.projectRoot,
+            imagePath: `${PACKAGE_ASSET_DIR}/android_legacy.png`,
+            android: options.applyAndroid,
+            ios: options.applyIos,
+            androidImagePath: reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`,
+            iosImagePath: reuse.ios || `${PACKAGE_ASSET_DIR}/ios_icon.png`,
+            adaptiveForegroundPath: reuse.androidForeground || `${PACKAGE_ASSET_DIR}/android_foreground.png`,
+            adaptiveIconBackground: reuse.androidBackground
+              || (options.androidBackgroundMasterBase64
+                ? `${PACKAGE_ASSET_DIR}/android_background.png`
+                : options.backgroundColorHex),
+            adaptiveBackgroundPath: reuse.androidBackground || `${PACKAGE_ASSET_DIR}/android_background.png`,
+            adaptiveBackgroundIsRaster: Boolean(reuse.androidBackground || options.androidBackgroundMasterBase64),
+            adaptiveMonochromePath: reuse.androidMonochrome || `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
+            backgroundColorHex: options.backgroundColorHex,
+            config: options.launcherIconsConfig,
+            configTarget: options.configTarget,
+            replaceConflictingBlock: options.replaceConflictingBlock === true,
+            reusePaths: reuse,
+            overwriteStudioPaths: true
+    };
+  }
+
 
   public prepareSplashStudio(options: SplashStudioApplyOptions): IconStudioApplyResult {
     const writtenFiles: string[] = [];
