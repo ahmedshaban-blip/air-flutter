@@ -335,6 +335,7 @@ console.log('🎉 All 10 tabs, DOM elements, and view templates verified success
 (async () => {
     // The conversion stage lives in its own module; load it first.
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconConversionModule.js'), 'utf8'));
+    window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
     window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplashModule.js'), 'utf8'));
     // The webview mixes both classes into one prototype; do the same here so a
     // direct instance has the conversion stage too.
