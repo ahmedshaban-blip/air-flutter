@@ -1,0 +1,532 @@
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/air-flutter.js:439:                window.vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/air-flutter.js:1056:    window.airFlutterApp?.handleMessage(event.data);
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/air-flutter.js:1062:// The panel's inline script later replaces `window.airFlutter` with a small
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/air-flutter.js:1066:window.airFlutterApp = airFlutter;
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:149:                vscode.postMessage({ command: 'run', id: button.getAttribute('data-run') });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:154:                vscode.postMessage({ command: 'open', url: button.getAttribute('data-open') });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:190:            vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:197:            vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:207:            vscode.postMessage({ command: 'copyLog', text: text });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:211:            vscode.postMessage({ command: 'openLogFile' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:259:            vscode.postMessage({ command: 'refreshInfo' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:525:            vscode.postMessage({ command: 'toggleScreenPower' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:579:            vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:624:                vscode.postMessage({ command: pair[1] });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:652:                    vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:656:                vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:667:                vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:674:                vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:689:            vscode.postMessage({ command: 'applyLocalhostBridge', port: port });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:693:            vscode.postMessage({ command: 'refreshLocalhostBridge' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:697:            vscode.postMessage({ command: 'removeAllLocalhostBridges' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:703:                vscode.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/media/sidebar.js:823:        vscode.postMessage({ command: 'ready' });
+.agents/workspace/emulator-support/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:108:    this.view?.webview.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:117:    this.view?.webview.postMessage({ command: 'mirroringState', ...state })
+.agents/workspace/emulator-support/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:204:        this.view?.webview.postMessage({
+.agents/workspace/emulator-support/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:1047:    void this.view?.webview.postMessage(message)
+.agents/workspace/network-reset-defaults/architecture.md:64:  its count note; wire click -> `postMessage({ command: 'resetNetworkDefaults' })`.
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:149:                vscode.postMessage({ command: 'run', id: button.getAttribute('data-run') });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:154:                vscode.postMessage({ command: 'open', url: button.getAttribute('data-open') });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:190:            vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:197:            vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:207:            vscode.postMessage({ command: 'copyLog', text: text });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:211:            vscode.postMessage({ command: 'openLogFile' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:276:            vscode.postMessage({ command: 'refreshInfo' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:573:            vscode.postMessage({ command: 'toggleScreenPower' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:627:            vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:672:                vscode.postMessage({ command: pair[1] });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:700:                    vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:704:                vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:715:                vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:722:                vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:737:            vscode.postMessage({ command: 'applyLocalhostBridge', port: port });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:741:            vscode.postMessage({ command: 'refreshLocalhostBridge' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:745:            vscode.postMessage({ command: 'removeAllLocalhostBridges' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:751:                vscode.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/media/sidebar.js:871:        vscode.postMessage({ command: 'ready' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:19:      panel.webview.postMessage({ command: 'openProxyModal' });
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:29:      this.ctx.getPanel()?.webview.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:50:      this.ctx.getPanel()?.webview.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:58:      this.ctx.getPanel()?.webview.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:109:    this.view?.webview.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:118:    this.view?.webview.postMessage({ command: 'mirroringState', ...state })
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:205:        this.view?.webview.postMessage({
+.agents/workspace/network-reset-defaults/snapshots/pre-implementation/src/controllers/sidebar-controller/index.ts:1059:    void this.view?.webview.postMessage(message)
+.agents/workspace/ui-redesign/context-pack.md:13:- **Contract (frozen, verified)**: every element `id`, `data-*` hook, and `postMessage` key is
+.agents/workspace/ui-redesign/requirements.md:10:- **Zero logic change.** No edits to `src/**/*.ts` behavior: no command ids, no `postMessage` keys/payloads, no element `id`s, no handler logic, no controller flow.
+.agents/workspace/ui-redesign/security-report.md:7:- No `postMessage` payloads, command ids, or element ids changed — the host↔webview contract is
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/air-flutter.js:439:                window.vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/air-flutter.js:1063:    window.airFlutterApp?.handleMessage(event.data);
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/air-flutter.js:1069:// The panel's inline script later replaces `window.airFlutter` with a small
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/air-flutter.js:1073:window.airFlutterApp = airFlutter;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/modules/mcpHubModule.js:1044:        if (window.vscode && window.vscode.postMessage) {
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/modules/mcpHubModule.js:1045:            window.vscode.postMessage(Object.assign({ command }, data || {}));
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/modules/mcpHubModule.js:1051:        // bridge, so resolve it from window.airFlutterApp and avoid an
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/modules/mcpHubModule.js:1053:        const app = window.airFlutterApp;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:149:                vscode.postMessage({ command: 'run', id: button.getAttribute('data-run') });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:154:                vscode.postMessage({ command: 'open', url: button.getAttribute('data-open') });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:190:            vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:197:            vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:207:            vscode.postMessage({ command: 'copyLog', text: text });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:211:            vscode.postMessage({ command: 'openLogFile' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:276:            vscode.postMessage({ command: 'refreshInfo' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:573:            vscode.postMessage({ command: 'toggleScreenPower' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:627:            vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:673:                vscode.postMessage({ command: pair[1] });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:701:                    vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:705:                vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:716:                vscode.postMessage({ command: 'pickWipePackage' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:723:                vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:738:            vscode.postMessage({ command: 'applyLocalhostBridge', port: port });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:742:            vscode.postMessage({ command: 'refreshLocalhostBridge' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:746:            vscode.postMessage({ command: 'removeAllLocalhostBridges' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:752:                vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/media/sidebar.js:894:        vscode.postMessage({ command: 'ready' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:515:                                    <button class="cmd" type="button" data-command="mcpHubModal" onclick="window.airFlutter.openMcpHubModal()">
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:714:                            <button type="button" class="asset-modal-close" id="assetImportCloseBtn" aria-label="Close import dialog" onclick="window.airFlutter.closeImportModal()">&times;</button>
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:736:                            <button type="button" class="btn btn-quiet" id="assetImportCancelBtn" onclick="window.airFlutter.closeImportModal()">Cancel</button>
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:915:            // resolve against window.airFlutter, and a deferred definition is
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:918:            window.airFlutter = {
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:919:                // The real webview instance is exposed as window.airFlutterApp
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:925:                        window.vscode.postMessage({
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:933:                        window.vscode.postMessage({ command: 'stopMirroring' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:950:                        window.vscode.postMessage({ command: 'toggleScreenRecording' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:963:                    const app = window.airFlutterApp;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:969:                        window.vscode.postMessage({ command: 'openStorageInspectorModal', packageId: packageId });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:985:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'debugPaint' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:988:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'performanceOverlay' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:991:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'slowAnimations' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:994:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'repaintRainbow' });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:997:                    const app = window.airFlutterApp;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1003:                        window.vscode.postMessage({ command: 'selectTab', tab: tabName });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1010:                    const app = window.airFlutterApp;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1024:                 * @param method  method name on window.airFlutterApp
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1028:                    const app = window.airFlutterApp;
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1034:                        window.vscode.postMessage({ command: command });
+.agents/workspace/ui-redesign/snapshots/pre-implementation/src/controllers/flutter-panel-controller/views/panelHtml.ts:1041:                    window.vscode.postMessage({ command: 'showTroubleshootingGuide' });
+AGENTS.md:15:   - Keep all state, CLI spawning (`adb`, `scrcpy`, `flutter`), and file I/O in the extension host; keep webviews stateless beyond UI state and `postMessage`.
+AGENTS.md:26:- **Host–Webview Contract**: Element IDs and `postMessage` command/payload keys form a strict contract between `media/` and `src/controllers/`. Preserve existing IDs and message schemas when refactoring markup or styles.
+AGENTS.md:27:- **Synchronous Bridge Delegation**: `media/air-flutter.js` declares `const airFlutter = new AirFlutterWebview()` in global lexical scope and assigns `window.airFlutterApp = airFlutter`. Define `window.airFlutter` synchronously in inline HTML before `DOMContentLoaded`, delegate modal calls via `this.delegate('<method>', '<command>')`, and invoke `window.airFlutter.<method>()` explicitly in inline `onclick` attributes so the lexical binding never shadows the bridge.
+AGENTS.md:34:- **Webview modals & panel features**: Read [`docs/webview-modal-architecture.md`](docs/webview-modal-architecture.md) when adding or editing panel modals, `media/modules/*.js` mixins, `window.airFlutter` bridge methods, or `FlutterPanelController` handlers.
+CHANGELOG.md:208:- **Synchronous Bridge Delegation**: Fixed panel tab navigation so `window.airFlutter.selectTab()` resolves reliably without being shadowed by lexical scope, ensuring instant tab switching to all new cockpits.
+CHANGELOG.md:249:- **MCP Hub click handler resolves the correct bridge**: The panel button now calls `window.airFlutter.openMcpHubModal()` explicitly, preventing VS Code's webview from resolving the bare `airFlutter` identifier to the underlying instance, where that method does not exist.
+CHANGELOG.md:255:- **Panel buttons failed with "airFlutter.openMcpHubModal is not a function"**: The webview bridge (`window.airFlutter`) was defined inside a `DOMContentLoaded` handler. When that handler had not run yet, the object did not exist with its methods, so every button routed through the bridge threw and the click was silently lost. This affected **MCP Hub**, Flavors, Proxy / DNS, GitHub Workflow, Signing Key, Agent Engine and Compat Doctor. The bridge is now defined synchronously, so it is always available before the first click.
+CHANGELOG.md:257:- **Toast routed to the wrong object**: The MCP module called `window.airFlutter.showToast`, which resolves to the bridge rather than the real instance. It now targets `window.airFlutterApp`, so toasts display correctly.
+CHANGELOG.md:263:- **MCP Hub button did nothing**: Clicking **MCP Hub** in the panel had no effect. The panel's inline script replaces `window.airFlutter` with a small bridge object, which discarded every method the webview module mixins had added — so the button's handler had nothing to delegate to. The real webview instance is now exposed as `window.airFlutterApp` before the bridge is created, and the bridge delegates to it. The same flaw silently affected the Flavors, Proxy, Workflow, Signing Key, Agent Engine and Compat Doctor buttons, which called themselves in a loop instead of the real implementation; they are fixed too.
+PRODUCT.md:35:`postMessage`, so the same UI survives restarts, theme switches, and host differences.
+PRODUCT.md:84:- Every action is a `postMessage` to the extension host; the host owns all state, CLI
+docs/webview-modal-architecture.md:11:   - Bind inline button triggers explicitly to `window.airFlutter.<method>()` so lexical globals cannot shadow the call.
+docs/webview-modal-architecture.md:14:   - Register the entry method on `window.airFlutter` in the inline `<script>` block **before** `DOMContentLoaded`.
+media/air-flutter.js:440:                window.vscode.postMessage({
+media/air-flutter.js:1080:    window.airFlutterApp?.handleMessage(event.data);
+media/air-flutter.js:1086:// The panel's inline script later replaces `window.airFlutter` with a small
+media/air-flutter.js:1090:window.airFlutterApp = airFlutter;
+media/modules/mcpHubModule.js:1044:        if (window.vscode && window.vscode.postMessage) {
+media/modules/mcpHubModule.js:1045:            window.vscode.postMessage(Object.assign({ command }, data || {}));
+media/modules/mcpHubModule.js:1051:        // bridge, so resolve it from window.airFlutterApp and avoid an
+media/modules/mcpHubModule.js:1053:        const app = window.airFlutterApp;
+media/sidebar.js:149:                vscode.postMessage({ command: 'run', id: button.getAttribute('data-run') });
+media/sidebar.js:154:                vscode.postMessage({ command: 'open', url: button.getAttribute('data-open') });
+media/sidebar.js:190:            vscode.postMessage({
+media/sidebar.js:197:            vscode.postMessage({
+media/sidebar.js:207:            vscode.postMessage({ command: 'copyLog', text: text });
+media/sidebar.js:211:            vscode.postMessage({ command: 'openLogFile' });
+media/sidebar.js:276:            vscode.postMessage({ command: 'refreshInfo' });
+media/sidebar.js:573:            vscode.postMessage({ command: 'toggleScreenPower' });
+media/sidebar.js:627:            vscode.postMessage({
+media/sidebar.js:673:                vscode.postMessage({ command: pair[1] });
+media/sidebar.js:701:                    vscode.postMessage({ command: 'pickWipePackage' });
+media/sidebar.js:705:                vscode.postMessage({
+media/sidebar.js:716:                vscode.postMessage({ command: 'pickWipePackage' });
+media/sidebar.js:723:                vscode.postMessage({
+media/sidebar.js:738:            vscode.postMessage({ command: 'applyLocalhostBridge', port: port });
+media/sidebar.js:742:            vscode.postMessage({ command: 'refreshLocalhostBridge' });
+media/sidebar.js:746:            vscode.postMessage({ command: 'removeAllLocalhostBridges' });
+media/sidebar.js:752:                vscode.postMessage({
+media/sidebar.js:894:        vscode.postMessage({ command: 'ready' });
+src/controllers/adb-controller/index.ts:26:    this.registerCommand('airFlutter.adbwificonnect', () =>
+src/controllers/adb-controller/index.ts:29:      .registerCommand('airFlutter.adbResetPorts', () =>
+src/controllers/adb-controller/index.ts:32:      .registerCommand('airFlutter.disconnectEverthing', () =>
+src/controllers/adb-controller/index.ts:35:      .registerCommand('airFlutter.connectToDeviceFromList', () =>
+src/controllers/adb-controller/index.ts:38:      .registerCommand('airFlutter.killserver', () => this.killADBServer())
+src/controllers/adb-controller/index.ts:40:      .registerCommand('airFlutter.installAPKFile', () =>
+src/controllers/adb-path-controller/index.ts:28:    await this.registerCommand('airFlutter.setCustomADBPath', () =>
+src/controllers/adb-path-controller/index.ts:31:    await this.registerCommand('airFlutter.resetCustomADBPath', () =>
+src/controllers/bug-report-controller/index.ts:19:    this.registerCommand('airFlutter.packageBugReport', () => this.packageBugReport())
+src/controllers/firebase-controller/index.ts:25:    await this.registerCommand('airFlutter.enableFirebaseDebug', () =>
+src/controllers/firebase-controller/index.ts:28:    await this.registerCommand('airFlutter.disableFirebaseDebug', () =>
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:198:    this.registerCommand('airFlutter.openFlutterPanel', () => this.openFlutterPanel())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:199:      .registerCommand('airFlutter.connectWirelessDevice', () => this.withNativeProgress('Connecting wireless device…', () => this.connectWirelessDevice()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:200:      .registerCommand('airFlutter.showConnectedDevices', () => this.withNativeProgress('Refreshing connected devices…', () => this.showConnectedDevices()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:201:      .registerCommand('airFlutter.showTroubleshootingGuide', () => this.showTroubleshootingGuide())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:202:      .registerCommand('airFlutter.runFlutterDoctor', () => this.withNativeProgress('Running Flutter Doctor…', () => this.flutterDoctor()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:203:      .registerCommand('airFlutter.getPackages', () => this.withNativeProgress('Getting Flutter packages…', () => this.getPackages()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:204:      .registerCommand('airFlutter.upgradePackages', () => this.withNativeProgress('Upgrading Flutter packages…', () => this.upgradePackages()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:205:      .registerCommand('airFlutter.cleanProject', () => this.withNativeProgress('Cleaning Flutter project…', () => this.cleanProject()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:206:      .registerCommand('airFlutter.runFlutterApp', () => this.withNativeProgress('Running Flutter app…', () => this.runFlutterApp()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:207:      .registerCommand('airFlutter.buildAPK', () => this.withNativeProgress('Building APK…', () => this.buildAPK()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:208:      .registerCommand('airFlutter.buildAppBundle', () => this.withNativeProgress('Building App Bundle…', () => this.buildAAB()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:209:      .registerCommand('airFlutter.startScreenMirroring', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting screen mirroring…', () => this.selectDeviceToMirror(preferences)))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:210:      .registerCommand('airFlutter.mirrorWithScreenOff', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting screen mirroring…', () => this.selectDeviceToMirror({ ...preferences, displayOff: true })))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:211:      .registerCommand('airFlutter.mirrorWithKeyboard', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting keyboard mirroring…', () => this.selectDeviceToMirror({ ...preferences, displayOff: true, hardwareKeyboard: true })))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:212:      .registerCommand('airFlutter.mirrorWirelessDisplay', () => this.withNativeProgress('Starting virtual display…', () => this.selectDeviceToMirror({ wirelessDisplay: true })))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:213:      .registerCommand('airFlutter.stopScreenMirroring', () => this.withNativeProgress('Stopping screen mirroring…', () => this.stopMirroring()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:214:      .registerCommand('airFlutter.wakeScreen', (deviceId?: string) => this.withNativeProgress('Waking phone display…', () => this.wakeDeviceScreen(deviceId)))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:215:      .registerCommand('airFlutter.toggleScreenPower', () => this.withNativeProgress('Updating phone display…', () => this.toggleMirroredDisplay()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:216:      .registerCommand('airFlutter.installApk', () => this.withNativeProgress('Installing APK…', () => this.installApkToDevice()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:217:      .registerCommand('airFlutter.sendTextToDevice', () => this.withNativeProgress('Sending text to phone…', () => this.sendTextToDevice()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:218:      .registerCommand('airFlutter.setScrcpyPath', () => this.withNativeProgress('Checking scrcpy…', () => this.setScrcpyPath()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:219:      .registerCommand('airFlutter.generateWorkflow', () => this.openWorkflowModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:220:      .registerCommand('airFlutter.openSigningKeyModal', () => this.openSigningKeyModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:221:      .registerCommand('airFlutter.openFlavorsModal', () => this.withNativeProgress('Detecting Flutter flavors…', () => this.openFlavorsModal()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:222:      .registerCommand('airFlutter.openAppIdentityModal', () => this.withNativeProgress('Reading app identity…', () => this.openAppIdentityModal()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:223:      .registerCommand('airFlutter.openProxyModal', () => this.withNativeProgress('Reading network settings…', () => this.openProxyModal()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:224:      .registerCommand('airFlutter.toggleOfflineMode', () => this.withNativeProgress('Toggling offline mode…', () => this.networkHandler.handleToggleOffline()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:225:      .registerCommand('airFlutter.toggleSlowNetwork', () => this.withNativeProgress('Toggling network throttle…', () => this.networkHandler.handleSetNetworkThrottle('delay3s')))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:226:      .registerCommand('airFlutter.toggleScreenRecording', () => this.withNativeProgress('Updating screen recording…', () => this.toggleScreenRecording()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:227:      .registerCommand('airFlutter.openAgentScaffoldingModal', () => this.openAgentScaffoldModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:228:      .registerCommand('airFlutter.openCompatDoctorModal', () => this.withNativeProgress('Scanning Flutter compatibility…', () => this.openCompatDoctorModal()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:229:      .registerCommand('airFlutter.openMcpHub', () => this.openMcpHubModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:230:      .registerCommand('airFlutter.resetAppState', () => this.withNativeProgress('Loading app state tools…', () => this.openAppStateQuickPick()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:231:      .registerCommand('airFlutter.clearAppCache', () => this.withNativeProgress('Clearing app cache…', () => this.handleWipe('cache')))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:232:      .registerCommand('airFlutter.resetAppDatabases', () => this.withNativeProgress('Resetting app databases…', () => this.handleWipe('databases')))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:233:      .registerCommand('airFlutter.factoryResetApp', () => this.withNativeProgress('Resetting app data…', () => this.handleWipe('factory')))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:234:      .registerCommand('airFlutter.openStorageInspectorModal', (packageId?: string) => this.storageInspectorHandler.openModal(packageId))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:235:      .registerCommand('airFlutter.openDebugOverlaysModal', () => this.debugOverlaysHandler.openModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:236:      .registerCommand('airFlutter.toggleDebugPaint', () => this.debugOverlaysHandler.toggleOverlay('debugPaint'))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:237:      .registerCommand('airFlutter.togglePerformanceOverlay', () => this.debugOverlaysHandler.toggleOverlay('performanceOverlay'))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:238:      .registerCommand('airFlutter.toggleSlowAnimations', () => this.debugOverlaysHandler.toggleOverlay('slowAnimations'))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:239:      .registerCommand('airFlutter.toggleRepaintRainbow', () => this.debugOverlaysHandler.toggleOverlay('repaintRainbow'))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:240:      .registerCommand('airFlutter.openMockGpsModal', () => this.mockGpsHandler.openModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:241:      .registerCommand('airFlutter.openApkSizeModal', () => this.apkSizeHandler.openModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:242:      .registerCommand('airFlutter.openPubHealthModal', () => this.pubHealthHandler.openModal())
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:243:      .registerCommand('airFlutter.cleanCommentedCode', () => this.withNativeProgress('Scanning for commented-out Dart code…', () => this.codeCleanupHandler.runInteractiveCleanupQuickPick()))
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:244:      .registerCommand('airFlutter.openBuildRunner', async () => {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:246:        this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'build-runner' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:248:      .registerCommand('airFlutter.openIconSplashStudio', async () => {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:250:        this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'icon-splash' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:252:      .registerCommand('airFlutter.openDeviceEnvironment', async () => {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:254:        this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'device-env' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:256:      .registerCommand('airFlutter.openLocalizationStudio', async () => {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:258:        this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'localization' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:260:      .registerCommand('airFlutter.openSslDoctor', async () => {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:262:        this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'ssl-proxy' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:331:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:351:              this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:360:                this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: message.tab });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:418:              this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:908:            this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:949:      this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:979:      this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1005:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1034:            this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1045:            this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1096:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1159:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1176:          this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1195:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1217:    this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1240:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1245:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1263:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1298:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1302:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1306:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1329:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1333:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1337:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1341:        this.currentPanel.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1496:    this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1980:      this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:1986:      this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2002:    this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2027:      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2039:      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2051:      this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'success' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2067:    this.currentPanel?.webview.postMessage({ command: 'showToast', message, type: 'error' });
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2072:    this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:2163:    this.currentPanel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAgentHandler.ts:14:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAgentHandler.ts:31:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAgentHandler.ts:44:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAgentHandler.ts:55:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelApkSizeHandler.ts:30:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelApkSizeHandler.ts:48:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelApkSizeHandler.ts:56:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelApkSizeHandler.ts:64:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:21:      panel.webview.postMessage({ command: 'openAppIdentityModal', projectPath: initialPath });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:44:    this.ctx.getPanel()?.webview.postMessage({ command: 'openAppIdentityModal', projectPath: selectedPath });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:53:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityDetected', snapshot });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:56:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityDetected', snapshot: { projectPath: targetPath, error: message } });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:65:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityPlanned', edits });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:68:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityEditsError', message });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:103:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityApplied', result });
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:109:      this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityEditsError', message });
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:71:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:96:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:288:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:299:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:14:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:17:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:27:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:30:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:45:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:57:          this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:64:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:129:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:187:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: syncResult });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:222:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: freshReport });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:264:      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:317:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:327:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelBuildRunnerHandler.ts:15:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelBuildRunnerHandler.ts:23:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelBuildRunnerHandler.ts:79:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts:18:      this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts:20:      this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupReport', report });
+src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts:347:    this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupLoading', loading });
+src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts:416:    this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupError', message });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:23:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:41:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:51:      this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:56:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:65:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:80:        this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:85:      this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:91:      this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: true });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:94:        this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:101:        this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:106:      this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
+src/controllers/flutter-panel-controller/handlers/panelDebugOverlaysHandler.ts:24:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDebugOverlaysHandler.ts:36:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDebugOverlaysHandler.ts:52:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDebugOverlaysHandler.ts:67:    panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:27:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:47:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:58:      this.ctx.getPanel()?.webview.postMessage({ command: 'deepLinkDispatchError', message });
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:74:      this.ctx.getPanel()?.webview.postMessage({ command: 'deepLinkPresetsUpdated', presets: next });
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:78:      this.ctx.getPanel()?.webview.postMessage({ command: 'deepLinkDispatchError', message });
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:87:    this.ctx.getPanel()?.webview.postMessage({ command: 'deepLinkPresetsUpdated', presets: next });
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:94:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:103:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:115:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:128:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeviceEnvironmentHandler.ts:20:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeviceEnvironmentHandler.ts:30:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelDeviceEnvironmentHandler.ts:35:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelFlavorHandler.ts:15:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelFlavorHandler.ts:40:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelFlavorHandler.ts:52:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelFlavorHandler.ts:59:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:76:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:98:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:104:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:243:      this.ctx.getPanel()?.webview.postMessage({ command: 'iconStudioApplyCancelled' });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:279:        this.ctx.getPanel()?.webview.postMessage({ command: 'iconStudioApplyCancelled' });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:286:      this.ctx.getPanel()?.webview.postMessage({ command: 'iconStudioApplied', success: false, message: result.message });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:299:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:315:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:438:      this.ctx.getPanel()?.webview.postMessage({ command: 'iconSplashDeleteCancelled' });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:449:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:467:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:525:      this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplyCancelled' });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:553:        this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplyCancelled' });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:560:      this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplied', success: false, message: result.message });
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:570:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:585:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:636:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelLocalizationHandler.ts:17:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelLocalizationHandler.ts:27:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelLocalizationHandler.ts:32:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelLocalizationHandler.ts:102:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:56:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:78:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:142:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:153:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:182:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: false });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:196:        panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: false, declined: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:210:          panel.webview.postMessage({ command: 'mcpShowCompanionGuide', serverId });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:213:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: true, mainDartSkipped: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:222:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: true, alreadyWired: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:231:            panel.webview.postMessage({ command: 'mcpShowCompanionGuide', serverId });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:234:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: true, mainDartSkipped: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:251:      panel.webview.postMessage({ command: 'mcpShowCompanionGuide', serverId });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:252:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: true, mainDartSkipped: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:257:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: false, declined: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:272:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:282:      panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: false, error: msg });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:358:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:399:        panel?.webview.postMessage({ command: 'mcpWriteDone', cancelled: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:409:        panel?.webview.postMessage({ command: 'mcpWriteDone', cancelled: true });
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:465:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:497:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:32:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:46:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:55:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:65:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:74:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:86:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:99:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:109:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:118:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:19:      panel.webview.postMessage({ command: 'openProxyModal' });
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:41:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:51:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:71:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:38:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:48:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:58:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:67:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:76:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:153:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:168:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:215:          this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:227:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:246:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:258:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:292:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:317:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:344:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:354:    this.ctx.getPanel()?.webview.postMessage({ command: 'permissionCatalogError', message });
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:21:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:31:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:44:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:53:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:61:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:74:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:120:        this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:153:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:167:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:185:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:199:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelSigningKeyHandler.ts:10:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelSigningKeyHandler.ts:24:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelSigningKeyHandler.ts:35:      this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyCreated', result: generatedKey })
+src/controllers/flutter-panel-controller/handlers/panelSigningKeyHandler.ts:40:      this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyFailed', message })
+src/controllers/flutter-panel-controller/handlers/panelSslDoctorHandler.ts:16:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelSslDoctorHandler.ts:26:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelSslDoctorHandler.ts:31:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:35:    panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:66:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:75:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:83:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:90:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:104:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:113:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:120:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:127:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:157:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:185:      panel?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:199:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:208:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:215:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:222:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:241:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:250:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:257:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:264:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:17:      panel.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:39:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:66:    this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:75:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:81:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:115:      this.ctx.getPanel()?.webview.postMessage({
+src/controllers/flutter-panel-controller/views/modals/mcpHubModalHtml.ts:6: * markup; all state and server data arrive via postMessage from
+src/controllers/flutter-panel-controller/views/panelHtml.ts:461:                                    <button class="cmd" type="button" data-command="mcpHubModal" onclick="window.airFlutter.openMcpHubModal()">
+src/controllers/flutter-panel-controller/views/panelHtml.ts:723:                            <button type="button" class="asset-modal-close" id="assetImportCloseBtn" aria-label="Close import dialog" onclick="window.airFlutter.closeImportModal()">&times;</button>
+src/controllers/flutter-panel-controller/views/panelHtml.ts:745:                            <button type="button" class="btn btn-quiet" id="assetImportCancelBtn" onclick="window.airFlutter.closeImportModal()">Cancel</button>
+src/controllers/flutter-panel-controller/views/panelHtml.ts:925:            // resolve against window.airFlutter, and a deferred definition is
+src/controllers/flutter-panel-controller/views/panelHtml.ts:928:            window.airFlutter = {
+src/controllers/flutter-panel-controller/views/panelHtml.ts:929:                // The real webview instance is exposed as window.airFlutterApp
+src/controllers/flutter-panel-controller/views/panelHtml.ts:935:                        window.vscode.postMessage({
+src/controllers/flutter-panel-controller/views/panelHtml.ts:943:                        window.vscode.postMessage({ command: 'stopMirroring' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:963:                        window.vscode.postMessage({ command: 'toggleScreenRecording' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:976:                    const app = window.airFlutterApp;
+src/controllers/flutter-panel-controller/views/panelHtml.ts:982:                        window.vscode.postMessage({ command: 'openStorageInspectorModal', packageId: packageId });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:998:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'debugPaint' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1001:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'performanceOverlay' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1004:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'slowAnimations' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1007:                    if (window.vscode) window.vscode.postMessage({ command: 'toggleDebugOverlay', overlay: 'repaintRainbow' });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1010:                    const app = window.airFlutterApp;
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1016:                        window.vscode.postMessage({ command: 'selectTab', tab: tabName });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1023:                    const app = window.airFlutterApp;
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1037:                 * @param method  method name on window.airFlutterApp
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1041:                    const app = window.airFlutterApp;
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1047:                        window.vscode.postMessage({ command: command });
+src/controllers/flutter-panel-controller/views/panelHtml.ts:1054:                    window.vscode.postMessage({ command: 'showTroubleshootingGuide' });
+src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts:291:                vscode.postMessage({
+src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts:297:                vscode.postMessage({
+src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts:304:                    window.vscode.postMessage({
+src/controllers/sidebar-controller/index.ts:109:    this.view?.webview.postMessage({
+src/controllers/sidebar-controller/index.ts:118:    this.view?.webview.postMessage({ command: 'mirroringState', ...state })
+src/controllers/sidebar-controller/index.ts:206:        this.view?.webview.postMessage({
+src/controllers/sidebar-controller/index.ts:1118:    void this.view?.webview.postMessage(message)
+src/controllers/status-bar-controller/index.ts:28:    this.registerCommand('airFlutter.quickConnect', () => this.quickConnect())
+src/features/compatibility/index.ts:51:      vscode.commands.registerCommand('airFlutter.runCompatDoctor', async (targetPath?: string) => {
+src/features/compatibility/index.ts:57:      vscode.commands.registerCommand('airFlutter.upgradeBuildStack', async (targetPath?: string) => {
+src/infra/extension/ExtensionController.ts:27:  async registerCommands(commands: []) {
+src/infra/extension/ExtensionController.ts:29:      this.registerCommand(name, callback)
+src/infra/extension/ExtensionController.ts:32:  registerCommand(name: string, callback: (...args: any[]) => any) {
+src/infra/extension/ExtensionController.ts:33:    const subscription = commands.registerCommand(name, callback)
+src/infra/extension/IExtController.ts:13:  registerCommand(name, callback): IExtController
+src/mcp/index.ts:29:      vscode.commands.registerCommand('airFlutter.openMcpHubWizard', async () => {
+src/mcp/index.ts:35:      vscode.commands.registerCommand('airFlutter.showMcpCatalog', async () => {
+src/mcp/index.ts:41:      vscode.commands.registerCommand('airFlutter.checkMcpPrerequisites', async () => {
+test/test-app-identity-dom.js:23:const panel = { webview: { cspSource: 'x', asWebviewUri: (u) => ({ toString: () => 'file:///' + u.fsPath.replace(/\\/g, '/') }), postMessage: () => {} } };
+test/test-app-identity-dom.js:36:html = html.replace('<script>', '<script>window.acquireVsCodeApi = function () { return { postMessage: function (m) { if (window.__post) window.__post(m); }, getState: function(){return {};}, setState: function(){} }; };</script><script>');
+test/test-asset-preview-roots.js:54:  postMessage: () => {}
+test/test-emulator-support.js:122:  window.acquireVsCodeApi = () => ({ postMessage: () => {}, getState: () => ({}), setState: () => {} });
+test/test-mcp-dom.js:59:  postMessage: (msg) => { hostInbox.push(msg); },
+test/test-mcp-dom.js:78:  window.airFlutter = {
+test/test-mcp-dom.js:81:        window.vscode.postMessage({ command: 'openMcpHubModal' });
+test/test-mcp-dom.js:93:      if (window.vscode) window.vscode.postMessage(Object.assign({ command }, data || {}));
+test/test-mcp-dom.js:141:  typeof window.airFlutter.openMcpHubModal === 'function'
+test/test-mcp-dom.js:144:window.airFlutter.openMcpHubModal();
+test/test-mcp-hub.ts:1117:  const panelOwns = panelController.includes("registerCommand('airFlutter.openMcpHub'");
+test/test-mcp-hub.ts:1118:  const moduleOwns = mcpModule.includes("registerCommand('airFlutter.openMcpHub'");
+test/test-mcp-loadorder-vsix.js:38:const panel = { webview: { cspSource: 'x', asWebviewUri: (u) => ({ toString: () => 'file:///' + u.fsPath.replace(/\\/g, '/') }), postMessage: () => {} } };
+test/test-mcp-loadorder-vsix.js:61:  w.acquireVsCodeApi = () => ({ postMessage: () => {}, getState: () => ({}), setState: () => {} });
+test/test-mcp-loadorder.js:27:const panel = { webview: { cspSource: 'x', asWebviewUri: (u) => ({ toString: () => 'file:///' + u.fsPath.replace(/\\/g, '/') }), postMessage: () => {} } };
+test/test-mcp-loadorder.js:48:w.acquireVsCodeApi = () => ({ postMessage: () => {}, getState: () => ({}), setState: () => {} });
+test/test-mcp-loadorder.js:60:  ok('window.airFlutter bridge exists', Boolean(w.airFlutter));
+test/test-mcp-loadorder.js:61:  ok('window.airFlutterApp real instance exists', Boolean(w.airFlutterApp));
+test/test-mcp-loadorder.js:66:    'bridge.delegate resolves window.airFlutterApp.openMcpHub',
+test/test-mcp-loadorder.js:74:  // Exercise the real inline handler. It must address window.airFlutter
+test/test-mcp-loadorder.js:96:  // The previous implementation defined window.airFlutter inside a
+test/test-mcp-loadorder.js:116:      'window.airFlutter is defined before DOMContentLoaded',
+test/test-mcp-loadorder.js:117:      Boolean(dom2.window.airFlutter),
+test/test-mcp-loadorder.js:118:      typeof dom2.window.airFlutter
+test/test-mcp-loadorder.js:121:      'window.airFlutter.openMcpHubModal is callable immediately',
+test/test-mcp-loadorder.js:122:      dom2.window.airFlutter && typeof dom2.window.airFlutter.openMcpHubModal === 'function'
+test/test-mcp-panel-button.js:40:    postMessage: () => {},
+test/test-mcp-panel-button.js:78:      postMessage: (m) => posted.push(m),
+test/test-mcp-panel-button.js:106:  return fn.call(window.airFlutter);
+test/test-mcp-panel-button.js:121:  ok('airFlutter bridge exists', Boolean(window.airFlutter));
+test/test-mcp-panel-button.js:122:  ok('real webview instance exposed as window.airFlutterApp', Boolean(window.airFlutterApp));
+test/test-mcp-panel-button.js:130:  const app = window.airFlutterApp;
+test/test-mcp-panel-button.js:131:  ok('window.airFlutterApp exists', Boolean(app));
+test/test-mcp-panel-button.js:141:    'button onclick explicitly calls window.airFlutter.openMcpHubModal()',
+test/test-mcp-panel-button.js:142:    onclick === 'window.airFlutter.openMcpHubModal()',
+test/test-mcp-panel-button.js:146:  if (!window.airFlutter) {
+test/test-mcp-panel-button.js:171:  ok('bridge delegated to window.airFlutterApp.openMcpHub()', delegateCalled);
+test/test-mcp-regression.js:110:  (s) => s.replace('window.airFlutterApp = airFlutter;', '// removed'),
+test/test-mcp-regression.js:120:      "if (window.vscode) { window.vscode.postMessage({ command: 'openMcpHubModal' }); }"
+test/test-mcp-regression.js:137:      'window.airFlutter = {',
+test/test-mcp-regression.js:138:      "window.addEventListener('DOMContentLoaded', () => { window.airFlutter = {"
+test/test-mcp-vsix.js:72:  ok('air-flutter.js exposes window.airFlutterApp', webview.includes('window.airFlutterApp = airFlutter'));
+test/test-mcp-vsix.js:94:    panelHtml.includes('onclick=\"window.airFlutter.openMcpHubModal()\"')
+test/test-mcp-vsix.js:99:  const bridgeIdx = panelHtml.indexOf('window.airFlutter = {');
+test/test-mcp-vsix.js:100:  ok('window.airFlutter is assigned before any DOMContentLoaded handler',
+test/test-mcp-vsix.js:108:    panelHtml.indexOf('window.airFlutter = {'),
+test/test-network-reset-defaults.js:221:  sWindow.acquireVsCodeApi = () => ({ postMessage: m => posted.push(m), getState: () => ({}), setState: () => {} });
+test/test-offline-mode-toggle.js:70:  postMessage() {},
+test/test-offline-mode-toggle.js:80:sidebarDom.window.postMessage({ command: 'offlineState', isOffline: true }, '*');
+test/test-offline-mode-toggle.js:82:// In JSDOM, event loop may take a tick for postMessage
+test/test-offline-mode-toggle.js:122:  sidebarDom.window.postMessage({ command: 'offlineState', isOffline: false }, '*');
+test/test-panel-initial-loading-dom.js:39:    window.acquireVsCodeApi = () => ({ postMessage: message => postedMessages.push(message) });
+test/test-panel-initial-loading-dom.js:53:dom.window.airFlutterApp.handleMessage({
+test/test-panel-nav.js:37:  window.vscode = { postMessage: () => {} };
+test/test-panel-refresh-button.js:36:  window.vscode = { postMessage: () => {} };
+test/test-panel-tabs-click.js:31:    postMessage: () => {},
+test/test-sidebar-tool-filter.js:34:window.acquireVsCodeApi = () => ({ postMessage: () => {}, getState: () => ({}), setState: () => {} });

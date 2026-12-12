@@ -1,0 +1,478 @@
+src/config/command-registry.ts:6:export interface AirFlutterCommand {
+src/config/command-registry.ts:13:export const FLUTTER_FLY_COMMANDS: AirFlutterCommand[] = [
+src/config/command-registry.ts:302:export function getCommandsByCategory(category: string): AirFlutterCommand[] {
+src/config/command-registry.ts:309:export function getAllCommandIds(): string[] {
+src/config/command-registry.ts:316:export function findCommandById(id: string): AirFlutterCommand | undefined {
+src/config/global-state-keys.ts:4:export function allPackages() {
+src/config/global-state-keys.ts:7:export function lastUsedIP() {
+src/config/global-state-keys.ts:10:export function lastUsedPort() {
+src/config/global-state-keys.ts:13:export function customADBPathKey() {
+src/config/global-state-keys.ts:16:export function localhostBridgeRules() {
+src/controllers/adb-controller/ADBBaseController.ts:5:export class ADBBaseController extends ExtController {
+src/controllers/adb-controller/index.ts:9:export class ADBCommandsController extends ADBBaseController {
+src/controllers/adb-path-controller/index.ts:8:export class ADBPathController extends ADBBaseController {
+src/controllers/bug-report-controller/index.ts:10:export class BugReportController extends ExtController {
+src/controllers/firebase-controller/index.ts:7:export class FirebaseController extends ADBBaseController {
+src/controllers/flutter-controller/index.ts:4:export class FlutterCommandsController extends ADBBaseController {
+src/controllers/flutter-panel-controller/FlutterPanelController.ts:70:export class FlutterPanelController extends ADBBaseController {
+src/controllers/flutter-panel-controller/handlers/panelAgentHandler.ts:6:export class PanelAgentHandler {
+src/controllers/flutter-panel-controller/handlers/panelApkSizeHandler.ts:5:export class PanelApkSizeHandler {
+src/controllers/flutter-panel-controller/handlers/panelAppIdentityHandler.ts:13:export class PanelAppIdentityHandler {
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:9:export interface PanelAppStateContext extends PanelHandlerContext {
+src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts:34:export class PanelAppStateHandler {
+src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts:7:export class PanelAssetHandler {
+src/controllers/flutter-panel-controller/handlers/panelBuildRunnerHandler.ts:6:export class PanelBuildRunnerHandler {
+src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts:12:export class PanelCodeCleanupHandler {
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:6:export interface PanelHandlerContext {
+src/controllers/flutter-panel-controller/handlers/panelCompatHandler.ts:15:export class PanelCompatHandler {
+src/controllers/flutter-panel-controller/handlers/panelDebugOverlaysHandler.ts:9:export class PanelDebugOverlaysHandler {
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:7:export interface DeepLinkPreset {
+src/controllers/flutter-panel-controller/handlers/panelDeepLinkHandler.ts:13:export class PanelDeepLinkHandler {
+src/controllers/flutter-panel-controller/handlers/panelDeviceEnvironmentHandler.ts:5:export class PanelDeviceEnvironmentHandler {
+src/controllers/flutter-panel-controller/handlers/panelFlavorHandler.ts:7:export class PanelFlavorHandler {
+src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts:24:export class PanelIconSplashHandler {
+src/controllers/flutter-panel-controller/handlers/panelLocalizationHandler.ts:6:export class PanelLocalizationHandler {
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:42:export class PanelMcpHandler {
+src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts:509:export function buildCompanionGuideMarkdown(
+src/controllers/flutter-panel-controller/handlers/panelMockGpsHandler.ts:8:export class PanelMockGpsHandler {
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:6:export interface PanelDeviceContext extends PanelHandlerContext {
+src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts:12:export class PanelNetworkHandler {
+src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts:18:export class PanelPermissionHandler {
+src/controllers/flutter-panel-controller/handlers/panelPubHealthHandler.ts:7:export class PanelPubHealthHandler {
+src/controllers/flutter-panel-controller/handlers/panelSigningKeyHandler.ts:5:export class PanelSigningKeyHandler {
+src/controllers/flutter-panel-controller/handlers/panelSslDoctorHandler.ts:5:export class PanelSslDoctorHandler {
+src/controllers/flutter-panel-controller/handlers/panelStorageInspectorHandler.ts:10:export class PanelStorageInspectorHandler {
+src/controllers/flutter-panel-controller/handlers/panelWorkflowHandler.ts:9:export class PanelWorkflowHandler {
+src/controllers/flutter-panel-controller/index.ts:1:export { FlutterPanelController } from './FlutterPanelController';
+src/controllers/flutter-panel-controller/views/modals/agentScaffoldModalHtml.ts:1:export function getAgentScaffoldModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/apkSizeModalHtml.ts:1:export function getApkSizeModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/appIdentityModalHtml.ts:1:export function getAppIdentityModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/compatDoctorModalHtml.ts:5:export function getCompatDoctorModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/debugOverlaysModalHtml.ts:1:export function getDebugOverlaysModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/flavorsModalHtml.ts:1:export function getFlavorsModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/mcpHubModalHtml.ts:10:export function getMcpHubModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/mirrorSetupModalHtml.ts:1:export function getMirrorSetupModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/mockGpsModalHtml.ts:1:export function getMockGpsModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/proxyModalHtml.ts:1:export function getProxyModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/pubHealthModalHtml.ts:1:export function getPubHealthModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/signingKeyModalHtml.ts:1:export function getSigningKeyModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/storageInspectorModalHtml.ts:1:export function getStorageInspectorModalHtml(): string {
+src/controllers/flutter-panel-controller/views/modals/workflowModalHtml.ts:1:export function getWorkflowModalHtml(): string {
+src/controllers/flutter-panel-controller/views/panelHtml.ts:27:export function getPanelWebviewContent(
+src/controllers/flutter-panel-controller/views/tabs/buildRunnerViewHtml.ts:1:export function getBuildRunnerViewHtml(): string {
+src/controllers/flutter-panel-controller/views/tabs/deviceEnvironmentViewHtml.ts:1:export function getDeviceEnvironmentViewHtml(): string {
+src/controllers/flutter-panel-controller/views/tabs/iconSplashViewHtml.ts:3:export function getIconSplashViewHtml(): string {
+src/controllers/flutter-panel-controller/views/tabs/iconSplashViewHtml.ts:65:                            <li>The final iOS export must be opaque; alpha is flattened onto the chosen background.</li>
+src/controllers/flutter-panel-controller/views/tabs/iconSplashViewHtml.ts:122:                        <div data-check="ios-alpha"><i class="fas fa-circle"></i><span>iOS export will be fully opaque</span></div>
+src/controllers/flutter-panel-controller/views/tabs/localizationViewHtml.ts:1:export function getLocalizationViewHtml(): string {
+src/controllers/flutter-panel-controller/views/tabs/sslDoctorViewHtml.ts:1:export function getSslDoctorViewHtml(): string {
+src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts:8:export function getTroubleshootingContent(context: vscode.ExtensionContext, panel: vscode.WebviewPanel): string {
+src/controllers/sidebar-controller/index.ts:43:export class SidebarController {
+src/controllers/sidebar-controller/sidebarHtml.ts:7:export function getSidebarWebviewHtml(
+src/controllers/status-bar-controller/index.ts:5:export class StatusBarController extends ADBBaseController {
+src/domain/adb-path-manager/index.ts:3:export class ADBPathManager {
+src/domain/adb-resolver/adb-path.ts:3:export const getAndroidStudioPath = ({ osType, homeDir }) => {
+src/domain/adb-resolver/adb-path.ts:22:export const getCommonADBPaths = ({ osType, homeDir }): string[] => {
+src/domain/adb-resolver/index.ts:7:export class ADBResolver {
+src/domain/adb-resolver/index.ts:143:export class ADBNotFoundError extends Error {
+src/domain/adb-wrapper/adb-commands.ts:2:export default {
+src/domain/adb-wrapper/adb-messages.ts:2:export default {
+src/domain/adb-wrapper/adb-returns.ts:2:export default {
+src/domain/adb-wrapper/index.ts:14:export class ADBConnection extends ConsoleInterfaceChannel {
+src/domain/adb-wrapper/index.ts:202:export class ADBInterfaceError extends Error {
+src/domain/adb-wrapper/index.ts:208:export class ADBInterfaceException extends Error {
+src/domain/adb-wrapper/ip-helpers.ts:4:export class IPHelpers {
+src/domain/agent-scaffolder/generators.ts:16:export function formatYamlString(value: string): string {
+src/domain/agent-scaffolder/generators.ts:24:export function generateAgentMarkdown(
+src/domain/agent-scaffolder/generators.ts:119:export function generateTeamWorkflow(
+src/domain/agent-scaffolder/index.ts:5:export * from './types';
+src/domain/agent-scaffolder/index.ts:16:export class AgentScaffolder {
+src/domain/agent-scaffolder/roles.ts:3:export interface RoleDefinition {
+src/domain/agent-scaffolder/roles.ts:16:export interface AntigravityToolMeta {
+src/domain/agent-scaffolder/roles.ts:26:export const ANTIGRAVITY_SUPPORTED_TOOLS: Record<string, AntigravityToolMeta> = {
+src/domain/agent-scaffolder/roles.ts:104:export const ANTIGRAVITY_TOOL_ALIASES: Record<string, string> = {
+src/domain/agent-scaffolder/roles.ts:135:export function sanitizeAntigravityTools(rawTools: string[]): string[] {
+src/domain/agent-scaffolder/roles.ts:166:export function getToolList(
+src/domain/agent-scaffolder/roles.ts:340:export function getRoleDefinition(
+src/domain/agent-scaffolder/roles.ts:501:export function generateToolsTable(
+src/domain/agent-scaffolder/types.ts:1:export type AgentRole =
+src/domain/agent-scaffolder/types.ts:10:export type AgentFramework = 'antigravity' | 'herdr' | 'crewai' | 'generic';
+src/domain/agent-scaffolder/types.ts:12:export type ToolAccessLevel = 'read_only' | 'standard' | 'full' | 'custom';
+src/domain/agent-scaffolder/types.ts:14:export type ScaffoldContentMode = 'fully_populated' | 'blank_template';
+src/domain/agent-scaffolder/types.ts:16:export type GenerationMode = 'single' | 'team';
+src/domain/agent-scaffolder/types.ts:18:export interface CustomAgentDetails {
+src/domain/agent-scaffolder/types.ts:32:export interface AgentScaffoldOptions {
+src/domain/agent-scaffolder/types.ts:49:export interface AgentScaffoldResult {
+src/domain/android-device-manager/deviceParser.ts:8:export class DeviceParser {
+src/domain/android-device-manager/index.ts:10:export * from './types'
+src/domain/android-device-manager/index.ts:23:export class AndroidDeviceManager {
+src/domain/android-device-manager/networkUtils.ts:3:export class NetworkUtils {
+src/domain/android-device-manager/types.ts:1:export type AndroidDeviceState = 'device' | 'offline' | 'unauthorized';
+src/domain/android-device-manager/types.ts:2:export type AndroidDeviceTransport = 'usb' | 'wireless' | 'emulator';
+src/domain/android-device-manager/types.ts:4:export interface AndroidDevice {
+src/domain/android-device-manager/types.ts:11:export interface WirelessConnectionResult {
+src/domain/android-device-manager/types.ts:17:export interface NetworkDevice {
+src/domain/android-device-manager/types.ts:23:export interface CommandResult {
+src/domain/android-device-manager/types.ts:28:export interface StateStorage {
+src/domain/android-permission-manager/index.ts:18:export {
+src/domain/android-permission-manager/index.ts:31:export interface AndroidPermissionDefinition {
+src/domain/android-permission-manager/index.ts:46:export interface AndroidPermissionState {
+src/domain/android-permission-manager/index.ts:51:export interface AndroidPermissionInjectionResult extends AndroidPermissionState {
+src/domain/android-permission-manager/index.ts:56:export interface AndroidPermissionRemovalResult extends AndroidPermissionState {
+src/domain/android-permission-manager/index.ts:61:export const ANDROID_PERMISSION_CATALOG: readonly AndroidPermissionDefinition[] = PERMISSION_CATALOG
+src/domain/android-permission-manager/index.ts:79:export interface IosPermissionDefinition {
+src/domain/android-permission-manager/index.ts:91:export interface IosPermissionState {
+src/domain/android-permission-manager/index.ts:97:export interface IosPermissionInjectionResult extends IosPermissionState {
+src/domain/android-permission-manager/index.ts:102:export interface IosPermissionRemovalResult extends IosPermissionState {
+src/domain/android-permission-manager/index.ts:107:export const IOS_PERMISSION_CATALOG: readonly IosPermissionDefinition[] = PERMISSION_CATALOG
+src/domain/android-permission-manager/index.ts:122:export class IosPermissionManager {
+src/domain/android-permission-manager/index.ts:279:export class AndroidPermissionManager {
+src/domain/android-permission-manager/index.ts:400:export interface DeviceRuntimePermission {
+src/domain/android-permission-manager/index.ts:406:export class AndroidRuntimePermissionService {
+src/domain/android-permission-manager/permissionCatalog.ts:1:export type PlatformType = 'android' | 'ios' | 'both';
+src/domain/android-permission-manager/permissionCatalog.ts:3:export type AndroidProtectionLevel = 'normal' | 'dangerous' | 'signature' | 'special';
+src/domain/android-permission-manager/permissionCatalog.ts:5:export interface PermissionItem {
+src/domain/android-permission-manager/permissionCatalog.ts:23:export interface PermissionCategory {
+src/domain/android-permission-manager/permissionCatalog.ts:31:export const PERMISSION_CATALOG: PermissionCategory[] = [
+src/domain/android-permission-manager/permissionCatalog.ts:853:export function getAllPermissionItems(): PermissionItem[] {
+src/domain/android-permission-manager/permissionCatalog.ts:857:export function findPermissionByAndroidName(androidManifestName: string): PermissionItem | undefined {
+src/domain/android-permission-manager/permissionCatalog.ts:861:export function findPermissionByIosKey(iosKey: string): PermissionItem | undefined {
+src/domain/android-permission-manager/permissionCatalog.ts:865:export interface PermissionCategorySummary {
+src/domain/android-permission-manager/permissionCatalog.ts:873:export function getPermissionCategories(platform?: 'android' | 'ios' | 'all'): PermissionCategorySummary[] {
+src/domain/apk-size-analyzer/index.ts:5:export type FileCategory = 'native_lib' | 'dex_code' | 'assets' | 'resources' | 'other';
+src/domain/apk-size-analyzer/index.ts:7:export interface ApkFileEntry {
+src/domain/apk-size-analyzer/index.ts:15:export interface CategorySummary {
+src/domain/apk-size-analyzer/index.ts:22:export interface AbiSummary {
+src/domain/apk-size-analyzer/index.ts:28:export interface ApkAnalysisReport {
+src/domain/apk-size-analyzer/index.ts:39:export class ApkSizeAnalyzerService {
+src/domain/app-identity-studio/index.ts:19:export type IdentityPlatform = 'android' | 'ios' | 'macos' | 'windows' | 'linux' | 'web';
+src/domain/app-identity-studio/index.ts:21:export const IDENTITY_PLATFORMS: IdentityPlatform[] = ['android', 'ios', 'macos', 'windows', 'linux', 'web'];
+src/domain/app-identity-studio/index.ts:24:export interface PlannedEdit {
+src/domain/app-identity-studio/index.ts:38:export interface PlatformIdentity {
+src/domain/app-identity-studio/index.ts:54:export interface IdentitySnapshot {
+src/domain/app-identity-studio/index.ts:65:export interface ApplyIdentityRequest {
+src/domain/app-identity-studio/index.ts:76:export interface ApplyIdentityResult {
+src/domain/app-identity-studio/index.ts:96:export class AppIdentityStudio {
+src/domain/app-state-wiper/index.ts:9:export interface InstalledPackage {
+src/domain/app-state-wiper/index.ts:18:export type WipeOperation = 'cache' | 'databases' | 'factory' | 'all-data'
+src/domain/app-state-wiper/index.ts:20:export interface WipeResult {
+src/domain/app-state-wiper/index.ts:62:export class AppStateWiper {
+src/domain/asset-assistant/index.ts:9:export const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.woff', '.woff2']);
+src/domain/asset-assistant/index.ts:21:export type AssetKind = 'image' | 'svg' | 'font' | 'other';
+src/domain/asset-assistant/index.ts:22:export type AssetWarningCode = 'heavy' | 'spaces' | 'non-standard-format';
+src/domain/asset-assistant/index.ts:24:export interface FontDetails {
+src/domain/asset-assistant/index.ts:30:export interface AssetVariant {
+src/domain/asset-assistant/index.ts:37:export interface AssetFile {
+src/domain/asset-assistant/index.ts:52:export interface AssetScanResult {
+src/domain/asset-assistant/index.ts:62:export interface GenerateResult {
+src/domain/asset-assistant/index.ts:79:export class AssetAssistant {
+src/domain/bug-report-packager/index.ts:8:export interface DeviceDiagnostics {
+src/domain/bug-report-packager/index.ts:17:export interface BugReportResult {
+src/domain/bug-report-packager/index.ts:24:export interface DiagnosticRunner {
+src/domain/bug-report-packager/index.ts:29:export class AdbDiagnosticRunner implements DiagnosticRunner {
+src/domain/bug-report-packager/index.ts:108:export class BugReportPackager {
+src/domain/build-runner/index.ts:5:export interface BuildRunnerOptions {
+src/domain/build-runner/index.ts:12:export interface BuildRunnerStatus {
+src/domain/build-runner/index.ts:18:export type LogListener = (chunk: string, isError: boolean) => void;
+src/domain/build-runner/index.ts:19:export type StatusListener = (status: BuildRunnerStatus) => void;
+src/domain/build-runner/index.ts:21:export class BuildRunnerService {
+src/domain/code-cleanup-assistant/commentedCodeDetector.ts:6:export interface CommentBlockRange {
+src/domain/code-cleanup-assistant/commentedCodeDetector.ts:17:export interface DetectedCommentedCodeBlock {
+src/domain/code-cleanup-assistant/commentedCodeDetector.ts:46:export interface DetectorOptions {
+src/domain/code-cleanup-assistant/commentedCodeDetector.ts:154:export class CommentedCodeBlockDetector {
+src/domain/code-cleanup-assistant/index.ts:11:export {
+src/domain/code-cleanup-assistant/index.ts:28:export type CleanupFindingKind = 'dead-code' | 'unused-declaration' | 'commented-code';
+src/domain/code-cleanup-assistant/index.ts:30:export interface CodeCleanupFinding {
+src/domain/code-cleanup-assistant/index.ts:48:export interface UnusedDartFile {
+src/domain/code-cleanup-assistant/index.ts:54:export interface UnusedPackage {
+src/domain/code-cleanup-assistant/index.ts:62:export interface CodeCleanupReport {
+src/domain/code-cleanup-assistant/index.ts:82:export class CodeCleanupAssistant {
+src/domain/console/console-interface-channel/index.ts:4:export class ConsoleInterfaceChannel {
+src/domain/console/console-interface-channel/index.ts:17:export function isValidReturn(output: string, expected: string): boolean {
+src/domain/console/console-interface/console-interface-mock.ts:7:export class ConsoleInterfaceMock implements IConsoleInterface {
+src/domain/console/console-interface/iconsole-interface.ts:3:export interface IConsoleInterface {
+src/domain/console/console-interface/index.ts:4:export class ConsoleInterface implements IConsoleInterface {
+src/domain/deep-link-intent-studio/index.ts:5:export interface DeepLinkSuggestion {
+src/domain/deep-link-intent-studio/index.ts:12:export interface IntentDispatchRequest {
+src/domain/deep-link-intent-studio/index.ts:18:export interface PushNotificationPayload {
+src/domain/deep-link-intent-studio/index.ts:25:export interface PushDispatchRequest {
+src/domain/deep-link-intent-studio/index.ts:31:export interface IntentDispatchResult {
+src/domain/deep-link-intent-studio/index.ts:44:export type IntentProcessRunner = (
+src/domain/deep-link-intent-studio/index.ts:53:export interface DeepLinkStateStore {
+src/domain/deep-link-intent-studio/index.ts:59:export class DeepLinkHistory {
+src/domain/deep-link-intent-studio/index.ts:77:export class DeepLinkIntentStudio {
+src/domain/device-environment/index.ts:3:export interface DeviceEnvironmentState {
+src/domain/device-environment/index.ts:13:export class DeviceEnvironmentService {
+src/domain/device-kind/index.ts:9:export type DeviceKind = 'emulator' | 'wireless' | 'usb'
+src/domain/device-kind/index.ts:12:export function isEmulatorSerial(serial: string): boolean {
+src/domain/device-kind/index.ts:17:export function isWirelessSerial(serial: string): boolean {
+src/domain/device-kind/index.ts:22:export function deviceKindOf(serial: string): DeviceKind {
+src/domain/device-tools/index.ts:9:export interface DeviceInfoSnapshot {
+src/domain/device-tools/index.ts:35:export class DeviceToolsService {
+src/domain/device-tools/index.ts:385:export type SpawnedLogcat = {
+src/domain/firebase-channel/firebase-commands.ts:2:export function SHELL_SETPROP_FIREBASE_ANALYTICS(package_name = '') {
+src/domain/firebase-channel/firebase-commands.ts:6:export function DISABLE_FIREBASE_ANALYTICS() {
+src/domain/firebase-channel/index.ts:8:export class FirebaseManagerChannel extends ConsoleInterfaceChannel {
+src/domain/flavor-manager/index.ts:5:export interface FlavorInfo {
+src/domain/flavor-manager/index.ts:10:export interface FlavorDetectionResult {
+src/domain/flavor-manager/index.ts:17:export class FlavorManager {
+src/domain/flutter-debug-overlays/index.ts:1:export interface FlutterOverlaysState {
+src/domain/flutter-debug-overlays/index.ts:9:export type FlutterOverlayType = keyof FlutterOverlaysState;
+src/domain/flutter-debug-overlays/index.ts:11:export interface OverlayToggleResult {
+src/domain/flutter-debug-overlays/index.ts:18:export const OVERLAY_HOTKEYS: Record<FlutterOverlayType, { key: string; name: string; description: string }> = {
+src/domain/flutter-debug-overlays/index.ts:46:export class FlutterDebugOverlaysService {
+src/domain/icon-splash-studio/index.ts:6:export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
+src/domain/icon-splash-studio/index.ts:8:export interface IconDensityData {
+src/domain/icon-splash-studio/index.ts:13:export type IconAppearance = 'default' | 'dark' | 'tinted';
+src/domain/icon-splash-studio/index.ts:15:export interface IosIconData {
+src/domain/icon-splash-studio/index.ts:29:export interface NativeIconPayload {
+src/domain/icon-splash-studio/index.ts:36:export interface LauncherIconsConfigOptions {
+src/domain/icon-splash-studio/index.ts:86:export interface NativeSplashConfigOptions {
+src/domain/icon-splash-studio/index.ts:96:export interface LauncherIconsWebConfig {
+src/domain/icon-splash-studio/index.ts:104:export interface LauncherIconsWindowsConfig {
+src/domain/icon-splash-studio/index.ts:112:export interface LauncherIconsMacosConfig {
+src/domain/icon-splash-studio/index.ts:122:export interface LauncherIconsConfig {
+src/domain/icon-splash-studio/index.ts:144:export interface Android12Config {
+src/domain/icon-splash-studio/index.ts:160:export interface SplashConfig {
+src/domain/icon-splash-studio/index.ts:217:export interface IconStudioApplyOptions {
+src/domain/icon-splash-studio/index.ts:278:export interface IconStudioApplyResult {
+src/domain/icon-splash-studio/index.ts:299:export interface SplashStudioApplyOptions {
+src/domain/icon-splash-studio/index.ts:344:export type ConfigTarget = 'pubspec' | 'file';
+src/domain/icon-splash-studio/index.ts:351:export interface ConfigConflict {
+src/domain/icon-splash-studio/index.ts:375:export type SplashBackgroundFit = 'cover' | 'contain' | 'center';
+src/domain/icon-splash-studio/index.ts:377:export type SplashCornerMode = 'original' | 'uniform' | 'custom';
+src/domain/icon-splash-studio/index.ts:379:export interface SplashCornerRadii {
+src/domain/icon-splash-studio/index.ts:386:export type IconBackgroundMode = 'color' | 'gradient' | 'image';
+src/domain/icon-splash-studio/index.ts:388:export interface GradientStopRecord {
+src/domain/icon-splash-studio/index.ts:398:export interface IconAssetRecord {
+src/domain/icon-splash-studio/index.ts:430:export interface IconAppearanceSlotRecord {
+src/domain/icon-splash-studio/index.ts:437:export interface SplashAssetRecord {
+src/domain/icon-splash-studio/index.ts:473:export interface IconSplashState {
+src/domain/icon-splash-studio/index.ts:479:export interface DiscoveredProjectIcon {
+src/domain/icon-splash-studio/index.ts:491:export interface DiscoveredProjectSplash {
+src/domain/icon-splash-studio/index.ts:504:export interface DiscoveredProjectAssets {
+src/domain/icon-splash-studio/index.ts:522:export class IconSplashStudioService {
+src/domain/icon-splash-studio/index.ts:1206:        throw new Error(`iOS ${appearance} export must contain the complete AppIcon asset catalog.`);
+src/domain/local-toolchain/index.ts:19:export type FlutterSource = 'fvm' | 'configured' | 'path'
+src/domain/local-toolchain/index.ts:20:export type JavaSource = 'flutter-config' | 'flutter-doctor' | 'java-home' | 'android-studio' | 'path'
+src/domain/local-toolchain/index.ts:22:export interface LocalFlutterToolchain {
+src/domain/local-toolchain/index.ts:28:export interface LocalJavaToolchain {
+src/domain/local-toolchain/index.ts:36:export interface LocalToolchainResult {
+src/domain/local-toolchain/index.ts:41:export interface CommandResult {
+src/domain/local-toolchain/index.ts:47:export type CommandRunner = (command: string, args: string[], timeoutMs: number) => Promise<CommandResult>
+src/domain/local-toolchain/index.ts:49:export interface LocalToolchainOptions {
+src/domain/local-toolchain/index.ts:100:export function parseFlutterMachineJson(raw: string): { version: string | null; channel: string | null } | null {
+src/domain/local-toolchain/index.ts:119:export function parseFlutterVersionText(raw: string): { version: string | null; channel: string | null } | null {
+src/domain/local-toolchain/index.ts:130:export function parseFlutterConfigJdkDir(raw: string): string | null {
+src/domain/local-toolchain/index.ts:139:export function parseFlutterDoctorJavaBinary(raw: string): string | null {
+src/domain/local-toolchain/index.ts:147:export function parseFlutterDoctorJavaVersion(raw: string): { version: string; fullVersion: string } | null {
+src/domain/local-toolchain/index.ts:156:export function parseJavaVersionText(raw: string): { version: string; fullVersion: string } | null {
+src/domain/local-toolchain/index.ts:203:export class LocalToolchainDetector {
+src/domain/localhost-bridge/index.ts:4:export const LOCALHOST_BRIDGE_PRESETS = [3000, 5000, 5001, 8000, 8080, 1337] as const
+src/domain/localhost-bridge/index.ts:6:export interface LocalhostBridgeRule {
+src/domain/localhost-bridge/index.ts:19:export class LocalhostBridge {
+src/domain/localization-studio/index.ts:5:export interface ArbKeyEntry {
+src/domain/localization-studio/index.ts:12:export interface LocalizationMatrix {
+src/domain/localization-studio/index.ts:24:export class LocalizationStudioService {
+src/domain/logcat/index.ts:9:export type LogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error'
+src/domain/logcat/index.ts:19:export type LogPriority = 'normal' | 'verbose'
+src/domain/logcat/index.ts:40:export const LOG_FILTERS: Record<LogPriority, string[]> = {
+src/domain/logcat/index.ts:46:export const DEFAULT_LOG_PRIORITY: LogPriority = 'normal'
+src/domain/logcat/index.ts:48:export interface LogcatLine {
+src/domain/logcat/index.ts:71:export class LogcatService {
+src/domain/mirror-profile/index.ts:1:export type MirrorAudioRoute = 'computer' | 'phone'
+src/domain/mirror-profile/index.ts:2:export type MirrorPerformanceProfile = 'speed' | 'balanced' | 'ultra'
+src/domain/mirror-profile/index.ts:4:export interface MirrorLaunchPreferences {
+src/domain/mirror-profile/index.ts:9:export interface MirroringState {
+src/domain/mirror-profile/index.ts:37:export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile): string[] {
+src/domain/mirror-profile/index.ts:53:export function buildMirrorAudioArguments(audioRoute: MirrorAudioRoute): string[] {
+src/domain/mirror-profile/index.ts:57:export function isMirrorAudioRoute(value: unknown): value is MirrorAudioRoute {
+src/domain/mirror-profile/index.ts:61:export function isMirrorPerformanceProfile(value: unknown): value is MirrorPerformanceProfile | 'quality' {
+src/domain/mirror-profile/index.ts:66:export function normalizeMirrorPerformanceProfile(
+src/domain/mock-gps/index.ts:4:export interface GpsLocation {
+src/domain/mock-gps/index.ts:11:export interface GpsPreset extends GpsLocation {
+src/domain/mock-gps/index.ts:18:export const GPS_PRESETS: readonly GpsPreset[] = [
+src/domain/mock-gps/index.ts:29:export interface GpsDispatchResult {
+src/domain/mock-gps/index.ts:38:export class MockGpsService {
+src/domain/net-helpers/index.ts:7:export class NetHelpers implements INetHelpers {
+src/domain/net-helpers/net-helpers-interface.ts:1:export interface INetHelpers {
+src/domain/net-helpers/net-helpers-mock.ts:3:export class NetHelpersMock implements INetHelpers {
+src/domain/network-manager/index.ts:6:export const BLACKHOLE_PROXY_HOST = '127.0.0.1'
+src/domain/network-manager/index.ts:7:export const BLACKHOLE_PROXY_PORT = '54321'
+src/domain/network-manager/index.ts:8:export const DNS_OFFLINE_HOST = 'dns.offline.invalid'
+src/domain/network-manager/index.ts:10:export interface NetworkConfigState {
+src/domain/network-manager/index.ts:24:export interface NetworkSimulationSummary {
+src/domain/network-manager/index.ts:29:export class NetworkManager {
+src/domain/network-manager/mockErrorProxy.ts:5:export type MockProxyMode = 'none' | 'error_500' | 'error_404' | 'error_401' | 'delay';
+src/domain/network-manager/mockErrorProxy.ts:7:export interface MockProxyOptions {
+src/domain/network-manager/mockErrorProxy.ts:14:export class MockErrorProxyService {
+src/domain/pub-health/index.ts:5:export interface PubPackageVersion {
+src/domain/pub-health/index.ts:9:export interface RawPubPackage {
+src/domain/pub-health/index.ts:18:export interface PubHealthItem {
+src/domain/pub-health/index.ts:28:export interface PubHealthSummary {
+src/domain/pub-health/index.ts:37:export interface PubspecDiagnostics {
+src/domain/pub-health/index.ts:48:export class PubspecSyntaxError extends Error {
+src/domain/pub-health/index.ts:58:export class PubHealthService {
+src/domain/pub-package-registry/index.ts:11:export interface PubPackageLatest {
+src/domain/pub-package-registry/index.ts:22:export class PubPackageRegistry {
+src/domain/screen-mirror/index.ts:11:export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
+src/domain/screen-mirror/index.ts:26:export class ScreenMirrorManager {
+src/domain/screen-power/index.ts:3:export type ScreenPowerCommandRunner = (
+src/domain/screen-power/index.ts:9:export type ScreenPowerOutputRunner = (
+src/domain/screen-power/index.ts:15:export type DisplayPowerState = 'on' | 'off' | 'unknown'
+src/domain/screen-power/index.ts:24:export class ScreenPowerService {
+src/domain/screen-recorder/index.ts:5:export interface RecordingSession {
+src/domain/screen-recorder/index.ts:11:export class ScreenRecorder {
+src/domain/signing-key-generator/index.ts:5:export interface SigningKeyOptions {
+src/domain/signing-key-generator/index.ts:21:export interface SigningKeyResult {
+src/domain/signing-key-generator/index.ts:28:export class SigningKeyGenerator {
+src/domain/ssl-doctor/index.ts:4:export interface SslSecurityStatus {
+src/domain/ssl-doctor/index.ts:13:export class SslDoctorService {
+src/domain/storage-inspector/index.ts:4:export type StorageInspectorMode = 'auto' | 'presets';
+src/domain/storage-inspector/index.ts:6:export interface StoragePreset {
+src/domain/storage-inspector/index.ts:14:export const KNOWN_STORAGE_PRESETS: readonly StoragePreset[] = [
+src/domain/storage-inspector/index.ts:38:export interface StorageFileEntry {
+src/domain/storage-inspector/index.ts:45:export interface SharedPrefItem {
+src/domain/storage-inspector/index.ts:51:export interface SqliteQueryResult {
+src/domain/storage-inspector/index.ts:58:export interface StorageInspectionResult {
+src/domain/storage-inspector/index.ts:65:export class StorageInspectorService {
+src/domain/workflow-generator/index.ts:4:export type WorkflowPlatform = 'android' | 'web' | 'windows' | 'macos' | 'linux' | 'quality'
+src/domain/workflow-generator/index.ts:6:export type WebDeployTarget = 'artifact' | 'pages'
+src/domain/workflow-generator/index.ts:8:export interface WorkflowOptions {
+src/domain/workflow-generator/index.ts:80:export class WorkflowGenerator {
+src/domain/workflow-generator/index.ts:555:          # The export is removed at the end of the job by the runner anyway.
+src/domain/workflow-generator/workflowImporter.ts:5:export type WorkflowBuildTarget = 'universal_apk' | 'split_apk' | 'appbundle' | 'both'
+src/domain/workflow-generator/workflowImporter.ts:6:export type WorkflowBuildMode = 'release' | 'debug'
+src/domain/workflow-generator/workflowImporter.ts:7:export type GradleCacheProvider = 'setup-gradle' | 'setup-java' | 'none'
+src/domain/workflow-generator/workflowImporter.ts:8:export type WorkflowPlatform = 'android' | 'web' | 'windows' | 'macos' | 'linux' | 'quality'
+src/domain/workflow-generator/workflowImporter.ts:14:export interface ImportedWorkflowSettings {
+src/domain/workflow-generator/workflowImporter.ts:64:export interface ImportedWorkflowFile {
+src/domain/workflow-generator/workflowImporter.ts:69:export interface WorkflowImportResult {
+src/domain/workflow-generator/workflowImporter.ts:92:export class WorkflowImporter {
+src/features/compatibility/index.ts:12:export class CompatibilityModule {
+src/features/compatibility/models/types.ts:1:export interface TextRange {
+src/features/compatibility/models/types.ts:8:export interface AndroidRecommended {
+src/features/compatibility/models/types.ts:15:export interface AndroidRule {
+src/features/compatibility/models/types.ts:26:export interface IosRecommended {
+src/features/compatibility/models/types.ts:30:export interface AvailableVersions {
+src/features/compatibility/models/types.ts:38:export interface CompatibilityMatrix {
+src/features/compatibility/models/types.ts:54:export interface ParsedJavaConfig {
+src/features/compatibility/models/types.ts:64:export interface ParsedGradleInfo {
+src/features/compatibility/models/types.ts:77:export interface ParsedPodfileInfo {
+src/features/compatibility/models/types.ts:84:export interface EnvironmentInfo {
+src/features/compatibility/models/types.ts:92:export interface SuggestedFix {
+src/features/compatibility/models/types.ts:99:export interface CompatibilityIssue {
+src/features/compatibility/models/types.ts:114:export interface CompatibilityReport {
+src/features/compatibility/models/types.ts:125:export interface CustomStackConfig {
+src/features/compatibility/models/types.ts:133:export interface StackDiffItem {
+src/features/compatibility/parsers/gradleParser.ts:5:export class GradleParser {
+src/features/compatibility/parsers/podfileParser.ts:5:export class PodfileParser {
+src/features/compatibility/providers/compatibilityCodeActions.ts:4:export class CompatibilityCodeActionProvider implements vscode.CodeActionProvider {
+src/features/compatibility/providers/compatibilityDiagnostics.ts:4:export class CompatibilityDiagnosticsManager {
+src/features/compatibility/services/compatibilityEngine.ts:15:export class VersionComparator {
+src/features/compatibility/services/compatibilityEngine.ts:64:export class CompatibilityEngine {
+src/features/compatibility/services/environmentService.ts:4:export class EnvironmentService {
+src/infra/extension/ExtensionController.ts:8:export class ExtController implements IExtController {
+src/infra/extension/IExtController.ts:4:export interface IExtController {
+src/infra/fs-backup.ts:10:export async function backupBeforeWrite(filePath: string): Promise<string | undefined> {
+src/infra/fs-backup.ts:31:export function backupBeforeWriteSync(filePath: string): string | undefined {
+src/infra/memento/memento-mock.ts:2:export class MementoMock implements Memento {
+src/infra/vscode/run-visible-task.ts:3:export async function runVisibleTask(
+src/mcp/adapterWriter.ts:13:export function supportsScope(adapter: McpAgentAdapter, scope: McpScope): boolean {
+src/mcp/adapterWriter.ts:17:export function commonScopes(adapters: McpAgentAdapter[]): McpScope[] {
+src/mcp/adapterWriter.ts:41:export async function writeAdapterOutput(
+src/mcp/adapters/index.ts:37:export {
+src/mcp/adapters/index.ts:63:export const AGENT_ADAPTERS: McpAgentAdapter[] = [
+src/mcp/adapters/index.ts:89:export function findAdapterById(id: string): McpAgentAdapter | undefined {
+src/mcp/adapters/mcpServersAdapters.ts:35:export const cursorAdapter: McpAgentAdapter = {
+src/mcp/adapters/mcpServersAdapters.ts:59:export const clineAdapter: McpAgentAdapter = {
+src/mcp/adapters/mcpServersAdapters.ts:83:export const rooCodeAdapter: McpAgentAdapter = {
+src/mcp/adapters/mcpServersAdapters.ts:106:export const windsurfAdapter: McpAgentAdapter = {
+src/mcp/adapters/mcpServersAdapters.ts:146:export const antigravityAdapter: McpAgentAdapter = {
+src/mcp/adapters/shared.ts:12:export function home(): string {
+src/mcp/adapters/shared.ts:17:export function inWorkspace(
+src/mcp/adapters/shared.ts:26:export function inHome(...segments: string[]): string {
+src/mcp/adapters/shared.ts:31:export function appData(): string {
+src/mcp/adapters/shared.ts:36:export function macOSAppSupport(): string {
+src/mcp/adapters/shared.ts:44:export function platformPath(map: {
+src/mcp/adapters/shared.ts:63:export function toEnvMap(
+src/mcp/adapters/shared.ts:90:export function withInstructions(
+src/mcp/adapters/shared.ts:115:export function buildStdioEntry(
+src/mcp/adapters/shared.ts:155:export function describeScope(scope: McpScope): string {
+src/mcp/adapters/specialAdapters.ts:27:export const copilotAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:59:export const devinAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:94:export const claudeDesktopAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:131:export const continueAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:170:export const openCodeAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:217:export const codexAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:266:export const claudeCodeAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:304:export const geminiCliAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:338:export const kiroAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:372:export const junieAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:406:export const amazonQAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:446:export const antigravityPluginAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:550:export const agentPluginsAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:603:export const claudeCodePluginAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:659:export const crewAiAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:696:export const autoGenAdapter: McpAgentAdapter = {
+src/mcp/adapters/specialAdapters.ts:744:export const autoGptAdapter: McpAgentAdapter = {
+src/mcp/catalog.ts:34:export const MCP_CATALOG: McpServerDefinition[] = [
+src/mcp/catalog.ts:1046:export function findServerById(id: string): McpServerDefinition | undefined {
+src/mcp/catalog.ts:1051:export function getCatalogCategories(): McpCategory[] {
+src/mcp/catalog.ts:1062:export function getRequiredRuntimes(
+src/mcp/companionPackage.ts:26:export interface CompanionPackageStatus {
+src/mcp/companionPackage.ts:37:export interface MainDartEditResult {
+src/mcp/companionPackage.ts:49:export function inspectCompanionProject(
+src/mcp/companionPackage.ts:79:export function isDependencyDeclared(pubspecContents: string, packageName: string): boolean {
+src/mcp/companionPackage.ts:99:export async function addCompanionPackage(
+src/mcp/companionPackage.ts:121:export function wireMainDart(
+src/mcp/companionPackage.ts:178:export function extractRunAppArgument(body: string): string | undefined {
+src/mcp/companionPackage.ts:342:export function insertImport(source: string, importLine: string): string {
+src/mcp/companionPackage.ts:383:export const FLUTTER_FOUNDATION_IMPORT =
+src/mcp/companionPackage.ts:397:export function requiredImports(source: string, pkg: McpCompanionPackage): string[] {
+src/mcp/companionPackage.ts:414:export async function applyMainDartEdit(
+src/mcp/configWriter.ts:22:export class ConfigParseError extends Error {
+src/mcp/configWriter.ts:98:export function deepMerge(
+src/mcp/configWriter.ts:122:export function parseConfig(
+src/mcp/configWriter.ts:230:export function serializeConfig(
+src/mcp/configWriter.ts:263:export async function backupFile(filePath: string): Promise<string | undefined> {
+src/mcp/configWriter.ts:300:export async function mergeConfigFile(
+src/mcp/configWriter.ts:336:export async function writeTextArtifact(
+src/mcp/executableResolver.ts:30:export function hasExecutableExtension(file: string): boolean {
+src/mcp/executableResolver.ts:35:export function isWindowsCmdShim(file: string): boolean {
+src/mcp/executableResolver.ts:48:export function resolveExecutablePath(name: string): string | undefined {
+src/mcp/executableResolver.ts:89:export function resolveStdioCommand(
+src/mcp/index.ts:18:export class McpHubModule {
+src/mcp/prerequisites.ts:25:export function detectOsFamily(): OsFamily {
+src/mcp/prerequisites.ts:56:export const PREREQUISITES: Record<string, PrerequisiteDefinition> = {
+src/mcp/prerequisites.ts:208:export function prerequisitesForRuntime(runtime: McpRuntime): PrerequisiteDefinition[] {
+src/mcp/prerequisites.ts:235:export function prerequisitesForServer(server: {
+src/mcp/prerequisites.ts:378:export async function verifyPrerequisites(
+src/mcp/prerequisites.ts:400:export async function verifyServerPrerequisites(
+src/mcp/prerequisites.ts:443:export function buildInstallGuide(report: PrerequisiteReport): {
+src/mcp/prerequisites.ts:485:export function formatPrerequisiteLine(result: PrerequisiteResult): string {
+src/mcp/types.ts:11:export type McpScope = 'workspace' | 'global';
+src/mcp/types.ts:14:export type McpIntegrationMode =
+src/mcp/types.ts:21:export interface McpAgentCapabilities {
+src/mcp/types.ts:43:export type McpTransport = 'stdio' | 'sse' | 'http';
+src/mcp/types.ts:46:export type McpRuntime = 'node' | 'python' | 'dart' | 'dart-bridge' | 'binary' | 'remote' | 'docker';
+src/mcp/types.ts:49:export interface McpParameter {
+src/mcp/types.ts:75:export interface McpCompanionPackage {
+src/mcp/types.ts:106:export interface McpInstructionTemplate {
+src/mcp/types.ts:124:export type McpServerSource = 'official' | 'vendor' | 'community' | 'archived';
+src/mcp/types.ts:127:export type McpMaintenance = 'active' | 'deprecated' | 'archived';
+src/mcp/types.ts:130:export interface McpServerDefinition {
+src/mcp/types.ts:193:export interface McpServerValues {
+src/mcp/types.ts:204:export type McpCategory =
+src/mcp/types.ts:219:export interface McpConfigTarget {
+src/mcp/types.ts:229:export interface McpTextTarget {
+src/mcp/types.ts:235:export type McpOutputTarget = McpConfigTarget | McpTextTarget;
+src/mcp/types.ts:238:export interface McpWriteResult {
+src/mcp/types.ts:252:export interface McpInstallSummary {
+src/mcp/types.ts:260:export interface McpAgentAdapter {
+src/mcp/types.ts:302:export type OsFamily = 'windows' | 'macos' | 'linux';
+src/mcp/types.ts:305:export interface PrerequisiteDefinition {
+src/mcp/types.ts:325:export interface PrerequisiteResult {
+src/mcp/types.ts:334:export interface PrerequisiteReport {
+src/mcp/wizard.ts:54:export class McpWizard {
+src/mcp/wizard.ts:720:export type { McpCategory };
