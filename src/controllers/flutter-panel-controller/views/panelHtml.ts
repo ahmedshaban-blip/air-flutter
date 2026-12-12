@@ -21,6 +21,7 @@ import { getLocalizationViewHtml } from './tabs/localizationViewHtml';
 import { getSslDoctorViewHtml } from './tabs/sslDoctorViewHtml';
 import { LOCALHOST_BRIDGE_PRESETS } from '../../../domain/localhost-bridge';
 import { getPanelDocumentHead } from './panel/panelDocumentHead';
+import { getPanelLoadingOverlayHtml } from './panel/panelLoadingOverlayHtml';
 import { getPanelScriptTags } from './panel/panelScriptTags';
 
 /**
@@ -38,14 +39,7 @@ export function getPanelWebviewContent(
 
   return `${getPanelDocumentHead(context, panel)}
     <body aria-busy="true">
-        <div id="panelInitialLoading" class="panel-initial-loading" role="status" aria-live="polite" aria-label="Loading Air Flutter">
-            <div class="panel-initial-loading-mark" aria-hidden="true">
-                <span class="panel-initial-loading-spinner"></span>
-                <span class="panel-initial-loading-prompt">&gt;_</span>
-            </div>
-            <strong>Loading Air Flutter</strong>
-            <span>Reading workspace and device state…</span>
-        </div>
+${getPanelLoadingOverlayHtml()}
         <div class="ff-shell" inert>
             <header class="ff-masthead">
                 <div class="ff-brand">
