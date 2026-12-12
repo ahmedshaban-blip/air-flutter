@@ -342,6 +342,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchMirrorCommand(message)) return;
           if (await this.dispatchNetworkCommand(message)) return;
           if (await this.dispatchAppStateCommand(message)) return;
+          if (await this.dispatchAssetCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -439,33 +440,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'applyCustomStack':
               await this.handleApplyCustomStack(message.projectPath, message.diffs);
-              break;
-            case 'scanAssets':
-              await this.assetHandler.handleScanAssets();
-              break;
-            case 'scanAndSyncAssets':
-              await this.assetHandler.handleScanAndSyncAssets();
-              break;
-            case 'generateAssetConstants':
-              await this.assetHandler.handleGenerateAssetConstants();
-              break;
-            case 'deleteUnusedAsset':
-              await this.assetHandler.deleteUnusedAsset(message.file);
-              break;
-            case 'deleteAssetsBatch':
-              await this.assetHandler.deleteAssetsBatch(message.files);
-              break;
-            case 'openAssetInEditor':
-              await this.assetHandler.openAssetInEditor(message.file);
-              break;
-            case 'importAssets':
-              await this.assetHandler.importAssets(message.files);
-              break;
-            case 'addAssetsToPubspec':
-              await this.assetHandler.addAssetsToPubspec(message.files);
-              break;
-            case 'saveOptimizedAsset':
-              await this.assetHandler.saveOptimizedAsset(message.originalPath, message.newPath, message.base64);
               break;
             case 'runCodeCleanupScan':
               await this.codeCleanupHandler.scan();
@@ -1253,6 +1227,41 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'pickAppPackage':
               await this.pickAppPackage(message.deviceId);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Asset panel commands. Returns true when it handled the message. */
+  private async dispatchAssetCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'scanAssets':
+              await this.assetHandler.handleScanAssets();
+        return true;
+      case 'scanAndSyncAssets':
+              await this.assetHandler.handleScanAndSyncAssets();
+        return true;
+      case 'generateAssetConstants':
+              await this.assetHandler.handleGenerateAssetConstants();
+        return true;
+      case 'deleteUnusedAsset':
+              await this.assetHandler.deleteUnusedAsset(message.file);
+        return true;
+      case 'deleteAssetsBatch':
+              await this.assetHandler.deleteAssetsBatch(message.files);
+        return true;
+      case 'openAssetInEditor':
+              await this.assetHandler.openAssetInEditor(message.file);
+        return true;
+      case 'importAssets':
+              await this.assetHandler.importAssets(message.files);
+        return true;
+      case 'addAssetsToPubspec':
+              await this.assetHandler.addAssetsToPubspec(message.files);
+        return true;
+      case 'saveOptimizedAsset':
+              await this.assetHandler.saveOptimizedAsset(message.originalPath, message.newPath, message.base64);
         return true;
       default:
         return false;
