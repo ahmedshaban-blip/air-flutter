@@ -239,25 +239,6 @@ Each step keeps the brief's gate: `npm run compile` at 0 errors, the file's own 
 green, the six scripted suites green, the full standalone sweep with no new failures
 against REFACTOR-BASELINE.md, and an unchanged export/contract diff.
 
-Gate rules every split inherits, in this order:
-
-1. `rm -rf out && npm run compile` first. Never test against a tree someone else built.
-2. `npm run build:sidebar-css`, then `git status` to confirm the CSS bundle did not move.
-3. `npm run package` before `npm run test:vsix` (the vsix is gitignored, so a fresh clone
-   has none).
-4. The six suites: `test:mcp`, `test:workflow`, `test:pub-health`, `test:app-identity`,
-   `test:icon-splash`, `test:vsix`. Note that each suite chains with `&&`, so a failure
-   early in a chain hides the entries after it; run those entries individually.
-5. The full sweep against REFACTOR-BASELINE.md. The sweep itself can leave `out/` in a
-   state that makes a later panel test fail with `SyntaxError: Unexpected end of input`
-   from jsdom. An unexpected failure is only believed after `rm -rf out && npm run compile`
-   and a re-run of that single entry.
-6. Export and contract diffs against `.refactor-exports-before.txt` and
-   `.refactor-contracts-before.txt`.
-7. Only three failures are expected, all host artefacts: `test-mcp-hub` and
-   `test-mcp-workspace-scope` (Windows fixture paths) and `test-assets` (needs the Dart
-   SDK). Any other failure blocks the split.
-
 Two hard constraints on the team size:
 
 - `npm run compile` and the JSDOM suites all run against the same `out/` tree, so

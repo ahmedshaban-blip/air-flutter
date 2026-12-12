@@ -65,25 +65,25 @@ described below; its other four tests pass.
 | `script: test:mcp :: test/test-mcp-panel-button` | PASS | 2s |  |
 | `script: test:mcp :: test/test-mcp-loadorder` | PASS | 3s |  |
 | `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
-| `script: test:workflow :: test/test-workflow-dom` | PASS | 1s |  |
+| `script: test:workflow :: test/test-workflow-dom` | PASS | 0s |  |
 | `script: test:pub-health :: test/test-pub-health` | PASS | 0s |  |
-| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 0s |  |
+| `script: test:pub-health :: test/test-pub-health-dom` | PASS | 1s |  |
 | `script: test:app-identity :: test/test-app-identity-studio` | PASS | 0s |  |
-| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 3s |  |
+| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-panel-webview-listener-order` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-panel-loading-spinner-reduced-motion` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-existing-project` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-config` | PASS | 0s |  |
@@ -93,13 +93,13 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 2s |  |
 | `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
 | `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 3s |  |
@@ -107,8 +107,8 @@ described below; its other four tests pass.
 | `standalone :: test-apk-size-analyzer` | PASS | 0s |  |
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
 | `standalone :: test-asset-assistant-pubspec-bug` | PASS | 0s |  |
-| `standalone :: test-asset-modal-dom` | PASS | 1s |  |
-| `standalone :: test-asset-preview-roots` | PASS | 0s |  |
+| `standalone :: test-asset-modal-dom` | PASS | 0s |  |
+| `standalone :: test-asset-preview-roots` | PASS | 1s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
 | `standalone :: test-bridge-surface` | PASS | 2s |  |
@@ -127,7 +127,7 @@ described below; its other four tests pass.
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
-| `standalone :: test-mcp-regression` | PASS | 80s |  |
+| `standalone :: test-mcp-regression` | PASS | 79s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
 | `standalone :: test-mcp-workspace-scope` | FAIL | 0s | POSIX-only failure: same Windows-path assertion |
 | `standalone :: test-mirror-profile` | PASS | 0s |  |
@@ -142,8 +142,8 @@ described below; its other four tests pass.
 | `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
 | `standalone :: test-panel-nav` | PASS | 1s |  |
-| `standalone :: test-panel-refresh-button` | PASS | 1s |  |
-| `standalone :: test-permission-manager-dom` | PASS | 1s |  |
+| `standalone :: test-panel-refresh-button` | PASS | 2s |  |
+| `standalone :: test-permission-manager-dom` | PASS | 0s |  |
 | `standalone :: test-pub-package-registry` | PASS | 0s |  |
 | `standalone :: test-push-notification-tester` | PASS | 0s |  |
 | `standalone :: test-runtime-permissions` | PASS | 0s |  |
@@ -151,7 +151,7 @@ described below; its other four tests pass.
 | `standalone :: test-sidebar-styles` | PASS | 0s |  |
 | `standalone :: test-sidebar-tool-filter` | PASS | 0s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
-| `standalone :: test-theme-fouc` | PASS | 0s |  |
+| `standalone :: test-theme-fouc` | PASS | 1s |  |
 | `standalone :: test-workflow-import` | PASS | 0s |  |
 
 ## The three failures, all host artefacts
