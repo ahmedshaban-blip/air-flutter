@@ -8,7 +8,9 @@ const html = fs.readFileSync(
   'utf8'
 );
 const script = fs.readFileSync(path.join(projectRoot, 'media', 'sidebar.js'), 'utf8');
-const panelScript = fs.readFileSync(path.join(projectRoot, 'media', 'air-flutter.js'), 'utf8');
+// The bridge delegates its dispatch table to this module, so it must load first.
+const panelScript = fs.readFileSync(path.join(projectRoot, 'media', 'modules', 'hostDispatchModule.js'), 'utf8') + '\n'
+  + fs.readFileSync(path.join(projectRoot, 'media', 'air-flutter.js'), 'utf8');
 const controller = fs.readFileSync(
   path.join(projectRoot, 'src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts'),
   'utf8'

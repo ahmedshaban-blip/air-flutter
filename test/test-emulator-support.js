@@ -153,7 +153,9 @@ const repoRoot = path.join(__dirname, '..');
   assert.ok(/28 tools/.test(hint.textContent), 'tool count must restore for a phone');
 
   // --- 6. Panel device card badge (static contract) -----------------------
-  const panelScript = fs.readFileSync(path.join(repoRoot, 'media', 'air-flutter.js'), 'utf8');
+  // The bridge delegates its dispatch table to this module, so it must load first.
+  const panelScript = fs.readFileSync(path.join(repoRoot, 'media', 'modules', 'hostDispatchModule.js'), 'utf8') + '\n'
+    + fs.readFileSync(path.join(repoRoot, 'media', 'air-flutter.js'), 'utf8');
   assert.ok(panelScript.includes("device.transport === 'emulator'"), 'panel must key the badge off the emulator transport');
   assert.ok(panelScript.includes('device-kind-badge'), 'panel must render the emulator badge element');
 

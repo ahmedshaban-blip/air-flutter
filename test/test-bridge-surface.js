@@ -163,7 +163,8 @@ for (const method of BRIDGE_METHODS) {
 }
 
 // 2. The dispatch map.
-const keep = new Set(['handleMessage', 'initializeEventListeners', 'initializeToasts']);
+// handleMessage delegates the switch to dispatchHostMessage, so neither may be stubbed.
+const keep = new Set(['handleMessage', 'dispatchHostMessage', 'initializeEventListeners', 'initializeToasts']);
 const everyMethod = new Set();
 for (let proto = app; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
   Object.getOwnPropertyNames(proto).forEach(name => { if (typeof app[name] === 'function') everyMethod.add(name); });

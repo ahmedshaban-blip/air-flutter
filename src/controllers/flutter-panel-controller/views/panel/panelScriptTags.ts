@@ -43,6 +43,7 @@ export function getPanelScriptTags(
   const sslDoctorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'sslDoctorModule.js')));
   const panelNavModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'panelNavModule.js')));
   const modalControllerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'modalControllerModule.js')));
+  const hostDispatchModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'hostDispatchModule.js')));
   const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.js')));
 
   return `        <script src="${workflowModuleUri}"></script>
@@ -75,5 +76,6 @@ export function getPanelScriptTags(
         <script src="${sslDoctorModuleUri}"></script>
         <script src="${panelNavModuleUri}"></script>
         <script src="${modalControllerModuleUri}"></script>
+        <script src="${hostDispatchModuleUri}"></script>
         <script src="${scriptUri}" onerror="document.body.classList.add('script-error')"></script>`;
 }

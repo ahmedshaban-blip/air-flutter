@@ -235,9 +235,23 @@ are owned by exactly one agent and land before the agents that depend on them.
 | 6 | Webview modules | `assetAssistantModule.js`, `mcpHubModule.js` (if not in 4), `sidebar.js`, remaining modules | UI-only, needs wave 0 |
 | 7 | CSS | `icon-splash.css`, `modals.css`, `theme.css` and the rest, via partials | regenerates the bundle; do last so it bundles once |
 
-Each step keeps the brief's gate: `npm run compile` at 0 errors, the file's own tests
-green, the six scripted suites green, the full standalone sweep with no new failures
-against REFACTOR-BASELINE.md, and an unchanged export/contract diff.
+Each step keeps the brief's gate. The checklist every agent inherits, run by the
+integrator in this order, and never skipped or reordered:
+
+1. `rm -rf out && npm run compile` - the build must be clean before anything is measured. A
+   stale `out/` renders a stale panel and has already produced one false failure.
+2. `npm run build:sidebar-css`, then `git status`: no diff unless the step edited a partial.
+3. The six scripted suites: `test:mcp`, `test:workflow`, `test:pub-health`,
+   `test:app-identity`, `test:icon-splash`, `test:vsix`. `test:vsix` needs a fresh
+   `npm run package` first, because `*.vsix` is gitignored.
+4. The full standalone sweep of every `test/test-*.js`, diffed against REFACTOR-BASELINE.md:
+   the 89 passing entry points must still pass, and the 3 host artefacts (two POSIX path
+   assertions, one missing Dart SDK) must not change.
+5. Export diff against `.refactor-exports-before.txt`: additions are fine, any removal or
+   signature change fails the step.
+6. Contract diff on the filtered snapshot (`.agents/`, `docs/` and `CHANGELOG.md` dropped),
+   which must be empty.
+7. One commit per split file, message format from the brief.
 
 Two hard constraints on the team size:
 

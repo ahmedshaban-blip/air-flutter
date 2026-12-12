@@ -32,7 +32,8 @@ const EXPECTED_SCRIPT_ORDER = [
   'mirrorSetupModule.js', 'storageInspectorModule.js', 'debugOverlaysModule.js',
   'mockGpsModule.js', 'apkSizeModule.js', 'pubHealthModule.js', 'buildRunnerModule.js',
   'iconSplashModule.js', 'deviceEnvironmentModule.js', 'localizationModule.js',
-  'sslDoctorModule.js', 'panelNavModule.js', 'modalControllerModule.js', 'air-flutter.js'
+  'sslDoctorModule.js', 'panelNavModule.js', 'modalControllerModule.js',
+  'hostDispatchModule.js', 'air-flutter.js'
 ];
 
 const EXPECTED_LOCAL_CSS_ORDER = [

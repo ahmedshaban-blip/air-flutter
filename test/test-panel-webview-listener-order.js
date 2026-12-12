@@ -11,7 +11,9 @@ const source = fs.readFileSync(
 const openPanelStart = source.indexOf('private async openFlutterPanel()');
 const listenerIndex = source.indexOf('this.currentPanel.webview.onDidReceiveMessage(', openPanelStart);
 const htmlIndex = source.indexOf('this.currentPanel.webview.html =', openPanelStart);
-const webviewSource = fs.readFileSync(path.join(__dirname, '..', 'media', 'air-flutter.js'), 'utf8');
+// The bridge delegates its dispatch table to this module, so it must load first.
+const webviewSource = fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'hostDispatchModule.js'), 'utf8') + '\n'
+  + fs.readFileSync(path.join(__dirname, '..', 'media', 'air-flutter.js'), 'utf8');
 const webviewListenerIndex = webviewSource.indexOf("window.addEventListener('message'");
 const webviewConstructorIndex = webviewSource.indexOf('const airFlutter = new AirFlutterWebview()');
 
