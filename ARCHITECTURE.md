@@ -235,23 +235,28 @@ are owned by exactly one agent and land before the agents that depend on them.
 | 6 | Webview modules | `assetAssistantModule.js`, `mcpHubModule.js` (if not in 4), `sidebar.js`, remaining modules | UI-only, needs wave 0 |
 | 7 | CSS | `icon-splash.css`, `modals.css`, `theme.css` and the rest, via partials | regenerates the bundle; do last so it bundles once |
 
-Each step keeps the brief's gate. The checklist every agent inherits, run by the
-integrator in this order, and never skipped or reordered:
+Each step keeps the brief's gate: `npm run compile` at 0 errors, the file's own tests
+green, the six scripted suites green, the full standalone sweep with no new failures
+against REFACTOR-BASELINE.md, and an unchanged export/contract diff.
 
-1. `rm -rf out && npm run compile` - the build must be clean before anything is measured. A
-   stale `out/` renders a stale panel and has already produced one false failure.
-2. `npm run build:sidebar-css`, then `git status`: no diff unless the step edited a partial.
-3. The six scripted suites: `test:mcp`, `test:workflow`, `test:pub-health`,
-   `test:app-identity`, `test:icon-splash`, `test:vsix`. `test:vsix` needs a fresh
-   `npm run package` first, because `*.vsix` is gitignored.
-4. The full standalone sweep of every `test/test-*.js`, diffed against REFACTOR-BASELINE.md:
-   the 89 passing entry points must still pass, and the 3 host artefacts (two POSIX path
-   assertions, one missing Dart SDK) must not change.
-5. Export diff against `.refactor-exports-before.txt`: additions are fine, any removal or
-   signature change fails the step.
-6. Contract diff on the filtered snapshot (`.agents/`, `docs/` and `CHANGELOG.md` dropped),
-   which must be empty.
-7. One commit per split file, message format from the brief.
+Gate rules every split inherits, in this order:
+
+1. `rm -rf out && npm run compile` first. Never test against a tree someone else built.
+2. `npm run build:sidebar-css`, then `git status` to confirm the CSS bundle did not move.
+3. `npm run package` before `npm run test:vsix` (the vsix is gitignored, so a fresh clone
+   has none).
+4. The six suites: `test:mcp`, `test:workflow`, `test:pub-health`, `test:app-identity`,
+   `test:icon-splash`, `test:vsix`. Note that each suite chains with `&&`, so a failure
+   early in a chain hides the entries after it; run those entries individually.
+5. The full sweep against REFACTOR-BASELINE.md. The sweep itself can leave `out/` in a
+   state that makes a later panel test fail with `SyntaxError: Unexpected end of input`
+   from jsdom. An unexpected failure is only believed after `rm -rf out && npm run compile`
+   and a re-run of that single entry.
+6. Export and contract diffs against `.refactor-exports-before.txt` and
+   `.refactor-contracts-before.txt`.
+7. Only three failures are expected, all host artefacts: `test-mcp-hub` and
+   `test-mcp-workspace-scope` (Windows fixture paths) and `test-assets` (needs the Dart
+   SDK). Any other failure blocks the split.
 
 Two hard constraints on the team size:
 

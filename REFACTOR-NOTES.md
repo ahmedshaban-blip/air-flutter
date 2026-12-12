@@ -100,3 +100,14 @@ None recorded yet.
 - The wave-0 split was verified byte-identical against the pre-split build: both trees
   render the same 570144-byte document with the same sha256, and the extracted head and
   script blocks compare equal to the originals character for character.
+- **A sweep can leave `out/` unfit for the panel tests.** In wave 1, four entries
+  (`test-mcp-panel-button`, `test-mcp-loadorder`, `test-app-identity-dom`,
+  `test-panel-initial-loading-dom`) failed inside the sweep with jsdom's
+  `SyntaxError: Unexpected end of input` at the panel document, then passed after
+  `rm -rf out && npm run compile` with no source change. The same four failed the same way
+  once earlier. Treat that error as a build-state symptom, not a code failure: recompile,
+  re-run the single entry, and only then believe it. This is why the gate recompiles before
+  each sweep batch and why ARCHITECTURE.md now carries the rule in the inherited checklist.
+- Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
+  nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
+  is the only place those entries are actually exercised.
