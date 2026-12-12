@@ -66,7 +66,11 @@ No product code was touched, so no pixel, resource or generated file changed.
 
 ## 2. Bugs found but not fixed
 
-None recorded yet.
+- **Duplicate element id `splashOpt_branding_dark`** in the icon & splash view
+  (`getIconSplashViewHtml` emits it twice, 262 ids / 261 unique). The panel document has
+  the same duplicate. Pre-existing, harmless today, but two elements sharing an id means
+  `getElementById` reaches only the first. Pinned as-is by
+  `test-icon-splash-view-surface.js`; not fixed here because fixing it changes the DOM.
 
 ## 3. Splits skipped
 
