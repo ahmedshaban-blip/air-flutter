@@ -468,6 +468,221 @@ const createFlutterProject = (prefix, kotlin = false) => {
     true
   );
 
+  // --- Optional code signing --------------------------------------------
+  // Unsigned output must stay exactly as it was, with no signing secrets referenced.
+  const unsignedWindows = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows' });
+  assert.ok(!unsignedWindows.includes('signtool'));
+  assert.ok(!unsignedWindows.includes('WINDOWS_PFX_BASE64'));
+
+  const signedWindows = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'windows',
+    windowsSign: true
+  });
+  assert.ok(signedWindows.includes('WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}'));
+  assert.ok(signedWindows.includes('WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}'));
+  assert.ok(signedWindows.includes('Import-PfxCertificate'));
+  assert.ok(signedWindows.includes('$env:RUNNER_TEMP'));
+  assert.ok(signedWindows.includes('signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com'));
+  assert.ok(signedWindows.includes('signtool verify /pa'));
+  assert.ok(signedWindows.includes('Get-ChildItem "${env:ProgramFiles(x86)}\\Windows Kits\\10\\bin"'));
+  // The build must precede signing, since the binaries are what gets signed.
+  assert.ok(signedWindows.indexOf('Build Windows (release)') < signedWindows.indexOf('Sign Windows binaries'));
+  yaml.load(signedWindows);
+
+  // The unsigned macOS workflow stays clean too.
+  const unsignedMacos = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'macos' });
+  assert.ok(!unsignedMacos.includes('codesign'));
+  assert.ok(!unsignedMacos.includes('MACOS_CERTIFICATE_BASE64'));
+  assert.ok(!unsignedMacos.includes('notarytool'));
+
+  const signedMacos = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'macos',
+    macosSign: true
+  });
+  assert.ok(signedMacos.includes('MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}'));
+  assert.ok(signedMacos.includes('MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}'));
+  assert.ok(signedMacos.includes('security create-keychain'));
+  assert.ok(signedMacos.includes('security set-key-partition-list'));
+  assert.ok(signedMacos.includes('security find-identity -v -p codesigning'));
+  assert.ok(signedMacos.includes('codesign --force --deep --options runtime --timestamp'));
+  // The keychain must exist before the build so Xcode picks up the identity.
+  assert.ok(signedMacos.indexOf('- name: Import Developer ID certificate') < signedMacos.indexOf('- name: Build macOS (release)'));
+  // Signing without notarization must not emit the notary step.
+  assert.ok(!signedMacos.includes('notarytool'));
+  yaml.load(signedMacos);
+
+  const notarizedMacosDmg = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'macos',
+    macosSign: true,
+    macosNotarize: true,
+    desktopPackageFormat: 'dmg'
+  });
+  assert.ok(notarizedMacosDmg.includes('APPLE_ID: ${{ secrets.APPLE_ID }}'));
+  assert.ok(notarizedMacosDmg.includes('APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}'));
+  assert.ok(notarizedMacosDmg.includes('APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}'));
+  assert.ok(notarizedMacosDmg.includes('xcrun notarytool submit'));
+  assert.ok(notarizedMacosDmg.includes('xcrun stapler staple'));
+  assert.ok(notarizedMacosDmg.includes('spctl --assess'));
+  // The DMG is the notarization target, and it must exist before notarization runs.
+  assert.ok(notarizedMacosDmg.includes('notarize "flutter-release-macos.dmg"'));
+  assert.ok(notarizedMacosDmg.indexOf('Create DMG') < notarizedMacosDmg.indexOf('Notarize and staple'));
+  assert.ok(notarizedMacosDmg.indexOf('Notarize and staple') < notarizedMacosDmg.indexOf('Upload macOS Artifact'));
+  yaml.load(notarizedMacosDmg);
+
+  // A zip cannot be stapled: the app is stapled and then re-zipped.
+  const notarizedMacosZip = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'macos',
+    macosSign: true,
+    macosNotarize: true
+  });
+  assert.ok(notarizedMacosZip.includes('notarize "$ZIP_PATH"'));
+  assert.ok(notarizedMacosZip.includes('rm -f "flutter-release-macos.zip"'));
+  assert.ok(notarizedMacosZip.indexOf('Package macOS build') < notarizedMacosZip.indexOf('Notarize and staple'));
+  yaml.load(notarizedMacosZip);
+
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({
+      ...baseOptions(singleProject),
+      platform: 'macos',
+      macosNotarize: true
+    }),
+    /Notarization requires code signing/
+  );
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({
+      ...baseOptions(singleProject),
+      platform: 'windows',
+      macosNotarize: true,
+      macosSign: true
+    }),
+    /only available for the macOS platform/
+  );
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({
+      ...baseOptions(singleProject),
+      platform: 'linux',
+      windowsSign: true
+    }),
+    /only available for the Windows platform/
+  );
+
+  // Signed desktop workflows write their files without touching the Android build file.
+  const signedWinProject = createFlutterProject('air-flutter-workflow-sign-');
+  const signedWinWritten = await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(signedWinProject),
+    platform: 'windows',
+    windowsSign: true
+  });
+  assert.strictEqual(signedWinWritten.secretsGuidePath, undefined);
+  assert.ok(fs.readFileSync(signedWinWritten.workflowPath, 'utf8').includes('WINDOWS_PFX_BASE64'));
+
+  // --- Windows and macOS packaging formats ------------------------------
+  const winZip = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows', windowsPackageFormat: 'zip' });
+  assert.ok(winZip.includes('Compress-Archive'));
+  assert.ok(!winZip.includes('inno-helpers.ps1'));
+  assert.ok(!winZip.includes('msix:create'));
+
+  const winInno = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows', windowsPackageFormat: 'inno' });
+  assert.ok(winInno.includes('Build Windows installer (Inno Setup)'));
+  assert.ok(winInno.includes('.air-flutter/inno-helpers.ps1'));
+  assert.ok(winInno.includes('build/windows/installer'));
+  assert.ok(!winInno.includes('Compress-Archive'));
+  yaml.load(winInno);
+
+  const winMsix = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows', windowsPackageFormat: 'msix' });
+  assert.ok(winMsix.includes('dart run msix:create'));
+  // These three flags keep msix:create from rebuilding or prompting on stdin in CI.
+  assert.ok(winMsix.includes('--build-windows false'));
+  assert.ok(winMsix.includes('--install-certificate false'));
+  assert.ok(winMsix.includes('--sign-msix false'));
+  yaml.load(winMsix);
+
+  const winAll = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows', windowsPackageFormat: 'all' });
+  assert.ok(winAll.includes('Compress-Archive'));
+  assert.ok(winAll.includes('inno-helpers.ps1'));
+  assert.ok(winAll.includes('msix:create'));
+  yaml.load(winAll);
+
+  // Signing happens before packaging so the installer and MSIX wrap signed binaries.
+  const winSignedPackaged = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'windows',
+    windowsPackageFormat: 'all',
+    windowsSign: true
+  });
+  assert.ok(winSignedPackaged.indexOf('- name: Sign Windows binaries') < winSignedPackaged.indexOf('- name: Package Windows build'));
+  // The MSIX reuses the PFX the signing step exported instead of demanding a new secret.
+  assert.ok(winSignedPackaged.includes('--certificate-path "$env:WINDOWS_SIGNING_PFX"'));
+  assert.ok(winSignedPackaged.includes('WINDOWS_SIGNING_PFX=$pfxPath'));
+  assert.ok(!winSignedPackaged.includes('--sign-msix false'));
+  yaml.load(winSignedPackaged);
+
+  const macPkg = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'macos',
+    desktopPackageFormat: 'pkg'
+  });
+  assert.ok(macPkg.includes('xcrun pkgbuild'));
+  assert.ok(macPkg.includes('--install-location /Applications'));
+  assert.ok(macPkg.includes('path: flutter-release-macos.pkg'));
+  // The pkg ships unsigned: no productsign unless the project owns an Installer certificate.
+  assert.ok(!macPkg.includes('productsign'));
+  yaml.load(macPkg);
+
+  const macPkgNotarized = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'macos',
+    desktopPackageFormat: 'pkg',
+    macosSign: true,
+    macosNotarize: true
+  });
+  assert.ok(macPkgNotarized.includes('notarize "flutter-release-macos.pkg"'));
+  assert.ok(macPkgNotarized.indexOf('- name: Create PKG installer') < macPkgNotarized.indexOf('- name: Notarize and staple'));
+  assert.ok(macPkgNotarized.indexOf('- name: Notarize and staple') < macPkgNotarized.indexOf('- name: Upload macOS Artifact'));
+  yaml.load(macPkgNotarized);
+
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'linux', windowsPackageFormat: 'msix' }),
+    /Windows packaging options are only available/
+  );
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'windows', windowsPackageFormat: 'nope' }),
+    /Windows package format must be/
+  );
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'macos', desktopPackageFormat: 'tar.gz' }),
+    /macOS package format must be/
+  );
+
+  // An Inno Setup build writes its helper script and script template next to the workflow.
+  const innoProject = createFlutterProject('air-flutter-workflow-inno-');
+  await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(innoProject),
+    platform: 'windows',
+    windowsPackageFormat: 'inno'
+  });
+  const innoHelperPath = path.join(innoProject, '.air-flutter', 'inno-helpers.ps1');
+  const innoScriptPath = path.join(innoProject, 'windows', 'installer', 'air-flutter.iss');
+  assert.ok(fs.existsSync(innoHelperPath));
+  assert.ok(fs.existsSync(innoScriptPath));
+  // Inno Setup is not preinstalled on windows-latest, so the helper must be able to install it.
+  assert.ok(fs.readFileSync(innoHelperPath, 'utf8').includes('choco install innosetup'));
+  assert.ok(fs.readFileSync(innoHelperPath, 'utf8').includes('ISCC.exe'));
+  assert.ok(fs.readFileSync(innoScriptPath, 'utf8').includes('OutputBaseFilename='));
+
+  // A zip-only Windows build must not write the Inno files.
+  const zipOnlyProject = createFlutterProject('air-flutter-workflow-ziponly-');
+  await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(zipOnlyProject),
+    platform: 'windows',
+    windowsPackageFormat: 'zip'
+  });
+  assert.ok(!fs.existsSync(path.join(zipOnlyProject, '.air-flutter')));
+
   const workflowModal = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'modals', 'workflowModalHtml.ts'),
     'utf8'
@@ -505,6 +720,26 @@ const createFlutterProject = (prefix, kotlin = false) => {
   assert.ok(workflowModal.includes('workflowQualityEnforceFormat'));
   assert.ok(workflowModal.includes('workflowQualityFatalInfos'));
   assert.ok(workflowModal.includes('workflowQualityUploadCoverage'));
+  assert.ok(workflowModal.includes('workflowWindowsSign'));
+  assert.ok(workflowModal.includes('workflowWindowsSecretsBox'));
+  assert.ok(workflowModal.includes('WINDOWS_PFX_BASE64'));
+  assert.ok(workflowModal.includes('WINDOWS_PFX_PASSWORD'));
+  assert.ok(workflowModal.includes('workflowMacosSign'));
+  assert.ok(workflowModal.includes('workflowMacosNotarize'));
+  assert.ok(workflowModal.includes('workflowMacosSecretsBox'));
+  assert.ok(workflowModal.includes('workflowMacosNotarizeSecrets'));
+  assert.ok(workflowModal.includes('MACOS_CERTIFICATE_BASE64'));
+  assert.ok(workflowModal.includes('MACOS_CERTIFICATE_PASSWORD'));
+  assert.ok(workflowModal.includes('APPLE_APP_SPECIFIC_PASSWORD'));
+  assert.ok(workflowModal.includes('Does <strong>not</strong> create a certificate'));
+  assert.ok(workflowModal.includes('must already own a <strong>Developer ID Application</strong>'));
+  assert.ok(workflowModal.includes('must already own a <strong>code-signing certificate</strong>'));
+  assert.ok(workflowModal.includes('no purchase required'));
+  assert.ok(workflowModal.includes('name="workflowWindowsPackageFormat"'));
+  assert.ok(workflowModal.includes('Setup .exe (Inno Setup)'));
+  assert.ok(workflowModal.includes('.msix package'));
+  assert.ok(workflowModal.includes('value="pkg"'));
+  assert.ok(workflowModal.includes('Developer ID Installer'));
 
   console.log('Workflow generator tests passed.');
 })().catch(error => {

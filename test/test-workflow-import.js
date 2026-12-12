@@ -278,7 +278,83 @@ jobs:
   assert.strictEqual(handWrittenWebResult.settings.webBaseHref, '/site/');
   assert.strictEqual(handWrittenWebResult.settings.webDeployTarget, 'artifact');
 
-  // --- Hand-written workflow (partial import) ---------------------------
+  // --- Code signing round trips -----------------------------------------
+  const signedWinImportProject = createFlutterProject('air-flutter-import-win-sign-');
+  await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(signedWinImportProject),
+    platform: 'windows',
+    windowsSign: true
+  });
+  assert.strictEqual(WorkflowImporter.read(signedWinImportProject).settings.windowsSign, true);
+
+  const signedMacImportProject = createFlutterProject('air-flutter-import-mac-sign-');
+  await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(signedMacImportProject),
+    platform: 'macos',
+    macosSign: true,
+    macosNotarize: true,
+    desktopPackageFormat: 'dmg'
+  });
+  const signedMacImport = WorkflowImporter.read(signedMacImportProject).settings;
+  assert.strictEqual(signedMacImport.macosSign, true);
+  assert.strictEqual(signedMacImport.macosNotarize, true);
+  assert.strictEqual(signedMacImport.desktopPackageFormat, 'dmg');
+
+  // Windows and macOS packaging formats round-trip.
+  for (const format of ['zip', 'inno', 'msix', 'all']) {
+    const project = createFlutterProject(`air-flutter-import-winpack-${format}-`);
+    await WorkflowGenerator.writeWorkflowFiles({
+      ...baseOptions(project),
+      platform: 'windows',
+      windowsPackageFormat: format
+    });
+    assert.strictEqual(WorkflowImporter.read(project).settings.windowsPackageFormat, format, `windows ${format}`);
+  }
+
+  for (const format of ['zip', 'dmg', 'pkg']) {
+    const project = createFlutterProject(`air-flutter-import-macpack-${format}-`);
+    await WorkflowGenerator.writeWorkflowFiles({
+      ...baseOptions(project),
+      platform: 'macos',
+      desktopPackageFormat: format
+    });
+    assert.strictEqual(WorkflowImporter.read(project).settings.desktopPackageFormat, format, `macos ${format}`);
+  }
+
+  // Unsigned files report no signing.
+  const unsignedMacImportProject = createFlutterProject('air-flutter-import-mac-unsigned-');
+  await WorkflowGenerator.writeWorkflowFiles({ ...baseOptions(unsignedMacImportProject), platform: 'macos' });
+  const unsignedMacImport = WorkflowImporter.read(unsignedMacImportProject).settings;
+  assert.strictEqual(unsignedMacImport.macosSign, false);
+  assert.strictEqual(unsignedMacImport.macosNotarize, false);
+
+  // A hand-written signed macOS workflow is recognized as signed.
+  const handSignedMac = createFlutterProject('air-flutter-import-hand-signed-');
+  ensureWorkflowsDir(handSignedMac);
+  fs.writeFileSync(
+    path.join(handSignedMac, '.github', 'workflows', 'sign.yml'),
+    `name: Sign
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import Developer ID certificate
+        run: echo import
+      - run: flutter build macos --release
+      - run: |
+          xcrun notarytool submit app.dmg --wait
+          xcrun stapler staple app.dmg
+`
+  );
+  const handSigned = WorkflowImporter.read(handSignedMac).settings;
+  assert.strictEqual(handSigned.platform, 'macos');
+  assert.strictEqual(handSigned.macosSign, true);
+  assert.strictEqual(handSigned.macosNotarize, true);
+
   const handWrittenProject = createFlutterProject('air-flutter-import-handwritten-');
   ensureWorkflowsDir(handWrittenProject);
   fs.writeFileSync(

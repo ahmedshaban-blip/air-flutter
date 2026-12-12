@@ -50,7 +50,11 @@ export interface ImportedWorkflowSettings {
   webSelfHostEngine?: boolean
   webSourceMaps?: boolean
   webDeployTarget?: 'artifact' | 'pages'
-  desktopPackageFormat?: 'zip' | 'dmg' | 'tar.gz'
+  desktopPackageFormat?: 'zip' | 'dmg' | 'pkg'
+  windowsPackageFormat?: 'zip' | 'inno' | 'msix' | 'all'
+  windowsSign?: boolean
+  macosSign?: boolean
+  macosNotarize?: boolean
   qualityEnforceFormat?: boolean
   qualityFatalInfos?: boolean
   qualityFatalWarnings?: boolean
@@ -281,8 +285,24 @@ export class WorkflowImporter {
         const baseHref = /--base-href\s+"?([^"\s]+)"?/.exec(content)
         if (baseHref) settings.webBaseHref = baseHref[1]
         settings.webDeployTarget = content.includes('actions/deploy-pages') ? 'pages' : 'artifact'
+      } else if (platform === 'windows') {
+        settings.windowsSign = content.includes('Import-PfxCertificate')
+        const hasInno = content.includes('ISCC.exe') || content.includes('inno-helpers.ps1')
+        const hasMsix = content.includes('msix:create')
+        const hasZip = content.includes('Compress-Archive')
+        settings.windowsPackageFormat = hasInno && hasMsix
+          ? 'all'
+          : hasInno
+            ? 'inno'
+            : hasMsix
+              ? 'msix'
+              : hasZip ? 'zip' : undefined
       } else if (platform === 'macos') {
-        settings.desktopPackageFormat = content.includes('hdiutil create') ? 'dmg' : 'zip'
+        settings.desktopPackageFormat = content.includes('hdiutil create')
+          ? 'dmg'
+          : content.includes('pkgbuild') ? 'pkg' : 'zip'
+        settings.macosSign = content.includes('Developer ID certificate')
+        settings.macosNotarize = content.includes('notarytool submit')
       } else if (platform === 'quality') {
         settings.qualityEnforceFormat = content.includes('dart format --output=none --set-exit-if-changed')
         settings.qualityFatalInfos = content.includes('--fatal-infos')

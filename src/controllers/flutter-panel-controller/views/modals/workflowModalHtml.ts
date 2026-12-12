@@ -161,14 +161,89 @@ export function getWorkflowModalHtml(): string {
                         <div class="modal-options-grid">
                             <label class="modal-option-card">
                                 <input type="radio" name="workflowDesktopPackageFormat" value="zip" checked />
-                                <span>Zipped .app (unsigned)</span>
+                                <span>Zipped .app</span>
                             </label>
                             <label class="modal-option-card">
                                 <input type="radio" name="workflowDesktopPackageFormat" value="dmg" />
                                 <span>DMG installer</span>
                             </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowDesktopPackageFormat" value="pkg" />
+                                <span>PKG installer</span>
+                            </label>
                         </div>
-                        <span class="field-desc">Unsigned builds always succeed. Code signing &amp; notarization require Apple secrets and are not generated.</span>
+                        <span class="field-desc">Unsigned builds always succeed. The .pkg installs into <code>/Applications</code>; it ships unsigned even when the app is signed, because signing a .pkg needs a separate <em>Developer ID Installer</em> certificate.</span>
+
+                        <label class="modal-option-card" style="margin-top: 8px;">
+                            <input type="checkbox" id="workflowMacosSign" />
+                            <strong>Code Sign the App (Developer ID)</strong>
+                        </label>
+                        <span class="field-desc" style="display: block; margin-top: 2px;">Does <strong>not</strong> create a certificate. You must already own a <strong>Developer ID Application</strong> certificate from your Apple Developer account ($99/year), exported as <code>.p12</code>.</span>
+                        <label class="modal-option-card" style="margin-top: 8px;" id="workflowMacosNotarizeToggle">
+                            <input type="checkbox" id="workflowMacosNotarize" />
+                            <strong>Notarize with Apple (requires signing)</strong>
+                        </label>
+                        <span class="field-desc" style="display: block; margin-top: 2px;">Submits the build to Apple for review so Gatekeeper stops warning users. Needs a paid Apple Developer account and an app-specific password.</span>
+
+                        <div class="secrets-notice-box" id="workflowMacosSecretsBox" hidden>
+                            <h4><i class="fas fa-key"></i> Required GitHub Secrets for macOS:</h4>
+                            <p style="margin: 0;">Add these in your GitHub repo: <strong>Settings &gt; Secrets and variables &gt; Actions</strong></p>
+                            <ul style="margin: 0; padding-left: 20px;">
+                                <li><code>MACOS_CERTIFICATE_BASE64</code>: Base64 of your Developer ID <code>.p12</code>.</li>
+                                <li><code>MACOS_CERTIFICATE_PASSWORD</code>: Password set when exporting the <code>.p12</code>.</li>
+                            </ul>
+                            <div id="workflowMacosNotarizeSecrets" hidden>
+                                <div style="font-weight: 600; margin-top: 8px;">Also required for notarization:</div>
+                                <ul style="margin: 0; padding-left: 20px;">
+                                    <li><code>APPLE_ID</code>: Your Apple Developer account email.</li>
+                                    <li><code>APPLE_APP_SPECIFIC_PASSWORD</code>: An app-specific password from appleid.apple.com.</li>
+                                    <li><code>APPLE_TEAM_ID</code>: Your 10-character Apple Team ID.</li>
+                                </ul>
+                            </div>
+                            <div style="font-weight: 600; margin-top: 4px;">Export the certificate to Base64 (macOS/Linux):</div>
+                            <div class="secrets-code-snippet">base64 -i DeveloperID.p12 | pbcopy</div>
+                        </div>
+                    </div>
+
+                    <!-- Windows packaging + signing -->
+                    <div class="modal-field" id="workflowWindowsSignFields" hidden>
+                        <label>Windows Package Format</label>
+                        <div class="modal-options-grid">
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowWindowsPackageFormat" value="zip" checked />
+                                <span>Portable .zip</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowWindowsPackageFormat" value="inno" />
+                                <span>Setup .exe (Inno Setup)</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowWindowsPackageFormat" value="msix" />
+                                <span>.msix package</span>
+                            </label>
+                            <label class="modal-option-card">
+                                <input type="radio" name="workflowWindowsPackageFormat" value="all" />
+                                <span>All three</span>
+                            </label>
+                        </div>
+                        <span class="field-desc">A Setup .exe installs into Program Files with a Start-menu entry and an uninstaller. The .msix package needs the <code>msix</code> dev dependency in your <code>pubspec.yaml</code>.</span>
+
+                        <label class="modal-option-card" style="margin-top: 8px;">
+                            <input type="checkbox" id="workflowWindowsSign" />
+                            <strong>Code Sign the Build (Authenticode)</strong>
+                        </label>
+                        <span class="field-desc">Does <strong>not</strong> create a certificate. You must already own a <strong>code-signing certificate</strong> bought from a CA (DigiCert, Sectigo…) and exported as <code>.pfx</code>. Signs the built .exe and .dll files, the installer and the .msix.</span>
+
+                        <div class="secrets-notice-box" id="workflowWindowsSecretsBox" hidden>
+                            <h4><i class="fas fa-key"></i> Required GitHub Secrets for Windows Signing:</h4>
+                            <p style="margin: 0;">Add these in your GitHub repo: <strong>Settings &gt; Secrets and variables &gt; Actions</strong></p>
+                            <ul style="margin: 0; padding-left: 20px;">
+                                <li><code>WINDOWS_PFX_BASE64</code>: Base64 of your <code>.pfx</code> code-signing certificate.</li>
+                                <li><code>WINDOWS_PFX_PASSWORD</code>: Password protecting the <code>.pfx</code>.</li>
+                            </ul>
+                            <div style="font-weight: 600; margin-top: 4px;">Convert the certificate to Base64 (Windows PowerShell):</div>
+                            <div class="secrets-code-snippet">[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\\to\\certificate.pfx")) | Set-Clipboard</div>
+                        </div>
                     </div>
 
                     <!-- Quality gate options -->
@@ -400,6 +475,7 @@ export function getWorkflowModalHtml(): string {
                             <input type="checkbox" id="workflowEnableSigning" checked />
                             <strong>Configure App Signing (using GitHub Secrets)</strong>
                         </label>
+                        <span class="field-desc">Unlike Windows and macOS, you can create the Android keystore yourself with <strong>Air Flutter: Create Android Signing Key</strong> — no purchase required.</span>
                     </div>
 
                     <!-- Secrets Instructions Notice Box (shown when signing is enabled) -->

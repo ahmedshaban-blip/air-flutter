@@ -16,6 +16,7 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         const androidTargetField = document.getElementById('workflowAndroidTargetField');
         const webFields = document.getElementById('workflowWebFields');
         const macosFields = document.getElementById('workflowMacosFields');
+        const windowsSignFields = document.getElementById('workflowWindowsSignFields');
         const qualityFields = document.getElementById('workflowQualityFields');
         const preinstalledNdkToggle = document.getElementById('workflowUsePreinstalledNdk');
         const ndkVersionField = document.getElementById('workflowNdkVersionField');
@@ -164,9 +165,28 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             if (androidTargetField) androidTargetField.hidden = platform !== 'android';
             if (webFields) webFields.hidden = platform !== 'web';
             if (macosFields) macosFields.hidden = platform !== 'macos';
+            if (windowsSignFields) windowsSignFields.hidden = platform !== 'windows';
             if (qualityFields) qualityFields.hidden = platform !== 'quality';
             syncWorkflowLayoutVisibility();
             syncReleaseSettings();
+        };
+
+        /** Notarization needs a Developer ID signature, so it stays disabled without one. */
+        const syncSigningVisibility = () => {
+            const macosSign = document.getElementById('workflowMacosSign')?.checked ?? false;
+            const macosNotarizeToggle = document.getElementById('workflowMacosNotarizeToggle');
+            const macosNotarize = document.getElementById('workflowMacosNotarize');
+            if (macosNotarizeToggle) macosNotarizeToggle.hidden = !macosSign;
+            if (!macosSign && macosNotarize) macosNotarize.checked = false;
+
+            const macosSecretsBox = document.getElementById('workflowMacosSecretsBox');
+            if (macosSecretsBox) macosSecretsBox.hidden = !macosSign;
+            const notarizeSecrets = document.getElementById('workflowMacosNotarizeSecrets');
+            if (notarizeSecrets) notarizeSecrets.hidden = !(macosSign && (macosNotarize?.checked ?? false));
+
+            const windowsSign = document.getElementById('workflowWindowsSign')?.checked ?? false;
+            const windowsSecretsBox = document.getElementById('workflowWindowsSecretsBox');
+            if (windowsSecretsBox) windowsSecretsBox.hidden = !windowsSign;
         };
 
         const resolveFlutterVersion = () => {
@@ -218,6 +238,10 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         document.querySelectorAll('input[name="workflowPlatform"]').forEach(input => {
             input.addEventListener('change', syncPlatformVisibility);
         });
+        ['workflowMacosSign', 'workflowMacosNotarize', 'workflowWindowsSign'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', syncSigningVisibility);
+        });
+        syncSigningVisibility();
         syncWorkflowLayoutVisibility();
 
         const syncAndroidToolsState = () => {
@@ -436,12 +460,17 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             if (webBaseHrefInput && settings.webBaseHref) webBaseHrefInput.value = settings.webBaseHref;
             setImportRadio('workflowWebDeployTarget', settings.webDeployTarget);
             setImportRadio('workflowDesktopPackageFormat', settings.desktopPackageFormat);
+            setImportRadio('workflowWindowsPackageFormat', settings.windowsPackageFormat);
+            setImportCheckbox(document.getElementById('workflowWindowsSign'), settings.windowsSign);
+            setImportCheckbox(document.getElementById('workflowMacosSign'), settings.macosSign);
+            setImportCheckbox(document.getElementById('workflowMacosNotarize'), settings.macosNotarize);
             setImportCheckbox(document.getElementById('workflowQualityEnforceFormat'), settings.qualityEnforceFormat);
             setImportCheckbox(document.getElementById('workflowQualityFatalInfos'), settings.qualityFatalInfos);
             setImportCheckbox(document.getElementById('workflowQualityFatalWarnings'), settings.qualityFatalWarnings);
             setImportCheckbox(document.getElementById('workflowQualityUploadCoverage'), settings.qualityUploadCoverage);
 
             syncPlatformVisibility();
+            syncSigningVisibility();
             syncWorkflowLayoutVisibility();
             syncAndroidToolsState();
             syncReleaseSettings();
@@ -761,6 +790,10 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 const webBaseHref = document.getElementById('workflowWebBaseHref')?.value?.trim() || '';
                 const webDeployTarget = document.querySelector('input[name="workflowWebDeployTarget"]:checked')?.value || 'artifact';
                 const desktopPackageFormat = document.querySelector('input[name="workflowDesktopPackageFormat"]:checked')?.value || 'zip';
+                const windowsPackageFormat = document.querySelector('input[name="workflowWindowsPackageFormat"]:checked')?.value || 'zip';
+                const windowsSign = document.getElementById('workflowWindowsSign')?.checked ?? false;
+                const macosSign = document.getElementById('workflowMacosSign')?.checked ?? false;
+                const macosNotarize = document.getElementById('workflowMacosNotarize')?.checked ?? false;
                 const qualityEnforceFormat = document.getElementById('workflowQualityEnforceFormat')?.checked ?? true;
                 const qualityFatalInfos = document.getElementById('workflowQualityFatalInfos')?.checked ?? true;
                 const qualityFatalWarnings = document.getElementById('workflowQualityFatalWarnings')?.checked ?? true;
@@ -809,6 +842,10 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     webBaseHref,
                     webDeployTarget,
                     desktopPackageFormat,
+                    windowsPackageFormat,
+                    windowsSign,
+                    macosSign,
+                    macosNotarize,
                     qualityEnforceFormat,
                     qualityFatalInfos,
                     qualityFatalWarnings,
