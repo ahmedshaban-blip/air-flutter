@@ -338,6 +338,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         try {
           if (await this.dispatchMcpCommand(message)) return;
           if (await this.dispatchWorkflowCommand(message)) return;
+          if (await this.dispatchDeviceCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -351,30 +352,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               if (message.tab) {
                 this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: message.tab });
               }
-              break;
-            case 'connectDevice':
-              console.log('🔗 FlutterPanelController: Connecting device...')
-              await this.handleConnectDevice(message.ip, message.port);
-              break;
-            case 'runFlutterCommand':
-              console.log('⚡ FlutterPanelController: Running Flutter command:', message.commandId)
-              await this.handleFlutterCommand(message.commandId);
-              break;
-            case 'refreshDevices':
-              console.log('🔄 FlutterPanelController: Refreshing devices...')
-              await this.refreshConnectedDevices();
-              this.postStatus(
-                this.networkDevices.length > 0
-                  ? `🔎 Found ${this.networkDevices.length} reachable wireless device(s).`
-                  : '🔎 Scan finished. No phone answered on port 5555 — plug the phone in via USB once and press "Connect wirelessly" to enable wireless ADB.',
-                this.networkDevices.length > 0 ? 'success' : 'warning'
-              );
-              break;
-            case 'connectUsbDevice':
-              await this.handleConnectUSBDevice(message.deviceId);
-              break;
-            case 'connectNetworkDevice':
-              await this.handleConnectNetworkDevice(message.endpoint);
               break;
             case 'mirrorDevice':
               await this.handleMirrorDevice(message.deviceId, {
@@ -399,9 +376,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'sendText':
               await this.sendTextToDevice();
-              break;
-            case 'setScrcpyPath':
-              await this.setScrcpyPath();
               break;
             case 'openSigningKeyModal':
               await this.openSigningKeyModal();
@@ -705,10 +679,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'upgradeTransitivePubPackage':
               await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
-              break;
-            case 'disconnectDevice':
-              console.log('❌ FlutterPanelController: Disconnecting device...')
-              await this.handleDisconnectDevice(message.deviceId);
               break;
             case 'applyLocalhostBridge':
               await this.applyLocalhostBridge(message.deviceId, Number(message.port));
@@ -1217,6 +1187,45 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'generateWorkflow':
               await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Device panel commands. Returns true when it handled the message. */
+  private async dispatchDeviceCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'connectDevice':
+              console.log('🔗 FlutterPanelController: Connecting device...')
+              await this.handleConnectDevice(message.ip, message.port);
+        return true;
+      case 'runFlutterCommand':
+              console.log('⚡ FlutterPanelController: Running Flutter command:', message.commandId)
+              await this.handleFlutterCommand(message.commandId);
+        return true;
+      case 'refreshDevices':
+              console.log('🔄 FlutterPanelController: Refreshing devices...')
+              await this.refreshConnectedDevices();
+              this.postStatus(
+                this.networkDevices.length > 0
+                  ? `🔎 Found ${this.networkDevices.length} reachable wireless device(s).`
+                  : '🔎 Scan finished. No phone answered on port 5555 — plug the phone in via USB once and press "Connect wirelessly" to enable wireless ADB.',
+                this.networkDevices.length > 0 ? 'success' : 'warning'
+              );
+        return true;
+      case 'connectUsbDevice':
+              await this.handleConnectUSBDevice(message.deviceId);
+        return true;
+      case 'connectNetworkDevice':
+              await this.handleConnectNetworkDevice(message.endpoint);
+        return true;
+      case 'setScrcpyPath':
+              await this.setScrcpyPath();
+        return true;
+      case 'disconnectDevice':
+              console.log('❌ FlutterPanelController: Disconnecting device...')
+              await this.handleDisconnectDevice(message.deviceId);
         return true;
       default:
         return false;
