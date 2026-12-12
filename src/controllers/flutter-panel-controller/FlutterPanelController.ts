@@ -344,6 +344,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchAppStateCommand(message)) return;
           if (await this.dispatchAssetCommand(message)) return;
           if (await this.dispatchSigningKeyCommand(message)) return;
+          if (await this.dispatchFlavorsCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -363,27 +364,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'sendText':
               await this.sendTextToDevice();
-              break;
-            case 'openFlavorsModal':
-              await this.openFlavorsModal();
-              break;
-            case 'selectFlavorsProject':
-              await this.selectFlavorsProject();
-              break;
-            case 'detectFlavors':
-              await this.handleDetectFlavors(message.projectPath);
-              break;
-            case 'setupFlavors':
-              await this.handleSetupFlavors(message.projectPath, message.flavors);
-              break;
-            case 'runFlavor':
-              await this.handleRunFlavor(message.projectPath, message.flavor, message.target);
-              break;
-            case 'buildFlavorApk':
-              await this.handleBuildFlavorApk(message.projectPath, message.flavor, message.target);
-              break;
-            case 'buildAllFlavors':
-              await this.handleBuildAllFlavors(message.projectPath, message.flavors);
               break;
             case 'openAppIdentityModal':
               await this.openAppIdentityModal();
@@ -1271,6 +1251,35 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'createSigningKey':
               await this.createSigningKey(message as unknown as SigningKeyOptions);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The Flavors panel commands. Returns true when it handled the message. */
+  private async dispatchFlavorsCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'openFlavorsModal':
+              await this.openFlavorsModal();
+        return true;
+      case 'selectFlavorsProject':
+              await this.selectFlavorsProject();
+        return true;
+      case 'detectFlavors':
+              await this.handleDetectFlavors(message.projectPath);
+        return true;
+      case 'setupFlavors':
+              await this.handleSetupFlavors(message.projectPath, message.flavors);
+        return true;
+      case 'runFlavor':
+              await this.handleRunFlavor(message.projectPath, message.flavor, message.target);
+        return true;
+      case 'buildFlavorApk':
+              await this.handleBuildFlavorApk(message.projectPath, message.flavor, message.target);
+        return true;
+      case 'buildAllFlavors':
+              await this.handleBuildAllFlavors(message.projectPath, message.flavors);
         return true;
       default:
         return false;
