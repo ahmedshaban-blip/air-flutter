@@ -1,0 +1,691 @@
+/**
+ * The panel shell - the masthead, the device and run controls, the tab views and the tool
+ * cards that sit inside the panel body.
+ *
+ * Extracted verbatim from panelHtml.ts. The caller passes the two values it needs from the
+ * host (the localhost preset buttons and the extension version), so the rendered document is
+ * byte-identical to what the single template produced.
+ */
+
+import { getBuildRunnerViewHtml } from '../tabs/buildRunnerViewHtml';
+import { getDeviceEnvironmentViewHtml } from '../tabs/deviceEnvironmentViewHtml';
+import { getIconSplashViewHtml } from '../tabs/iconSplashViewHtml';
+import { getLocalizationViewHtml } from '../tabs/localizationViewHtml';
+import { getSslDoctorViewHtml } from '../tabs/sslDoctorViewHtml';
+
+export function getPanelShellHtml(options: { localhostPresetButtons: string; extensionVersion: string }): string {
+  const { localhostPresetButtons, extensionVersion } = options;
+  return `        <div class="ff-shell" inert>
+            <header class="ff-masthead">
+                <div class="ff-brand">
+                    <svg class="ff-mark" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+                        <rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.25"></rect>
+                        <path d="M9.5 9.5 L16 16 L9.5 22.5" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                        <path d="M19 22.5 H23.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
+                    </svg>
+                    <div>
+                        <div class="ff-wordmark">Air Flutter</div>
+                        <div class="ff-tagline">Wireless debug &amp; run</div>
+                    </div>
+                </div>
+                <div class="ff-masthead-actions">
+                    <span class="ff-version" title="Running extension version">v${extensionVersion}</span>
+                    <button class="btn btn-quiet" id="darkModeToggle" type="button" title="Toggle theme">
+                        <i class="fas fa-moon"></i> Dark
+                    </button>
+                </div>
+            </header>
+
+            <nav class="ff-nav" aria-label="Air Flutter tools">
+                <div class="ff-nav-bar">
+                    <div class="ff-jump">
+                        <i class="fas fa-magnifying-glass ff-jump-icon" aria-hidden="true"></i>
+                        <input id="panelJumpInput" class="ff-jump-input" type="text" autocomplete="off" spellcheck="false"
+                            placeholder="Jump to a tool — devices, icon, localization, ssl…" aria-label="Jump to a tool"
+                            aria-expanded="false" aria-controls="panelJumpResults" role="combobox"
+                            aria-autocomplete="list" aria-activedescendant="">
+                        <kbd class="ff-jump-kbd" aria-hidden="true">/</kbd>
+                        <div id="panelJumpResults" class="ff-jump-results" role="listbox" aria-label="Matching tools" hidden></div>
+                    </div>
+                    <button class="ff-refresh-btn" id="panelRefreshBtn" type="button" aria-label="Refresh Workspace" title="Refresh Workspace">
+                        <i class="fas fa-rotate" aria-hidden="true"></i>
+                        <span class="ff-refresh-label">Refresh</span>
+                    </button>
+                </div>
+
+                <div class="ff-tabs" role="tablist" aria-label="Air Flutter tools">
+                    <div class="ff-tab-group" role="presentation">
+                        <span class="ff-tab-group-label" aria-hidden="true">Device</span>
+                        <button class="ff-tab is-active" type="button" role="tab" aria-selected="true" data-panel-tab="workspace">Workspace</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="device-env">Device Sandbox</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="ssl-proxy">SSL &amp; Proxy</button>
+                    </div>
+                    <div class="ff-tab-group" role="presentation">
+                        <span class="ff-tab-group-label" aria-hidden="true">Build</span>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="build-runner">Build Runner</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="icon-splash">Icon &amp; Splash</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="localization">Localization</button>
+                    </div>
+                    <div class="ff-tab-group" role="presentation">
+                        <span class="ff-tab-group-label" aria-hidden="true">Ship</span>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="cleanup">Code Cleanup</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="assets">Assets &amp; Media</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="permissions">Permissions</button>
+                        <button class="ff-tab" type="button" role="tab" aria-selected="false" data-panel-tab="deep-links">Deep Links</button>
+                    </div>
+                </div>
+            </nav>
+
+            <div data-panel-view="workspace">
+            <div class="ff-grid">
+                <!-- Devices -->
+                <section class="ff-col" aria-label="Devices">
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Devices</h2>
+                            <button class="link-btn" id="refreshDevicesBtn" type="button">Refresh</button>
+                        </div>
+
+                        <div class="ff-group">
+                            <div class="ff-subhead">
+                                <h3>Over USB</h3>
+                                <button class="icon-btn" id="refreshUsbDevicesBtn" type="button" title="Rescan USB" aria-label="Rescan USB">
+                                    <i class="fas fa-rotate"></i>
+                                </button>
+                            </div>
+                            <div class="devices-list" id="usbDevicesList">
+                                <p class="empty"><i class="fas fa-usb"></i><span>Connect a phone by USB to enable wireless ADB (first time only)</span></p>
+                            </div>
+                        </div>
+
+                        <div class="ff-group">
+                            <div class="ff-subhead">
+                                <h3>On this network</h3>
+                            </div>
+                            <div class="devices-list" id="networkDevicesList">
+                                <p class="empty"><i class="fas fa-wifi"></i><span>No phone found on this network yet — pair it once over USB first</span></p>
+                            </div>
+                        </div>
+
+                        <div class="ff-group">
+                            <div class="ff-subhead">
+                                <h3>Connected</h3>
+                            </div>
+                            <div class="devices-list" id="devicesList">
+                                <p class="empty"><i class="fas fa-mobile-screen"></i><span>No phone connected — connect one above to start</span></p>
+                            </div>
+                        </div>
+
+                        <div class="ff-group">
+                            <div class="ff-subhead">
+                                <h3>Mirroring</h3>
+                            </div>
+                            <button class="btn btn-quiet btn-block" id="stopMirrorBtn" type="button" disabled title="No active screen mirroring session">
+                                <i class="fas fa-stop"></i> Stop mirroring
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="setScrcpyPathBtn" type="button">
+                                <i class="fas fa-desktop"></i> Locate scrcpy
+                            </button>
+                            <button class="btn btn-quiet btn-block" type="button" onclick="showTroubleshootingGuide()">
+                                <i class="fas fa-tools"></i> Device setup guide
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="ff-section localhost-bridge" aria-label="Localhost Bridge">
+                        <div class="ff-section-head">
+                            <h2>Localhost Bridge</h2>
+                            <button class="link-btn" id="refreshLocalhostBridgeBtn" type="button">Refresh</button>
+                        </div>
+                        <p class="localhost-bridge-help">Give a selected phone access to a port running on this computer — no cable, no manual commands.</p>
+                        <label class="localhost-bridge-field" for="localhostBridgeDevice">
+                            <span>Target device</span>
+                            <select id="localhostBridgeDevice"><option value="">No online device</option></select>
+                        </label>
+                        <div class="localhost-presets" aria-label="Quick port presets">
+                            ${localhostPresetButtons}
+                        </div>
+                        <form id="localhostBridgeForm" class="localhost-custom-row">
+                            <input id="localhostBridgePort" type="number" min="1" max="65535" step="1" inputmode="numeric" placeholder="Custom port" aria-label="Custom localhost port">
+                            <button class="btn btn-primary" type="submit">Link</button>
+                        </form>
+                        <div class="localhost-active-head">
+                            <span>Active forwards</span>
+                            <button class="link-btn link-danger" id="removeAllLocalhostBridgesBtn" type="button">Remove all</button>
+                        </div>
+                        <div id="localhostBridgeRules" class="localhost-rules" aria-live="polite"><p class="empty">No active forwards</p></div>
+                    </div>
+                </section>
+
+                <!-- Commands and activity -->
+                <section class="ff-col" aria-label="Flutter commands">
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Flutter commands</h2>
+                            <span class="ff-section-note">workspace</span>
+                        </div>
+
+                        <div class="cmd-groups" id="flutterCommandsGrid">
+                            <details class="ff-group cmd-group-disclosure" open>
+                                <summary class="ff-subhead">
+                                    <h3>Run &amp; build</h3>
+                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
+                                </summary>
+                                <div class="cmd-list">
+                                    <button class="cmd" type="button" data-command="runApp" onclick="airFlutter.executeFlutterCommand('runApp')">
+                                        <i class="cmd-icon fas fa-play"></i>
+                                        <span><span class="cmd-label">Run app</span><span class="cmd-run">flutter run</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="runFlutterDoctor" onclick="airFlutter.executeFlutterCommand('runFlutterDoctor')">
+                                        <i class="cmd-icon fas fa-stethoscope"></i>
+                                        <span><span class="cmd-label">Flutter doctor</span><span class="cmd-run">flutter doctor</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="getPackages" onclick="airFlutter.executeFlutterCommand('getPackages')">
+                                        <i class="cmd-icon fas fa-download"></i>
+                                        <span><span class="cmd-label">Get packages</span><span class="cmd-run">flutter pub get</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="upgradePackages" onclick="airFlutter.executeFlutterCommand('upgradePackages')">
+                                        <i class="cmd-icon fas fa-arrow-up"></i>
+                                        <span><span class="cmd-label">Upgrade packages</span><span class="cmd-run">flutter pub upgrade</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="buildAPK" onclick="airFlutter.executeFlutterCommand('buildAPK')">
+                                        <i class="cmd-icon fas fa-box"></i>
+                                        <span><span class="cmd-label">Build APK</span><span class="cmd-run">flutter build apk</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="buildAAB" onclick="airFlutter.executeFlutterCommand('buildAAB')">
+                                        <i class="cmd-icon fas fa-cubes"></i>
+                                        <span><span class="cmd-label">Build app bundle</span><span class="cmd-run">flutter build appbundle</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="installApk" onclick="airFlutter.executeFlutterCommand('installApk')">
+                                        <i class="cmd-icon fas fa-file-arrow-up"></i>
+                                        <span><span class="cmd-label">Install APK</span><span class="cmd-run">pm install --user 0 -r</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="cleanProject" onclick="airFlutter.executeFlutterCommand('cleanProject')">
+                                        <i class="cmd-icon fas fa-broom"></i>
+                                        <span><span class="cmd-label">Clean project</span><span class="cmd-run">flutter clean</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+                            </details>
+
+                            <details class="ff-group cmd-group-disclosure">
+                                <summary class="ff-subhead">
+                                    <h3>On device</h3>
+                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
+                                </summary>
+                                <div class="cmd-list">
+                                    <button class="cmd" type="button" data-command="sendText" onclick="airFlutter.executeFlutterCommand('sendText')">
+                                        <i class="cmd-icon fas fa-keyboard"></i>
+                                        <span><span class="cmd-label">Send text</span><span class="cmd-run">paste to phone</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" id="screenRecordBtn" type="button" data-command="toggleRecording" onclick="airFlutter.toggleRecording()">
+                                        <i class="cmd-icon fas fa-video"></i>
+                                        <span><span class="cmd-label">Record Screen</span><span class="cmd-run">record phone MP4</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="mockGpsModal" onclick="airFlutter.openMockGpsModal()">
+                                        <i class="cmd-icon fas fa-location-dot"></i>
+                                        <span><span class="cmd-label">Mock GPS Studio</span><span class="cmd-run">mock coordinates &amp; routes</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="debugOverlaysModal" onclick="airFlutter.openDebugOverlaysModal()">
+                                        <i class="cmd-icon fas fa-layer-group"></i>
+                                        <span><span class="cmd-label">Debug Overlays</span><span class="cmd-run">Debug Paint, Perf &amp; Slow-mo</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+                            </details>
+
+                            <details class="ff-group cmd-group-disclosure">
+                                <summary class="ff-subhead">
+                                    <h3>Inspect &amp; automate</h3>
+                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
+                                </summary>
+                                <div class="cmd-list">
+                                    <button class="cmd" type="button" data-command="compatDoctorModal" onclick="airFlutter.openCompatDoctorModal()">
+                                        <i class="cmd-icon fas fa-stethoscope"></i>
+                                        <span><span class="cmd-label">Compat Doctor</span><span class="cmd-run">Gradle, AGP, Java &amp; iOS</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="proxyModal" onclick="airFlutter.openProxyModal()">
+                                        <i class="cmd-icon fas fa-network-wired"></i>
+                                        <span><span class="cmd-label">Proxy &amp; DNS</span><span class="cmd-run">network inspector</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="storageInspectorModal" onclick="airFlutter.openStorageInspectorModal()">
+                                        <i class="cmd-icon fas fa-database"></i>
+                                        <span><span class="cmd-label">Storage Inspector</span><span class="cmd-run">SharedPreferences &amp; SQLite</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="mcpHubModal" onclick="window.airFlutter.openMcpHubModal()">
+                                        <i class="cmd-icon fas fa-plug"></i>
+                                        <span><span class="cmd-label">MCP Hub</span><span class="cmd-run">AI agent MCP servers</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="agentScaffoldModal" onclick="airFlutter.openAgentScaffoldModal()">
+                                        <i class="cmd-icon fas fa-robot"></i>
+                                        <span><span class="cmd-label">Agent Engine</span><span class="cmd-run">AI sub-agents &amp; teams</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+                            </details>
+
+                            <details class="ff-group cmd-group-disclosure">
+                                <summary class="ff-subhead">
+                                    <h3>Release &amp; ship</h3>
+                                    <i class="fas fa-chevron-down cmd-group-caret"></i>
+                                </summary>
+                                <div class="cmd-list">
+                                    <button class="cmd" type="button" data-command="generateWorkflow" onclick="airFlutter.openWorkflowModal()">
+                                        <i class="cmd-icon fab fa-github"></i>
+                                        <span><span class="cmd-label">GitHub Workflow</span><span class="cmd-run">CI/CD APK Builder</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="signingKey" onclick="airFlutter.openSigningKeyModal()">
+                                        <i class="cmd-icon fas fa-key"></i>
+                                        <span><span class="cmd-label">Signing Key Studio</span><span class="cmd-run">create Android upload key</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="flavorsModal" onclick="airFlutter.openFlavorsModal()">
+                                        <i class="cmd-icon fas fa-layer-group"></i>
+                                        <span><span class="cmd-label">Flutter Flavors</span><span class="cmd-run">manage, run &amp; build</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="appIdentityModal" onclick="airFlutter.openAppIdentityModal()">
+                                        <i class="cmd-icon fas fa-fingerprint"></i>
+                                        <span><span class="cmd-label">App Identity</span><span class="cmd-run">app id &amp; name across platforms</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="apkSizeModal" onclick="airFlutter.openApkSizeModal()">
+                                        <i class="cmd-icon fas fa-boxes-packing"></i>
+                                        <span><span class="cmd-label">Size Analyzer</span><span class="cmd-run">APK/AAB binary composition</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                    <button class="cmd" type="button" data-command="pubHealthModal" onclick="airFlutter.openPubHealthModal()">
+                                        <i class="cmd-icon fas fa-stethoscope"></i>
+                                        <span><span class="cmd-label">Pub Health</span><span class="cmd-run">dependencies &amp; outdated check</span></span>
+                                        <i class="cmd-go fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+
+                    <div class="ff-section" aria-label="Reset app state">
+                        <div class="ff-section-head">
+                            <h2>Reset app state</h2>
+                            <button class="link-btn" id="pickAppPackageBtn" type="button">Package</button>
+                        </div>
+                        <p class="app-state-pkg" id="appStatePackage" data-state="empty">detecting package…</p>
+                        <div class="app-state-actions">
+                            <button class="btn btn-primary btn-block" id="inspectAppStorageBtn" type="button" onclick="airFlutter.openStorageInspectorModal()">
+                                <i class="fas fa-folder-tree"></i> Explore &amp; Edit Storage
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="clearAppCacheBtn" type="button">
+                                <i class="fas fa-broom"></i> Clear cache
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="resetAppDatabasesBtn" type="button">
+                                <i class="fas fa-database"></i> Reset database
+                            </button>
+                            <button class="btn btn-danger btn-block" id="factoryResetAppBtn" type="button">
+                                <i class="fas fa-triangle-exclamation"></i> Factory reset (pm clear)
+                            </button>
+                        </div>
+                        <p class="app-state-help">Wipes cache, databases or the whole sandbox over ADB — no reinstall needed. A confirmation is required before anything is erased.</p>
+                        <p class="app-state-status" id="appStateStatus" role="status" hidden></p>
+                    </div>
+
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Activity</h2>
+                            <button class="link-btn" id="clearStatusBtn" type="button">Clear log</button>
+                        </div>
+                        <div class="log" id="statusMessages" role="log" aria-live="polite">
+                            <p class="log-empty">Waiting for the extension host…</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            </div>
+
+            <section data-panel-view="deep-links" hidden aria-label="Deep Link and Intent Studio">
+                <div class="deep-link-layout">
+                    <div class="ff-section deep-link-console">
+                        <div class="ff-section-head">
+                            <div>
+                                <h2>Deep Link &amp; Intent Studio</h2>
+                                <p class="deep-link-kicker">android.intent.action.VIEW</p>
+                            </div>
+                            <span class="ff-section-note">ADB · am start -W</span>
+                        </div>
+
+                        <form id="deepLinkForm" class="deep-link-form">
+                            <label class="deep-link-field deep-link-field-wide" for="deepLinkUriInput">
+                                <span>URL / URI</span>
+                                <input id="deepLinkUriInput" class="deep-link-input mono" type="text" spellcheck="false" autocomplete="off" placeholder="myapp://products/42" required>
+                            </label>
+
+                            <label class="deep-link-field" for="deepLinkSuggestionSelect">
+                                <span>Detected in AndroidManifest.xml</span>
+                                <select id="deepLinkSuggestionSelect" class="deep-link-input">
+                                    <option value="">No detected links yet</option>
+                                </select>
+                            </label>
+
+                            <label class="deep-link-field" for="deepLinkDeviceSelect">
+                                <span>Target device</span>
+                                <select id="deepLinkDeviceSelect" class="deep-link-input">
+                                    <option value="">Use active device</option>
+                                </select>
+                            </label>
+
+                            <label class="deep-link-field deep-link-field-wide" for="deepLinkPackageInput">
+                                <span>Package <em>optional · limits resolution</em></span>
+                                <input id="deepLinkPackageInput" class="deep-link-input mono" type="text" spellcheck="false" autocomplete="off" placeholder="com.example.app">
+                            </label>
+
+                            <button class="btn btn-primary deep-link-dispatch" id="deepLinkDispatchBtn" type="submit">
+                                <i class="fas fa-paper-plane"></i> Dispatch to Phone
+                            </button>
+                        </form>
+
+                        <div id="deepLinkResult" class="deep-link-result" role="status" aria-live="polite" data-state="idle">
+                            <span class="deep-link-result-mark">READY</span>
+                            <span>Enter a URI, then dispatch it to a connected Android device.</span>
+                        </div>
+                    </div>
+
+                    <aside class="deep-link-library">
+                        <div class="ff-section">
+                            <div class="ff-section-head"><h2>Recent</h2><span class="ff-section-note">workspace · 10 max</span></div>
+                            <div id="deepLinkRecentList" class="deep-link-list"><p class="empty">No links dispatched yet</p></div>
+                        </div>
+                        <div class="ff-section">
+                            <div class="ff-section-head"><h2>Named presets</h2><span class="ff-section-note">global</span></div>
+                            <div class="deep-link-save-row">
+                                <input id="deepLinkPresetName" class="deep-link-input" type="text" maxlength="80" placeholder="Product Details">
+                                <button id="deepLinkSavePresetBtn" class="btn btn-quiet" type="button">Save current</button>
+                            </div>
+                            <div id="deepLinkPresetList" class="deep-link-list"><p class="empty">No saved presets</p></div>
+                        </div>
+                    </aside>
+                </div>
+            </section>
+
+            <section data-panel-view="assets" hidden aria-label="Assets and media">
+                <div class="asset-assistant-layout">
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Assets &amp; Media</h2>
+                            <span class="ff-section-note">assets/</span>
+                        </div>
+                        <div class="asset-actions">
+                            <button class="btn btn-primary btn-block" id="scanSyncAssetsBtn" type="button">
+                                <i class="fas fa-arrows-rotate"></i> Scan &amp; Sync Pubspec
+                            </button>
+                            <button class="btn btn-quiet btn-block" id="generateAssetConstantsBtn" type="button">
+                                <i class="fas fa-code"></i> Generate Asset Constants
+                            </button>
+                        </div>
+
+                        <div id="assetDropZone" class="asset-dropzone">
+                            <i class="fas fa-cloud-arrow-up asset-dropzone-icon"></i>
+                            <div class="asset-dropzone-text">
+                                <span>Drop assets here or</span>
+                                <label class="btn btn-quiet btn-xs asset-browse-btn">
+                                    <input type="file" id="assetFileInput" multiple accept="image/*,.svg,.ttf,.otf,.woff,.woff2" hidden>
+                                    <span>Browse</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <p class="asset-help">Smart Flutter asset manager with 2x/3x resolution awareness, instant WebP optimization, 1-click widget snippet copy, and bulk unused cleanup.</p>
+                        <p class="asset-status" id="assetAssistantStatus" role="status">Open this tab to scan the current Flutter project.</p>
+                    </div>
+
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Asset file tree</h2>
+                            <span class="ff-section-note">size audit</span>
+                        </div>
+                        <div class="asset-summary" id="assetAssistantSummary">
+                            <span><strong>0</strong> files</span>
+                        </div>
+
+                        <div class="asset-toolbar">
+                            <div class="asset-search-row">
+                                <div class="asset-search-wrapper">
+                                    <i class="fas fa-magnifying-glass"></i>
+                                    <input type="text" id="assetSearchInput" class="asset-search-input" placeholder="Search by name or path...">
+                                    <button type="button" id="assetSearchClearBtn" class="asset-search-clear" aria-label="Clear asset search" hidden>&times;</button>
+                                </div>
+                                <div class="asset-sort-wrapper">
+                                    <select id="assetSortSelect" class="asset-sort-select" title="Sort assets">
+                                        <option value="name-asc">Name (A-Z)</option>
+                                        <option value="name-desc">Name (Z-A)</option>
+                                        <option value="size-desc">Size (Largest first)</option>
+                                        <option value="size-asc">Size (Smallest first)</option>
+                                        <option value="usage-desc">Usage (Most used)</option>
+                                        <option value="usage-asc">Usage (Least used)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="asset-filter-pills">
+                                <button type="button" class="asset-filter-pill is-active" data-asset-filter="all">All</button>
+                                <button type="button" class="asset-filter-pill" data-asset-filter="unused">Unused</button>
+                                <button type="button" class="asset-filter-pill" data-asset-filter="warnings">Warnings</button>
+                                <button type="button" class="asset-filter-pill" data-asset-filter="undeclared">Undeclared</button>
+                                <details class="asset-filter-more">
+                                    <summary class="asset-filter-pill asset-filter-more-summary">Type <i class="fas fa-chevron-down"></i></summary>
+                                    <div class="asset-filter-more-menu">
+                                        <button type="button" class="asset-filter-pill" data-asset-filter="image">Images</button>
+                                        <button type="button" class="asset-filter-pill" data-asset-filter="svg">SVGs</button>
+                                        <button type="button" class="asset-filter-pill" data-asset-filter="font">Fonts</button>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+
+                        <div id="assetBulkBar" class="asset-bulk-bar" hidden>
+                            <div class="asset-bulk-info">
+                                <label class="asset-select-all-label">
+                                    <input type="checkbox" id="assetSelectAllCheckbox">
+                                    <span id="assetSelectedCount">0 selected</span>
+                                </label>
+                                <span id="assetSelectedSize" class="asset-selected-size"></span>
+                            </div>
+                            <div class="asset-bulk-actions">
+                                <button type="button" id="bulkAddToPubspecBtn" class="btn btn-primary btn-xs" disabled>
+                                    <i class="fas fa-plus"></i> Add Selected to pubspec.yaml
+                                </button>
+                                <button type="button" id="bulkDeleteBtn" class="btn btn-danger btn-xs" disabled>
+                                    <i class="fas fa-trash"></i> Delete Selected
+                                </button>
+                                <button type="button" id="bulkCompressBtn" class="btn btn-quiet btn-xs" disabled>
+                                    <i class="fas fa-compress"></i> Convert to WebP
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="asset-tree" id="assetFileTree">
+                            <p class="empty"><i class="fas fa-folder-tree"></i><span>Waiting for asset scan</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="assetHoverPopover" class="asset-hover-popover" hidden></div>
+
+                <div id="assetImportModal" class="asset-modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="assetImportTitle">
+                    <div class="asset-modal-content">
+                        <div class="asset-modal-head">
+                            <h3 id="assetImportTitle"><i class="fas fa-file-import"></i> Import Assets</h3>
+                            <button type="button" class="asset-modal-close" id="assetImportCloseBtn" aria-label="Close import dialog" onclick="window.airFlutter.closeImportModal()">&times;</button>
+                        </div>
+                        <div class="asset-modal-body">
+                            <label class="asset-modal-label">
+                                <span>Target Folder:</span>
+                                <select id="assetImportFolderSelect" class="deep-link-input">
+                                    <option value="assets/images">assets/images</option>
+                                    <option value="assets/icons">assets/icons</option>
+                                    <option value="assets/fonts">assets/fonts</option>
+                                    <option value="assets">assets/</option>
+                                </select>
+                            </label>
+                            <div class="asset-import-select-toolbar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <label class="asset-select-all-label" style="cursor:pointer; display:flex; align-items:center; gap:6px; font-size:12px;">
+                                    <input type="checkbox" id="assetImportSelectAllCheckbox" checked>
+                                    <span>Select All</span>
+                                </label>
+                                <span id="assetImportSelectionSummary" class="ff-section-note" style="font-size:11px;"></span>
+                            </div>
+                            <div id="assetImportFileList" class="asset-import-file-list"></div>
+                        </div>
+                        <div class="asset-modal-foot">
+                            <button type="button" class="btn btn-quiet" id="assetImportCancelBtn" onclick="window.airFlutter.closeImportModal()">Cancel</button>
+                            <button type="button" class="btn btn-primary" id="assetImportConfirmBtn">Import &amp; Sync</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section data-panel-view="cleanup" hidden aria-label="Code cleanup">
+                <div class="cleanup-toolbar">
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Code Cleanup</h2>
+                            <span class="ff-section-note">static analysis</span>
+                        </div>
+                        <button class="btn btn-primary btn-block" id="runCodeCleanupBtn" type="button">
+                            <i class="fas fa-magnifying-glass-chart"></i> Scan Code &amp; Packages
+                        </button>
+                        <p class="asset-help">Uses Dart Analyzer plus project import-graph checks. Package findings are suggestions because some plugins are used from native configuration.</p>
+                        <p class="asset-status" id="codeCleanupStatus" role="status">Run a scan to find cleanup candidates.</p>
+                    </div>
+                    <div class="ff-section cleanup-summary" id="codeCleanupSummary">
+                        <span><strong>0</strong> findings</span>
+                    </div>
+                </div>
+                <div class="ff-section cleanup-results" id="codeCleanupResults">
+                    <p class="empty"><i class="fas fa-code"></i><span>Waiting for code cleanup scan</span></p>
+                </div>
+            </section>
+
+            <section data-panel-view="permissions" hidden aria-label="Permissions">
+                <!-- Mode Switcher: Manifest vs Live Runtime -->
+                <div class="permission-mode-nav" role="tablist">
+                    <button class="permission-mode-tab is-active" id="permModeManifestTab" type="button" role="tab" aria-selected="true">
+                        <i class="fas fa-file-code"></i> Project Declarations (Manifest / Plist)
+                    </button>
+                    <button class="permission-mode-tab" id="permModeRuntimeTab" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-toggle-on"></i> Live App (Runtime Permissions)
+                    </button>
+                </div>
+
+                <!-- 1. Manifest / Plist Declarations View -->
+                <div id="permissionManifestView" class="permission-manager-layout">
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2 id="permissionHeading">Android Permissions</h2>
+                            <span class="ff-section-note" id="permissionTargetBadge">AndroidManifest.xml</span>
+                        </div>
+                        <div class="permission-platform-tabs" role="tablist" aria-label="Platform selection">
+                            <button class="permission-platform-tab is-active" id="permPlatformAndroidBtn" type="button" role="tab" aria-selected="true" data-perm-platform="android">
+                                <i class="fab fa-android"></i> Android
+                            </button>
+                            <button class="permission-platform-tab" id="permPlatformIosBtn" type="button" role="tab" aria-selected="false" data-perm-platform="ios">
+                                <i class="fab fa-apple"></i> iOS
+                            </button>
+                        </div>
+                        <button class="btn btn-primary btn-block" id="addPermissionsBtn" type="button" disabled>
+                            <i class="fas fa-plus"></i> <span id="addPermissionsBtnText">Add to Manifest</span>
+                        </button>
+                        <p class="permission-help" id="permissionHelpText">Select one or more permissions. Permissions already declared in AndroidManifest.xml cannot be selected again.</p>
+                        <p class="permission-status" id="permissionStatus" role="status">Open this tab to inspect permissions.</p>
+                    </div>
+
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Permission catalog</h2>
+                            <span class="ff-section-note" id="permissionSelectedBadge">multi-select</span>
+                        </div>
+                        <div class="permission-search-wrapper">
+                            <i class="fas fa-search permission-search-icon"></i>
+                            <input type="search" class="permission-search-input" id="permissionSearchInput" placeholder="Search permissions (e.g. camera, location, storage)..." autocomplete="off" spellcheck="false" />
+                        </div>
+                        <div class="permission-chips-bar" id="permissionCategoryChips" role="toolbar" aria-label="Category filters">
+                            <!-- Populated dynamically: All, Network, Camera, etc. -->
+                        </div>
+                        <div class="permission-catalog" id="permissionCatalog">
+                            <p class="empty"><i class="fas fa-shield-halved"></i><span>Waiting for manifest pre-check</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Live App Runtime Permissions View -->
+                <div id="permissionRuntimeView" class="permission-runtime-layout" hidden>
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Live App Target</h2>
+                            <span class="ff-section-note" id="runtimeDeviceBadge">Device connected</span>
+                        </div>
+                        <p class="runtime-intro">
+                            Inspect, grant, or revoke permissions on the running application in real-time via ADB.
+                        </p>
+                        <div class="path-picker-row runtime-query-row">
+                            <label class="sr-only" for="runtimePackageIdInput">Application package ID</label>
+                            <input type="text" id="runtimePackageIdInput" placeholder="Application Package ID (e.g. com.example.app)" style="flex: 1;" />
+                            <button class="btn btn-primary" id="refreshRuntimePermsBtn" type="button">
+                                <i class="fas fa-rotate"></i> Query
+                            </button>
+                        </div>
+                        <div class="runtime-toolbar">
+                            <span id="runtimePermissionsStatusText" class="runtime-status-text">Click Query to read live permissions.</span>
+                            <div class="runtime-bulk-actions">
+                                <button class="btn btn-quiet btn-sm" id="grantAllRuntimePermsBtn" type="button" disabled aria-label="Grant all runtime permissions on the target package" title="Grant all runtime permissions">
+                                    <i class="fas fa-check-double"></i> Grant All
+                                </button>
+                                <button class="btn btn-quiet btn-sm" id="revokeAllRuntimePermsBtn" type="button" disabled aria-label="Revoke all runtime permissions on the target package" title="Revoke all runtime permissions">
+                                    <i class="fas fa-ban"></i> Revoke All
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ff-section">
+                        <div class="ff-section-head">
+                            <h2>Runtime Permissions</h2>
+                            <span class="ff-section-note" id="runtimePermCountBadge">0 found</span>
+                        </div>
+                        <div class="permission-search-wrapper" style="margin-bottom: 8px;">
+                            <i class="fas fa-search permission-search-icon"></i>
+                            <input type="search" class="permission-search-input" id="runtimePermSearchInput" placeholder="Filter runtime permissions (e.g. camera, location)..." autocomplete="off" spellcheck="false" />
+                        </div>
+                        <div class="runtime-permissions-list" id="runtimePermissionsList" style="max-height: 400px; overflow-y: auto;">
+                            <p class="empty"><i class="fas fa-toggle-on"></i><span>Enter or query package ID to inspect permissions</span></p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+${getBuildRunnerViewHtml()}
+${getIconSplashViewHtml()}
+${getDeviceEnvironmentViewHtml()}
+${getLocalizationViewHtml()}
+${getSslDoctorViewHtml()}
+
+            <footer class="ff-footer">
+                <span>Built by <a href="https://www.linkedin.com/in/ahmed-shaban-front-cross" target="_blank" rel="noreferrer">Ahmed Shaban</a></span>
+                <div class="ff-footer-links">
+                    <a href="https://www.linkedin.com/in/ahmed-shaban-front-cross" target="_blank" rel="noreferrer"><i class="fab fa-linkedin"></i> LinkedIn</a>
+                    <a href="https://ahmed-shaban-dev.vercel.app" target="_blank" rel="noreferrer"><i class="fas fa-globe"></i> Portfolio</a>
+                </div>
+            </footer>
+        </div>`;
+}

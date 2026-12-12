@@ -82,10 +82,20 @@ try {
   ok('workflow generator uploads failure logs', shippedWorkflowGenerator.includes('flutter-build-diagnostics'));
 
   console.log('\n[3] The shipped panel delegates instead of self-calling');
-  const panelHtml = fs.readFileSync(
-    path.join(ext, 'out', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.js'),
-    'utf8'
-  );
+  // The panel document is assembled from panelHtml.js plus the panel/ view modules, so
+  // read them all: the bridge markup now lives in panel/panelShellHtml.js.
+  const panelViewDir = path.join(ext, 'out', 'controllers', 'flutter-panel-controller', 'views');
+  const panelHtml = [path.join(panelViewDir, 'panelHtml.js')]
+    .concat(
+      fs.existsSync(path.join(panelViewDir, 'panel'))
+        ? fs.readdirSync(path.join(panelViewDir, 'panel'))
+            .filter((name) => name.endsWith('.js'))
+            .sort()
+            .map((name) => path.join(panelViewDir, 'panel', name))
+        : []
+    )
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
   ok('bridge has a delegate() helper', panelHtml.includes('delegate: function'));
   ok('MCP button delegates to openMcpHub', /delegate\('openMcpHub'/.test(panelHtml));
   ok('flavors delegates too (pre-existing bug fixed)', /delegate\('openFlavorsModal'/.test(panelHtml));

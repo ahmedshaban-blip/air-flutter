@@ -223,10 +223,20 @@ try {
 
 // --- 2. Test Panel Markup and 10 Top Tabs in panelHtml.ts ---
 console.log('🧪 Verifying panelHtml.ts top tabs contract...');
-const panelSource = fs.readFileSync(
-    path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts'),
-    'utf8'
-);
+// The panel document is assembled from panelHtml.ts plus the panel/ view modules; the tabs
+// live in panel/panelShellHtml.ts now, so read the whole set.
+const panelViewsDir = path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views');
+const panelSource = [path.join(panelViewsDir, 'panelHtml.ts')]
+    .concat(
+        fs.existsSync(path.join(panelViewsDir, 'panel'))
+            ? fs.readdirSync(path.join(panelViewsDir, 'panel'))
+                .filter((name) => name.endsWith('.ts'))
+                .sort()
+                .map((name) => path.join(panelViewsDir, 'panel', name))
+            : []
+    )
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
 
 const expectedTabs = [
     'workspace',
