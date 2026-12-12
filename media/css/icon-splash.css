@@ -342,6 +342,14 @@
     gap: 8px;
     margin-top: 12px;
 }
+/* Dark-mode override block, revealed only while the Dark preview theme is active. */
+.is-splash-theme-block {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border, rgba(128, 128, 128, .35));
+}
 .is-transform-scope-label {
     color: var(--muted);
     font-size: 10px;
@@ -657,6 +665,44 @@
     gap: 5px;
     cursor: pointer;
 }
+
+/* Appearance selector: iOS 18+ Dark / Tinted variants, set beside the platform
+   toggle and styled with the same tokens so it reads as part of the editor. */
+.is-appearance-bar {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+}
+
+.is-appearance-bar[hidden] { display: none; }
+
+.is-appearance-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+}
+
+.is-appearance-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.is-appearance-bar .is-platform-toggle { margin-top: 0; }
+
+.is-appearance-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.is-appearance-actions[hidden] { display: none; }
 
 .is-preview-grid {
     display: grid;

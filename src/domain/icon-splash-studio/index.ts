@@ -10,12 +10,20 @@ export interface IconDensityData {
   base64Png: string;
 }
 
+export type IconAppearance = 'default' | 'dark' | 'tinted';
+
 export interface IosIconData {
   filename: string;
   idiom: 'iphone' | 'ipad' | 'ios-marketing';
   size: string;
   scale: string;
   base64Png: string;
+  /**
+   * iOS 18+ appearance this slot belongs to. Absent means the base (light)
+   * icon. `dark`/`tinted` slots are written into Contents.json with an
+   * `appearances` entry so iOS picks them when the home screen tint changes.
+   */
+  appearance?: Exclude<IconAppearance, 'default'>;
 }
 
 export interface NativeIconPayload {
@@ -253,6 +261,13 @@ export interface IconStudioApplyOptions {
   adaptiveBackgroundIcons?: IconDensityData[];
   adaptiveMonochromeIcons?: IconDensityData[];
   iosIcons?: IosIconData[];
+  /**
+   * iOS 18+ Dark and Tinted appearance catalogs (18 slots each), already tagged
+   * with their `appearance`. Written into the same AppIcon.appiconset with the
+   * matching `appearances` entry. Absent means the user generated no variant.
+   */
+  iosDarkIcons?: IosIconData[];
+  iosTintedIcons?: IosIconData[];
   androidLegacyMasterBase64?: string;
   androidForegroundMasterBase64?: string;
   androidBackgroundMasterBase64?: string;
@@ -288,10 +303,18 @@ export interface SplashStudioApplyOptions {
   android12ImageBase64?: string;
   /** Native square size of the Android 12+ master (1152, or 960 with an icon background). */
   android12ImageSize?: number;
+  /** Dark-mode Legacy / iOS master (1024 px), baked from the dark logo. */
+  darkImageBase64?: string;
+  /** Dark-mode Android 12+ master, baked from the dark logo. */
+  darkAndroid12ImageBase64?: string;
+  /** Native square size of the dark Android 12+ master. */
+  darkAndroid12ImageSize?: number;
   backgroundColorHex: string;
   fullscreen?: boolean;
   /** Optional background-image layer, distinct from the centered splash artwork. */
   backgroundImageBase64?: string;
+  /** Optional dark-mode background-image layer. */
+  darkBackgroundImageBase64?: string;
   /** How the splash background image is baked into the exported PNG. */
   backgroundFit?: SplashBackgroundFit;
   /** Full flutter_native_splash option set. Studio-managed keys (image paths, color, fullscreen) are overridden automatically. */
@@ -389,7 +412,26 @@ export interface IconAssetRecord {
   config?: LauncherIconsConfig;
   /** Chosen config destination, restored so the radio reopens where the user left it. */
   configTarget?: ConfigTarget;
+  /**
+   * Independent artwork for the iOS 18+ Dark and Tinted appearances. Optional:
+   * a record written before appearances existed simply has none, and opens as a
+   * single Default appearance (backward compatible).
+   */
+  appearanceSlots?: Partial<Record<Exclude<IconAppearance, 'default'>, IconAppearanceSlotRecord>>;
   generatedAt: string;
+}
+
+/**
+ * One non-default appearance's re-editable state. Mirrors the Default icon
+ * editor: its own artwork, transform, and background, kept independent so
+ * editing Dark never disturbs Default or Tinted. Source images are stored
+ * relative to the project root alongside the sidecar.
+ */
+export interface IconAppearanceSlotRecord {
+  foregroundImagePath?: string;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
 }
 
 export interface SplashAssetRecord {
@@ -404,11 +446,23 @@ export interface SplashAssetRecord {
   splashCornerMode?: SplashCornerMode;
   splashUniformRadius?: number;
   splashCornerRadii?: SplashCornerRadii;
+  /**
+   * Dark-mode artwork transform. Parallel to the light fields above; every value
+   * is optional because dark inherits from light until the user overrides it.
+   */
+  splashDarkScale?: number;
+  splashDarkCornerMode?: SplashCornerMode;
+  splashDarkUniformRadius?: number;
+  splashDarkCornerRadii?: SplashCornerRadii;
   backgroundFit: SplashBackgroundFit;
   /** Centered splash artwork, stored relative to the project root. */
   artworkImagePath?: string;
   /** Full-screen background layer, stored relative to the project root. */
   backgroundImagePath?: string;
+  /** Dark-mode centered splash artwork, stored relative to the project root. */
+  darkArtworkImagePath?: string;
+  /** Dark-mode full-screen background layer, stored relative to the project root. */
+  darkBackgroundImagePath?: string;
   /** The complete flutter_native_splash option set, so every field can be restored. */
   config?: SplashConfig;
   /** Chosen config destination, restored so the radio reopens where the user left it. */
@@ -815,10 +869,29 @@ export class IconSplashStudioService {
     foregroundBase64?: string;
     backgroundBase64?: string;
     monochromeBase64?: string;
+    /** Per-appearance iOS artwork, keyed by appearance. */
+    appearanceBase64?: Partial<Record<'dark' | 'tinted', string>>;
   }): void {
     const state = this.readState(projectRoot);
+    // Persist each appearance's own artwork next to the sidecar; an appearance
+    // without a fresh upload keeps the image it already had.
+    const appearanceSlots: IconAssetRecord['appearanceSlots'] = {};
+    for (const key of ['dark', 'tinted'] as const) {
+      const existing = state.icon?.appearanceSlots?.[key];
+      const fresh = images.appearanceBase64?.[key];
+      if (!fresh && !existing) continue;
+      appearanceSlots[key] = {
+        ...(record.appearanceSlots?.[key] || existing || { scale: 100, offsetX: 0, offsetY: 0 }),
+        foregroundImagePath: fresh
+          ? this.storeStateImage(projectRoot, `icon-foreground-${key}`, fresh)
+          : existing?.foregroundImagePath
+      };
+    }
+    // Any appearance the caller no longer sends and that has no stored image is
+    // dropped, so switching a variant off does not leave a stale slot behind.
     const stored: IconAssetRecord = {
       ...record,
+      appearanceSlots: Object.keys(appearanceSlots).length ? appearanceSlots : undefined,
       gradientStops: record.gradientStops.map(stop => ({ color: stop.color, position: stop.position })),
       foregroundImagePath: images.foregroundBase64
         ? this.storeStateImage(projectRoot, 'icon-foreground', images.foregroundBase64)
@@ -839,6 +912,8 @@ export class IconSplashStudioService {
       stored.foregroundImagePath,
       stored.backgroundImagePath,
       stored.monochromeImagePath,
+      stored.appearanceSlots?.dark?.foregroundImagePath,
+      stored.appearanceSlots?.tinted?.foregroundImagePath,
       state.splash?.artworkImagePath,
       state.splash?.backgroundImagePath
     ]);
@@ -847,6 +922,8 @@ export class IconSplashStudioService {
   public saveSplashRecord(projectRoot: string, record: Omit<SplashAssetRecord, 'generatedAt'>, images: {
     artworkBase64?: string;
     backgroundBase64?: string;
+    darkArtworkBase64?: string;
+    darkBackgroundBase64?: string;
   }): void {
     const state = this.readState(projectRoot);
     const stored: SplashAssetRecord = {
@@ -859,6 +936,12 @@ export class IconSplashStudioService {
       backgroundImagePath: images.backgroundBase64
         ? this.storeStateImage(projectRoot, 'splash-background', images.backgroundBase64)
         : state.splash?.backgroundImagePath,
+      darkArtworkImagePath: images.darkArtworkBase64
+        ? this.storeStateImage(projectRoot, 'splash-artwork-dark', images.darkArtworkBase64)
+        : state.splash?.darkArtworkImagePath,
+      darkBackgroundImagePath: images.darkBackgroundBase64
+        ? this.storeStateImage(projectRoot, 'splash-background-dark', images.darkBackgroundBase64)
+        : state.splash?.darkBackgroundImagePath,
       generatedAt: new Date().toISOString()
     };
     state.splash = stored;
@@ -866,6 +949,8 @@ export class IconSplashStudioService {
     this.removeStateImages(projectRoot, [
       stored.artworkImagePath,
       stored.backgroundImagePath,
+      stored.darkArtworkImagePath,
+      stored.darkBackgroundImagePath,
       state.icon?.foregroundImagePath,
       state.icon?.backgroundImagePath,
       state.icon?.monochromeImagePath
@@ -1021,7 +1106,11 @@ export class IconSplashStudioService {
       targets.add('android/app/src/main/res/mipmap-anydpi-v33/ic_launcher_round.xml');
     }
     if (options.applyIos) {
-      for (const icon of options.iosIcons || []) {
+      for (const icon of [
+        ...(options.iosIcons || []),
+        ...(options.iosDarkIcons || []),
+        ...(options.iosTintedIcons || [])
+      ]) {
         targets.add(`ios/Runner/Assets.xcassets/AppIcon.appiconset/${icon.filename}`);
       }
       targets.add('ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json');
@@ -1093,15 +1182,32 @@ export class IconSplashStudioService {
   }
 
   private writeNativeIos(options: IconStudioApplyOptions, writtenFiles: string[]): void {
-    if (!options.iosIcons?.length) {
+    // Fold the optional Dark and Tinted catalogs into the same write so the
+    // asset catalog, its backups, and Contents.json all stay in one place.
+    const iosIcons = [
+      ...(options.iosIcons || []),
+      ...(options.iosDarkIcons || []),
+      ...(options.iosTintedIcons || [])
+    ];
+    if (!iosIcons.length) {
       throw new Error('iOS icon exports are incomplete. Re-open the preview and try again.');
     }
-    const receivedSlots = options.iosIcons.map(icon => `${icon.idiom}:${icon.size}:${icon.scale}`);
-    if (receivedSlots.length !== IOS_ICON_SLOTS.length || IOS_ICON_SLOTS.some(slot => !receivedSlots.includes(slot))) {
-      throw new Error('iOS export must contain the complete AppIcon asset catalog.');
+    // Every appearance set (default, dark, tinted) must be a complete catalog on
+    // its own; a partial extra appearance would produce an asset Xcode rejects.
+    const byAppearance = new Map<string, string[]>();
+    for (const icon of iosIcons) {
+      const key = icon.appearance || 'default';
+      const slots = byAppearance.get(key) || [];
+      slots.push(`${icon.idiom}:${icon.size}:${icon.scale}`);
+      byAppearance.set(key, slots);
+    }
+    for (const [appearance, slots] of byAppearance) {
+      if (slots.length !== IOS_ICON_SLOTS.length || IOS_ICON_SLOTS.some(slot => !slots.includes(slot))) {
+        throw new Error(`iOS ${appearance} export must contain the complete AppIcon asset catalog.`);
+      }
     }
     const iconDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
-    for (const icon of options.iosIcons) {
+    for (const icon of iosIcons) {
       const logicalSize = Number.parseFloat(icon.size.split('x')[0]);
       const scale = Number.parseInt(icon.scale, 10);
       IconSplashStudioService.assertPngSize(icon.base64Png, Math.round(logicalSize * scale));
@@ -1110,7 +1216,15 @@ export class IconSplashStudioService {
       writtenFiles.push(relativePath);
     }
     const contents = {
-      images: options.iosIcons.map(({ filename, idiom, size, scale }) => ({ filename, idiom, size, scale })),
+      images: iosIcons.map(({ filename, idiom, size, scale, appearance }) => {
+        const entry: Record<string, unknown> = { filename, idiom, size, scale };
+        // iOS 18+ dark and tinted slots carry an `appearances` marker. Dark maps
+        // to luminosity:dark; tinted maps to luminosity:tinted.
+        if (appearance) {
+          entry.appearances = [{ appearance: 'luminosity', value: appearance }];
+        }
+        return entry;
+      }),
       info: { author: 'xcode', version: 1 }
     };
     IconSplashStudioService.writeTextFile(
@@ -1211,7 +1325,7 @@ export class IconSplashStudioService {
     // Per-platform baked masters. Each carries its own transform, so the config
     // references one distinct PNG per platform.
     const baked = options.platformBakedIcons || {};
-    for (const key of ['android', 'ios', 'macos', 'windows', 'web']) {
+    for (const key of ['android', 'ios', 'ios_dark', 'ios_tinted', 'macos', 'windows', 'web']) {
       const entry = baked[key];
       if (!entry?.base64Png || !entry.filename) continue;
       IconSplashStudioService.assertPngSize(entry.base64Png, 1024);
@@ -1559,12 +1673,20 @@ export class IconSplashStudioService {
       fullscreen?: boolean;
       backgroundImagePath?: string;
       android12ImagePath?: string;
+      darkImagePath?: string;
+      darkBackgroundImagePath?: string;
+      darkAndroid12ImagePath?: string;
     }
   ): SplashConfig {
     const merged: SplashConfig = { ...config };
     merged.image = managed.imagePath;
     if (managed.backgroundImagePath) merged.background_image = managed.backgroundImagePath;
     else delete merged.background_image;
+    // Dark artwork: only written when the studio baked a dark master, so an
+    // untouched dark mode keeps flutter_native_splash's light fallback.
+    if (managed.darkImagePath) merged.image_dark = managed.darkImagePath;
+    if (managed.darkBackgroundImagePath) merged.background_image_dark = managed.darkBackgroundImagePath;
+    else delete merged.background_image_dark;
     // Only set the base color when no background image takes over that layer.
     if (!managed.backgroundImagePath) merged.color = managed.backgroundColorHex;
     else delete merged.color;
@@ -1580,6 +1702,9 @@ export class IconSplashStudioService {
       color: merged.android_12?.color || managed.backgroundColorHex,
       icon_background_color: merged.android_12?.icon_background_color || managed.backgroundColorHex
     };
+    if (managed.darkAndroid12ImagePath) {
+      merged.android_12.image_dark = managed.darkAndroid12ImagePath;
+    }
     // Dark mode has no package default that matches the chosen color: Android falls
     // back to black. Mirror the light color into the dark keys unless the user set them.
     if (!managed.backgroundImagePath && merged.color) {
@@ -1603,6 +1728,9 @@ export class IconSplashStudioService {
     fullscreen?: boolean;
     backgroundImagePath?: string;
     android12ImagePath?: string;
+    darkImagePath?: string;
+    darkBackgroundImagePath?: string;
+    darkAndroid12ImagePath?: string;
   }): SplashConfig {
     return this.mergeManagedSplashConfig({ web: false }, managed);
   }
@@ -1621,6 +1749,15 @@ export class IconSplashStudioService {
       if (options.backgroundImageBase64) {
         IconSplashStudioService.assertPngSize(options.backgroundImageBase64, 1024);
       }
+      if (options.darkImageBase64) {
+        IconSplashStudioService.assertPngSize(options.darkImageBase64, 1024);
+      }
+      if (options.darkAndroid12ImageBase64) {
+        IconSplashStudioService.assertPngSize(options.darkAndroid12ImageBase64, options.darkAndroid12ImageSize || 1152);
+      }
+      if (options.darkBackgroundImageBase64) {
+        IconSplashStudioService.assertPngSize(options.darkBackgroundImageBase64, 1024);
+      }
       backupPath = this.createBackup(
         options.projectRoot,
         [
@@ -1631,6 +1768,10 @@ export class IconSplashStudioService {
           `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`,
           `${PACKAGE_ASSET_DIR}/splash_android12.png`,
           `${PACKAGE_ASSET_DIR}/splash_background.png`,
+          `${PACKAGE_ASSET_DIR}/splash_dark.png`,
+          `${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`,
+          `${PACKAGE_ASSET_DIR}/splash_dark_android12.png`,
+          `${PACKAGE_ASSET_DIR}/splash_background_dark.png`,
           'flutter_native_splash.yaml',
           'ios/Runner/Base.lproj/LaunchScreen.storyboard',
           'ios/Runner/Info.plist'
@@ -1682,6 +1823,31 @@ export class IconSplashStudioService {
         );
         writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_background.png`);
       }
+      // Dark masters are written only when the studio baked them.
+      if (options.darkImageBase64) {
+        IconSplashStudioService.writeBase64File(
+          options.projectRoot,
+          `${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`,
+          options.darkImageBase64
+        );
+        writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`);
+        if (options.darkAndroid12ImageBase64) {
+          IconSplashStudioService.writeBase64File(
+            options.projectRoot,
+            `${PACKAGE_ASSET_DIR}/splash_dark_android12.png`,
+            options.darkAndroid12ImageBase64
+          );
+          writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_dark_android12.png`);
+        }
+      }
+      if (options.darkBackgroundImageBase64) {
+        IconSplashStudioService.writeBase64File(
+          options.projectRoot,
+          `${PACKAGE_ASSET_DIR}/splash_background_dark.png`,
+          options.darkBackgroundImageBase64
+        );
+        writtenFiles.push(`${PACKAGE_ASSET_DIR}/splash_background_dark.png`);
+      }
       const imagePath = existingArtwork || (options.android12ImageBase64
         ? `${PACKAGE_ASSET_DIR}/splash_legacy_ios.png`
         : `${PACKAGE_ASSET_DIR}/splash.png`);
@@ -1691,20 +1857,35 @@ export class IconSplashStudioService {
       const backgroundImagePath = options.backgroundImageBase64
         ? (existingBackground || `${PACKAGE_ASSET_DIR}/splash_background.png`)
         : undefined;
+      const darkImagePath = options.darkImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_dark_legacy_ios.png`
+        : undefined;
+      const darkAndroid12ImagePath = options.darkImageBase64 && options.darkAndroid12ImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_dark_android12.png`
+        : undefined;
+      const darkBackgroundImagePath = options.darkBackgroundImageBase64
+        ? `${PACKAGE_ASSET_DIR}/splash_background_dark.png`
+        : undefined;
       const mergedConfig = options.config
         ? this.mergeManagedSplashConfig(options.config, {
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
             backgroundImagePath,
-            android12ImagePath
+            android12ImagePath,
+            darkImagePath,
+            darkBackgroundImagePath,
+            darkAndroid12ImagePath
           })
         : this.buildDefaultSplashConfig({
             imagePath,
             backgroundColorHex: options.backgroundColorHex,
             fullscreen: options.fullscreen,
             backgroundImagePath,
-            android12ImagePath
+            android12ImagePath,
+            darkImagePath,
+            darkBackgroundImagePath,
+            darkAndroid12ImagePath
           });
       const target: ConfigTarget = options.configTarget === 'file' ? 'file' : 'pubspec';
       const configResult = this.configureSplashConfig(
@@ -1765,6 +1946,29 @@ export class IconSplashStudioService {
   }
 
   /**
+   * Every top-level `key:` start line, in order. A hand-edited or merged pubspec
+   * can carry the same key twice, and YAML then rejects the file with a
+   * "Duplicate mapping key" error, so the callers below operate on all of them.
+   */
+  private topLevelBlockStarts(lines: string[], key: string): number[] {
+    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
+    const starts: number[] = [];
+    for (let index = 0; index < lines.length; index += 1) {
+      if (startPattern.test(lines[index])) starts.push(index);
+    }
+    return starts;
+  }
+
+  /** The exclusive end of the block beginning at `start` (next top-level line). */
+  private blockEnd(lines: string[], start: number): number {
+    let end = start + 1;
+    while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) {
+      end += 1;
+    }
+    return end;
+  }
+
+  /**
    * Removes a top-level `key:` mapping block (the key line and its indented body,
    * leaving one blank separator line) and returns the remaining text unchanged for
    * every other key. Used to resolve a pubspec block that would shadow a
@@ -1772,19 +1976,19 @@ export class IconSplashStudioService {
    */
   private removeTopLevelBlock(content: string, key: string): string {
     const lines = content.split('\n');
-    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
-    const start = lines.findIndex(line => startPattern.test(line));
-    if (start === -1) return content;
-    let end = start + 1;
-    while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) {
-      end += 1;
+    // Remove every occurrence so a duplicated block cannot survive as a YAML
+    // "Duplicate mapping key" error. Iterate from the bottom so earlier indices
+    // stay valid as lines are spliced out.
+    const starts = this.topLevelBlockStarts(lines, key);
+    if (!starts.length) return content;
+    for (let index = starts.length - 1; index >= 0; index -= 1) {
+      const start = starts[index];
+      let end = this.blockEnd(lines, start);
+      let endTrimmed = end;
+      while (endTrimmed > start + 1 && lines[endTrimmed - 1].trim() === '') endTrimmed -= 1;
+      if (end === endTrimmed && end < lines.length && lines[end].trim() === '') end += 1;
+      lines.splice(start, end - start);
     }
-    // Drop the block plus any single trailing blank line it introduced, so the
-    // surrounding top-level keys stay one blank line apart.
-    let endTrimmed = end;
-    while (endTrimmed > start + 1 && lines[endTrimmed - 1].trim() === '') endTrimmed -= 1;
-    if (end === endTrimmed && end < lines.length && lines[end].trim() === '') end += 1;
-    lines.splice(start, end - start);
     return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
   }
 
@@ -1827,24 +2031,33 @@ export class IconSplashStudioService {
 
   private replaceTopLevelBlock(content: string, key: string, block: string): string {
     const lines = content.split('\n');
-    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
+    const starts = this.topLevelBlockStarts(lines, key);
 
-    const start = lines.findIndex(line => startPattern.test(line));
-    if (start !== -1) {
-      // A top-level block spans until the next non-blank, non-indented line.
-      let end = start + 1;
-      while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) {
-        end += 1;
-      }
-      // Keep the blank lines that trail the block for stable spacing.
+    if (!starts.length) return `${content.trimEnd()}\n\n${block}\n`;
+
+    // Collect every block's line range in one pass, then rebuild the file with the
+    // first range swapped for the new block and all later duplicates dropped. A
+    // duplicated top-level key is invalid YAML ("Duplicate mapping key"), so every
+    // occurrence must go, not just the one that happens to be found first.
+    const ranges: Array<{ start: number; end: number }> = [];
+    for (const start of starts) {
+      const end = this.blockEnd(lines, start);
       let endTrimmed = end;
       while (endTrimmed > start + 1 && lines[endTrimmed - 1].trim() === '') endTrimmed -= 1;
-      const replacement = block.split('\n').concat(end > endTrimmed ? [''] : []);
-      lines.splice(start, endTrimmed - start, ...replacement);
-      return lines.join('\n');
+      const dropTrailingBlank = end === endTrimmed && end < lines.length && lines[end].trim() === '';
+      ranges.push({ start, end: dropTrailingBlank ? end + 1 : endTrimmed });
     }
 
-    return `${content.trimEnd()}\n\n${block}\n`;
+    const replacement = block.split('\n').concat(['']);
+    const output: string[] = [];
+    let cursor = 0;
+    ranges.forEach((range, index) => {
+      output.push(...lines.slice(cursor, range.start));
+      if (index === 0) output.push(...replacement);
+      cursor = range.end;
+    });
+    output.push(...lines.slice(cursor));
+    return output.join('\n');
   }
 
   public restoreLatestBackup(projectRoot: string): { ok: boolean; message: string; backupPath?: string } {

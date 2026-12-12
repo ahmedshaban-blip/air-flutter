@@ -246,6 +246,58 @@ try {
   console.error(`  ✗ platform flags: ${error.message}`);
 }
 
+// 9. A duplicated flutter_launcher_icons block is collapsed to one.
+// Regression: a hand-edited or merged pubspec can carry the block twice, and the
+// generator then fails with "Duplicate mapping key" before generating anything.
+try {
+  const duplicated = basePubspec
+    + '\nflutter_launcher_icons:\n  image_path: "assets/air_flutter_icon/android_legacy.png"\n'
+    + '\nflutter_launcher_icons:\n  image_path: "assets/air_flutter_icon/android_legacy.png"\n';
+  const root = makeProject(duplicated);
+  const service = new IconSplashStudioService();
+  const result = service.configureFlutterLauncherIcons({
+    projectRoot: root,
+    imagePath: 'assets/air_flutter_icon/android_legacy.png',
+    androidImagePath: 'assets/air_flutter_icon/android_legacy.png',
+    iosImagePath: 'assets/air_flutter_icon/ios_icon.png',
+    backgroundColorHex: '#FFFFFF'
+  });
+  assert.strictEqual(result.ok, true, `apply should succeed: ${result.message}`);
+  const written = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  const occurrences = (written.match(/^flutter_launcher_icons:/gm) || []).length;
+  assert.strictEqual(occurrences, 1, 'exactly one flutter_launcher_icons block remains');
+  // The result must parse as valid YAML (the duplicate-key failure is a parse error).
+  const parsed = yaml.load(written);
+  assert.ok(parsed.flutter_launcher_icons, 'the block still parses');
+  assert.strictEqual(parsed.name, 'demo', 'unrelated keys are preserved');
+  console.log('  ✓ a duplicated config block is collapsed to one');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ duplicate block cleanup: ${error.message}`);
+}
+
+// 10. The same collapse happens for a duplicated splash block.
+try {
+  const duplicated = basePubspec
+    + '\nflutter_native_splash:\n  color: "#FFFFFF"\n'
+    + '\nflutter_native_splash:\n  color: "#FFFFFF"\n';
+  const root = makeProject(duplicated);
+  const service = new IconSplashStudioService();
+  const result = service.configureFlutterNativeSplash({
+    projectRoot: root,
+    imagePath: 'assets/splash.png',
+    backgroundColorHex: '#FFFFFF'
+  });
+  assert.strictEqual(result.ok, true, `splash apply should succeed: ${result.message}`);
+  const written = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  const occurrences = (written.match(/^flutter_native_splash:/gm) || []).length;
+  assert.strictEqual(occurrences, 1, 'exactly one flutter_native_splash block remains');
+  console.log('  ✓ a duplicated splash block is collapsed to one');
+} catch (error) {
+  failed = true;
+  console.error(`  ✗ duplicate splash block cleanup: ${error.message}`);
+}
+
 if (failed) {
   console.error('\n❌ flutter_launcher_icons config test FAILED');
   process.exit(1);

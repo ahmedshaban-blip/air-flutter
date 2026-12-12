@@ -124,7 +124,13 @@ export class PanelIconSplashHandler {
           ...state.icon,
           foregroundDataUrl: toDataUrl(state.icon.foregroundImagePath),
           backgroundDataUrl: toDataUrl(state.icon.backgroundImagePath),
-          monochromeDataUrl: toDataUrl(state.icon.monochromeImagePath)
+          monochromeDataUrl: toDataUrl(state.icon.monochromeImagePath),
+          appearanceDataUrls: state.icon.appearanceSlots
+            ? {
+                dark: toDataUrl(state.icon.appearanceSlots.dark?.foregroundImagePath),
+                tinted: toDataUrl(state.icon.appearanceSlots.tinted?.foregroundImagePath)
+              }
+            : undefined
         }
       : discovered.icon
         ? {
@@ -179,6 +185,9 @@ export class PanelIconSplashHandler {
     adaptiveBackgroundIcons?: IconDensityData[];
     adaptiveMonochromeIcons?: IconDensityData[];
     iosIcons?: IosIconData[];
+    /** iOS 18+ appearance catalogs, already tagged with their appearance. */
+    iosDarkIcons?: IosIconData[];
+    iosTintedIcons?: IosIconData[];
     androidLegacyMasterBase64?: string;
     androidForegroundMasterBase64?: string;
     androidBackgroundMasterBase64?: string;
@@ -208,6 +217,8 @@ export class PanelIconSplashHandler {
       foregroundBase64?: string;
       backgroundBase64?: string;
       monochromeBase64?: string;
+      /** Independent iOS 18+ Dark / Tinted artwork and transforms. */
+      appearanceSlots?: Partial<Record<'dark' | 'tinted', { foregroundBase64?: string; scale: number; offsetX: number; offsetY: number }>>;
     };
   }): Promise<void> {
     const cwd = this.ctx.getInitialProjectPath();
@@ -246,6 +257,8 @@ export class PanelIconSplashHandler {
       adaptiveBackgroundIcons: payload.adaptiveBackgroundIcons,
       adaptiveMonochromeIcons: payload.adaptiveMonochromeIcons,
       iosIcons: payload.iosIcons,
+      iosDarkIcons: payload.iosDarkIcons,
+      iosTintedIcons: payload.iosTintedIcons,
       androidLegacyMasterBase64: payload.androidLegacyMasterBase64,
       androidForegroundMasterBase64: payload.androidForegroundMasterBase64,
       androidBackgroundMasterBase64: payload.androidBackgroundMasterBase64,
@@ -317,6 +330,8 @@ export class PanelIconSplashHandler {
       foregroundBase64?: string;
       backgroundBase64?: string;
       monochromeBase64?: string;
+      /** Independent iOS 18+ Dark / Tinted artwork and transforms. */
+      appearanceSlots?: Partial<Record<'dark' | 'tinted', { foregroundBase64?: string; scale: number; offsetX: number; offsetY: number }>>;
     }
   ): void {
     try {
@@ -331,13 +346,27 @@ export class PanelIconSplashHandler {
         foregroundImagePath: undefined,
         backgroundImagePath: undefined,
         monochromeImagePath: undefined,
+        appearanceSlots: record?.appearanceSlots
+          ? Object.fromEntries(
+              Object.entries(record.appearanceSlots).map(([key, slot]) => [
+                key,
+                { scale: slot.scale, offsetX: slot.offsetX, offsetY: slot.offsetY }
+              ])
+            )
+          : undefined,
         config: options.launcherIconsConfig,
         configTarget: options.configTarget ?? 'pubspec'
       };
       this.service.saveIconRecord(cwd, assetRecord, {
         foregroundBase64: record?.foregroundBase64,
         backgroundBase64: record?.backgroundBase64,
-        monochromeBase64: record?.monochromeBase64
+        monochromeBase64: record?.monochromeBase64,
+        appearanceBase64: record?.appearanceSlots
+          ? {
+              dark: record.appearanceSlots.dark?.foregroundBase64,
+              tinted: record.appearanceSlots.tinted?.foregroundBase64
+            }
+          : undefined
       });
     } catch (error) {
       this.ctx.postStatus(`Icon applied, but the saved preview could not be stored: ${error instanceof Error ? error.message : String(error)}`, 'info');
@@ -353,7 +382,12 @@ export class PanelIconSplashHandler {
       splashCornerMode?: SplashCornerMode;
       splashUniformRadius?: number;
       splashCornerRadii?: SplashCornerRadii;
+      splashDarkScale?: number;
+      splashDarkCornerMode?: SplashCornerMode;
+      splashDarkUniformRadius?: number;
+      splashDarkCornerRadii?: SplashCornerRadii;
       artworkBase64?: string;
+      darkArtworkBase64?: string;
     }
   ): void {
     try {
@@ -365,6 +399,10 @@ export class PanelIconSplashHandler {
         splashCornerMode: record?.splashCornerMode ?? 'original',
         splashUniformRadius: record?.splashUniformRadius ?? 16,
         splashCornerRadii: record?.splashCornerRadii ?? { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },
+        splashDarkScale: record?.splashDarkScale,
+        splashDarkCornerMode: record?.splashDarkCornerMode,
+        splashDarkUniformRadius: record?.splashDarkUniformRadius,
+        splashDarkCornerRadii: record?.splashDarkCornerRadii,
         backgroundFit: options.backgroundFit ?? 'cover',
         config: options.config,
         configTarget: options.configTarget ?? 'pubspec',
@@ -373,7 +411,9 @@ export class PanelIconSplashHandler {
       };
       this.service.saveSplashRecord(cwd, assetRecord, {
         artworkBase64: record?.artworkBase64,
-        backgroundBase64: options.backgroundImageBase64
+        backgroundBase64: options.backgroundImageBase64,
+        darkArtworkBase64: record?.darkArtworkBase64,
+        darkBackgroundBase64: options.darkBackgroundImageBase64
       });
     } catch (error) {
       this.ctx.postStatus(`Splash applied, but the saved preview could not be stored: ${error instanceof Error ? error.message : String(error)}`, 'info');
@@ -436,9 +476,14 @@ export class PanelIconSplashHandler {
     /** Dedicated Android 12+ master (1152 or 960 px), when it differs from the base image. */
     android12ImageBase64?: string;
     android12ImageSize?: number;
+    /** Dark-mode masters baked from the dark logo. */
+    darkImageBase64?: string;
+    darkAndroid12ImageBase64?: string;
+    darkAndroid12ImageSize?: number;
     backgroundColorHex?: string;
     fullscreen?: boolean;
     backgroundImageBase64?: string;
+    darkBackgroundImageBase64?: string;
     backgroundFit?: SplashBackgroundFit;
     config?: SplashConfig;
     /** Live splash source images the panel selected that already exist in the project. */
@@ -454,7 +499,12 @@ export class PanelIconSplashHandler {
       splashCornerMode?: SplashCornerMode;
       splashUniformRadius?: number;
       splashCornerRadii?: SplashCornerRadii;
+      splashDarkScale?: number;
+      splashDarkCornerMode?: SplashCornerMode;
+      splashDarkUniformRadius?: number;
+      splashDarkCornerRadii?: SplashCornerRadii;
       artworkBase64?: string;
+      darkArtworkBase64?: string;
     };
   }): Promise<void> {
     const cwd = this.ctx.getInitialProjectPath();
@@ -481,11 +531,15 @@ export class PanelIconSplashHandler {
       imageBase64: payload.imageBase64,
       android12ImageBase64: payload.android12ImageBase64,
       android12ImageSize: payload.android12ImageSize,
+      darkImageBase64: payload.darkImageBase64,
+      darkAndroid12ImageBase64: payload.darkAndroid12ImageBase64,
+      darkAndroid12ImageSize: payload.darkAndroid12ImageSize,
       backgroundColorHex: /^#[0-9a-f]{6}$/i.test(payload.backgroundColorHex || '')
         ? payload.backgroundColorHex!
         : '#FFFFFF',
       fullscreen: payload.fullscreen !== false,
       backgroundImageBase64: payload.backgroundImageBase64,
+      darkBackgroundImageBase64: payload.darkBackgroundImageBase64,
       backgroundFit: payload.backgroundFit,
       config: payload.config,
       reusePaths: payload.reusePaths,
