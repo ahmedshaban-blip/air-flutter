@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { ADBBaseController } from '../adb-controller/ADBBaseController';
-import { FlutterPanelControllerDelegates } from './FlutterPanelControllerDelegates';
+import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceOps';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -68,22 +68,12 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends FlutterPanelControllerDelegates {
-  private currentPanel: vscode.WebviewPanel | undefined;
-  private connectedDevices: Device[] = [];
-  private usbDevices: Device[] = [];
-  private networkDevices: NetworkDevice[] = [];
-  private adbConnection: ADBConnection;
-  private deviceManager: AndroidDeviceManager;
-  private readonly deviceTools: DeviceToolsService;
-  private readonly localhostBridge: LocalhostBridge;
-  private screenMirrorManager: ScreenMirrorManager;
-  private readonly screenPower = new ScreenPowerService();
+export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
   private screenRecorder = new ScreenRecorder();
   private recordingTimer?: NodeJS.Timeout;
   private readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
   public readonly onRecordingStateChanged = this._onRecordingStateChanged.event;
-  private readonly _onMirroringStateChanged = new vscode.EventEmitter<MirroringState>();
+  protected readonly _onMirroringStateChanged = new vscode.EventEmitter<MirroringState>();
   public readonly onMirroringStateChanged = this._onMirroringStateChanged.event;
   private readonly _onOfflineStateChanged = new vscode.EventEmitter<boolean>();
   public readonly onOfflineStateChanged = this._onOfflineStateChanged.event;
@@ -988,120 +978,6 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
     return getPanelWebviewContent(this.context, panel, this.extensionVersion);
   }
 
-  private async handleConnectDevice(ip: string, port: string) {
-    console.log(`🔗 FlutterPanelController: handleConnectDevice called for ${ip}:${port}`)
-    
-    try {
-      // Use actual ADB to connect to the device
-      if (port) {
-        await this.context.globalState.update(appStateKeys.lastUsedPort(), port);
-      }
-      if (ip) {
-        await this.context.globalState.update(appStateKeys.lastUsedIP(), ip);
-      }
-      
-      // Show connecting message
-      if (this.currentPanel) {
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `🔄 Connecting to ${ip}:${port}...`,
-          type: 'info'
-        });
-      }
-      
-      try {
-        // Try to connect using ADB
-        const result = await this.adbConnection.ConnectToDevice(ip, port);
-        console.log(`ADB Connection result: ${result}`);
-        
-        // Create device object from successful connection
-        const newDevice = {
-          id: `${ip}:${port}`,
-          name: `Device ${ip}:${port}`,
-          status: 'online' as const,
-          type: 'device' as const,
-          transport: 'wireless' as const
-        };
-
-        // Check if device already exists
-        const existingDevice = this.connectedDevices.find(d => d.id === newDevice.id);
-        if (!existingDevice) {
-          this.connectedDevices.push(newDevice);
-          console.log(`✅ FlutterPanelController: Device ${ip}:${port} added to connected devices`);
-          
-          // Update the webview with new device list
-          if (this.currentPanel) {
-            this.currentPanel.webview.postMessage({
-              command: 'updateDevices',
-              devices: this.connectedDevices
-            });
-          }
-          
-          // Show success message
-          vscode.window.showInformationMessage(result);
-          
-          // Update webview with success message
-          if (this.currentPanel) {
-            this.currentPanel.webview.postMessage({
-              command: 'addStatusMessage',
-              message: `✅ ${result}`,
-              type: 'success'
-            });
-          }
-        } else {
-          console.log(`ℹ️ FlutterPanelController: Device ${ip}:${port} already connected`);
-          vscode.window.showInformationMessage(`Device ${ip}:${port} is already connected`);
-        }
-      } catch (adbError) {
-        // Handle ADB not found or connection errors
-        if (adbError instanceof Error && adbError.message.includes('ADB not found')) {
-          const result = await vscode.window.showErrorMessage(
-            'ADB not found. Do you want to set a custom ADB path?',
-            'Set ADB Path',
-            'Cancel'
-          );
-          
-          if (result === 'Set ADB Path') {
-            vscode.commands.executeCommand('airFlutter.setCustomADBPath');
-          }
-          
-          throw new Error('ADB not found. Please install Android SDK or set a custom ADB path.');
-        } else if (adbError instanceof Error && (adbError.message.includes('null') || adbError.message.includes('fingerprint'))) {
-          // Show troubleshooting guide for device fingerprint issues
-          this.showTroubleshootingGuide();
-          throw new Error('ADB returned null value - Device fingerprint missing. Please follow the troubleshooting guide.');
-        } else {
-          throw adbError;
-        }
-      }
-      
-      console.log(`✅ FlutterPanelController: Device connection handled for ${ip}:${port}`);
-      
-      // Refresh device list to show actual connected devices
-      await this.refreshConnectedDevices();
-      
-    } catch (error) {
-      console.error(`❌ FlutterPanelController: Failed to handle connection for ${ip}:${port}:`, error)
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      
-      // Show troubleshooting guide for specific ADB errors
-      if (errorMessage.includes('ADB returned null value') || errorMessage.includes('fingerprint')) {
-        this.showTroubleshootingGuide();
-      }
-      
-      this.showErrorMessage(`Failed to connect: ${errorMessage}`);
-      
-      // Update webview with error message
-      if (this.currentPanel) {
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `❌ Failed to connect: ${errorMessage}`,
-          type: 'error'
-        });
-      }
-    }
-  }
-
   private async handleFlutterCommand(commandId: string) {
     console.log(`⚡ FlutterPanelController: handleFlutterCommand called for command ID: ${commandId}`)
     
@@ -1223,510 +1099,6 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
     });
   }
 
-  // Method removed - using direct terminal execution in handleFlutterCommand
-
-  private async handleDisconnectDevice(deviceId: string) {
-    console.log(`❌ FlutterPanelController: handleDisconnectDevice called for device: ${deviceId}`)
-    
-    try {
-      await this.localhostBridge.cleanupDevice(deviceId);
-      await this.deviceManager.disconnectDevice(deviceId);
-      
-      // Remove the device from our list
-      this.connectedDevices = this.connectedDevices.filter(d => d.id !== deviceId);
-      
-      // Update the UI
-      if (this.currentPanel) {
-        this.currentPanel.webview.postMessage({
-          command: 'updateDevices',
-          devices: this.connectedDevices
-        });
-        
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `✅ Disconnected device: ${deviceId}`,
-          type: 'success'
-        });
-      }
-
-      console.log(`✅ FlutterPanelController: Successfully disconnected device: ${deviceId}`)
-      this.showSuccessMessage(`Disconnected device: ${deviceId}`);
-      
-      // Refresh device list to show actual connected devices
-      await this.refreshConnectedDevices();
-    } catch (error) {
-      console.error(`❌ FlutterPanelController: Failed to disconnect device:`, error)
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      this.showErrorMessage(`Failed to disconnect device: ${errorMessage}`);
-      
-      if (this.currentPanel) {
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `❌ Failed to disconnect device: ${errorMessage}`,
-          type: 'error'
-        });
-      }
-    }
-  }
-
-  private async refreshConnectedDevices() {
-    console.log('🔄 FlutterPanelController: refreshConnectedDevices called')
-
-    try {
-      const deviceList = await this.deviceManager.listDevices();
-      const discoveredDevices = await this.getDiscoverableNetworkDevices();
-      this.usbDevices = deviceList
-        .filter(device => device.transport === 'usb')
-        .map(device => this.toPanelDevice(device));
-      this.connectedDevices = deviceList
-        .filter(device => device.transport !== 'usb')
-        .map(device => this.toPanelDevice(device));
-      const connectedHosts = new Set(
-        this.connectedDevices.map(device => device.id.split(':')[0])
-      );
-      this.networkDevices = discoveredDevices.filter(
-        device => !connectedHosts.has(device.endpoint.split(':')[0])
-      );
-
-      console.log(
-        `📱 FlutterPanelController: Found ${this.usbDevices.length} USB and ${this.connectedDevices.length} connected devices`
-      );
-
-      // Update the webview with current device list
-      if (this.currentPanel) {
-        console.log('📝 FlutterPanelController: Updating webview with device list...');
-        this.currentPanel.webview.postMessage({
-          command: 'updateDevices',
-          devices: this.connectedDevices
-        });
-        this.currentPanel.webview.postMessage({
-          command: 'updateUsbDevices',
-          devices: this.usbDevices
-        });
-        this.currentPanel.webview.postMessage({
-          command: 'updateNetworkDevices',
-          devices: this.networkDevices
-        });
-      }
-
-      const onlineDeviceIds = deviceList
-        .filter(device => device.state === 'device')
-        .map(device => device.id);
-      await this.localhostBridge.refresh(onlineDeviceIds);
-      this.pushLocalhostBridgeState();
-      
-      console.log('✅ FlutterPanelController: Device list refreshed successfully');
-    } catch (error) {
-      console.error('❌ FlutterPanelController: Failed to refresh devices:', error);
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      this.showErrorMessage(`Failed to refresh devices: ${errorMessage}`);
-      
-      // Fallback to empty device list
-      this.connectedDevices = [];
-      this.usbDevices = [];
-      this.networkDevices = [];
-      if (this.currentPanel) {
-        this.currentPanel.webview.postMessage({
-          command: 'updateDevices',
-          devices: this.connectedDevices
-        });
-        this.currentPanel.webview.postMessage({
-          command: 'updateUsbDevices',
-          devices: this.usbDevices
-        });
-        this.currentPanel.webview.postMessage({
-          command: 'updateNetworkDevices',
-          devices: this.networkDevices
-        });
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `⚠️ ${errorMessage}`,
-          type: 'warning'
-        });
-      }
-    }
-  }
-
-  private async getDiscoverableNetworkDevices(): Promise<NetworkDevice[]> {
-    try {
-      return await this.deviceManager.discoverNetworkDevices();
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.postStatus(`⚠️ Network discovery unavailable: ${errorMessage}`, 'warning');
-      return [];
-    }
-  }
-
-  private async handleConnectUSBDevice(deviceId: string) {
-    this.postStatus(`🔄 Enabling wireless ADB for ${deviceId}...`, 'info');
-
-    try {
-      const result = await this.deviceManager.connectUSBDevice(deviceId);
-      await this.context.globalState.update(appStateKeys.lastUsedIP(), result.ipAddress);
-      await this.context.globalState.update(appStateKeys.lastUsedPort(), result.port);
-      this.postStatus(`✅ ${result.message}. You can unplug the USB cable.`, 'success');
-      vscode.window.showInformationMessage(
-        `${result.message}. You can unplug the USB cable now.`
-      );
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ Wireless connection failed: ${errorMessage}`, 'error');
-      this.showErrorMessage(`Wireless connection failed: ${errorMessage}`);
-    } finally {
-      await this.refreshConnectedDevices();
-    }
-  }
-
-  private async handleConnectNetworkDevice(endpoint: string) {
-    this.postStatus(`🔄 Connecting to discovered device ${endpoint}...`, 'info');
-    try {
-      await this.deviceManager.connectNetworkDevice(endpoint);
-      const [ipAddress, port] = endpoint.split(':');
-      await this.context.globalState.update(appStateKeys.lastUsedIP(), ipAddress);
-      await this.context.globalState.update(appStateKeys.lastUsedPort(), port);
-      this.postStatus(`✅ Connected wirelessly to ${endpoint}.`, 'success');
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ Network connection failed: ${errorMessage}`, 'error');
-      this.showErrorMessage(`Network connection failed: ${errorMessage}`);
-    } finally {
-      await this.refreshConnectedDevices();
-    }
-  }
-
-  private async handleMirrorDevice(
-    deviceId: string,
-    options: MirrorOptions = {}
-  ) {
-    const device = this.connectedDevices.find(item => item.id === deviceId);
-    if (!device) {
-      this.showErrorMessage('Refresh the device list and select an online device.');
-      return;
-    }
-    if (device.status !== 'online') {
-      this.showErrorMessage(`${device.name} is ${device.status}.`);
-      return;
-    }
-
-    try {
-      const adbPath = await this.deviceManager.getADBExecutable();
-      if (options.wirelessDisplay) {
-        await this.screenMirrorManager.startWirelessDisplay(device.id, device.name, adbPath, options);
-        this.postStatus(
-          `✅ Mirroring ${device.name} into a virtual display. The phone panel stays off.`,
-          'success'
-        );
-      } else {
-        // Pass the whole options object: audioRoute and performanceProfile are
-        // part of the launch contract — dropping them silences the session.
-        await this.screenMirrorManager.start(device.id, device.name, adbPath, options);
-
-        if (options.hardwareKeyboard) {
-          this.postStatus(
-            `✅ Mirroring ${device.name} with keyboard & screen off. Switch languages with Alt+Shift. 💡 Press Alt+Shift+O in mirror window or click Stop Mirroring to turn screen on.`,
-            'success'
-          );
-          const choice = await vscode.window.showInformationMessage(
-            'The phone now sees a physical keyboard. If Arabic types the wrong letters, set the keyboard layout on the phone once.',
-            'Open keyboard layout'
-          );
-          if (choice === 'Open keyboard layout') {
-            await this.screenMirrorManager.configureHardwareKeyboardLayout(adbPath, device.id);
-          }
-        } else {
-          this.postStatus(
-            options.displayOff
-              ? `✅ Mirroring ${device.name} with the phone screen off. 💡 Press Alt+Shift+O in mirror window or click Stop Mirroring to wake screen.`
-              : `✅ Low-latency screen mirroring started for ${device.name}.`,
-            'success'
-          );
-        }
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ Screen mirroring failed: ${errorMessage}`, 'error');
-      const selection = await vscode.window.showErrorMessage(
-        `Screen mirroring failed: ${errorMessage}`,
-        'Select scrcpy'
-      );
-      if (selection === 'Select scrcpy') {
-        await this.setScrcpyPath();
-      }
-    }
-  }
-
-  private async selectDeviceToMirror(options: MirrorOptions = {}) {
-    await this.refreshConnectedDevices();
-    const onlineDevices = this.connectedDevices.filter(device => device.status === 'online');
-    if (onlineDevices.length === 0) {
-      vscode.window.showWarningMessage('No online wireless or emulator device was found.');
-      return;
-    }
-
-    const selection = await vscode.window.showQuickPick(
-      onlineDevices.map(device => ({
-        label: `$(device-mobile) ${device.name}`,
-        description: device.transport,
-        detail: device.id,
-        deviceId: device.id
-      })),
-      { placeHolder: 'Select a device to mirror', ignoreFocusOut: true }
-    );
-
-    if (selection) {
-      await this.handleMirrorDevice(selection.deviceId, options);
-    }
-  }
-
-  private async setScrcpyPath() {
-    try {
-      const selectedPath = await this.screenMirrorManager.selectScrcpyExecutable();
-      if (selectedPath) {
-        this.postStatus(`✅ scrcpy configured: ${selectedPath}`, 'success');
-        vscode.window.showInformationMessage(`scrcpy configured: ${selectedPath}`);
-      }
-    } catch (error) {
-      this.showErrorMessage(
-        `Invalid scrcpy executable: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
-
-  private notifyMirroringState(state: MirroringState) {
-    this.currentPanel?.webview.postMessage({
-      command: 'mirroringState',
-      ...state
-    });
-  }
-
-  private publishMirroringState(serial?: string): void {
-    const activeSerial = serial && this.screenMirrorManager.isMirroring(serial)
-      ? serial
-      : this.screenMirrorManager.getActiveDeviceSerial();
-    const state: MirroringState = {
-      isMirroring: this.screenMirrorManager.isMirroring(),
-      displayOff: activeSerial
-        ? this.screenMirrorManager.wasPhysicalDisplayTurnedOff(activeSerial)
-        : false,
-      serial: activeSerial
-    };
-    this.notifyMirroringState(state);
-    this._onMirroringStateChanged.fire(state);
-  }
-
-  private async stopMirroring() {
-    try {
-      const mirroredSerial = this.screenMirrorManager.getActiveDeviceSerial();
-      const stopped = await this.screenMirrorManager.stop();
-      // Wake up phone screen if it was turned off during mirror
-      const serial = mirroredSerial || this.getActiveDeviceSerial();
-      if (serial) {
-        try {
-          const adbPath = await this.deviceManager.getADBExecutable();
-          execFile(adbPath, ['-s', serial, 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { windowsHide: true }, () => {});
-        } catch {
-          // ignore
-        }
-      }
-
-      this.publishMirroringState(mirroredSerial);
-      if (stopped) {
-        this.postStatus('⏹️ Screen mirroring stopped. Phone screen restored.', 'info');
-        vscode.window.showInformationMessage('Screen mirroring stopped. Phone screen restored.');
-      } else {
-        this.postStatus('⏹️ Screen mirroring stopped.', 'info');
-      }
-    } catch (error) {
-      this.showErrorMessage(error instanceof Error ? error.message : String(error));
-      this.publishMirroringState();
-    }
-  }
-
-  private async wakeDeviceScreen(deviceId?: string): Promise<string> {
-    const targetSerial = deviceId || this.screenMirrorManager.getActiveDeviceSerial() || this.getActiveDeviceSerial();
-    if (!targetSerial) {
-      throw new Error('No online phone or active mirror session was found.');
-    }
-    if (!/^[A-Za-z0-9._:-]+$/.test(targetSerial)) {
-      throw new Error('Invalid Android device serial.');
-    }
-
-    const adbPath = await this.deviceManager.getADBExecutable();
-    const preferredScrcpyRestore = this.screenMirrorManager.wasPhysicalDisplayTurnedOff(targetSerial);
-    if (preferredScrcpyRestore) {
-      this.postStatus(`🔄 Waking ${targetSerial}…`, 'info');
-    }
-    const finalState = await this.screenPower.wakeDisplay(adbPath, targetSerial, {
-      preferScrcpyRestore: preferredScrcpyRestore
-    });
-
-    if (finalState === 'on' || (finalState === 'unknown' && preferredScrcpyRestore)) {
-      this.screenMirrorManager.markPhysicalDisplayOn(targetSerial);
-      this.publishMirroringState(targetSerial);
-      this.postStatus(
-        finalState === 'on' ? `✅ Screen woken for ${targetSerial}` : `✅ Wake keys sent to ${targetSerial}`,
-        'success'
-      );
-      return targetSerial;
-    }
-
-    this.publishMirroringState(targetSerial);
-    throw new Error(
-      finalState === 'off'
-        ? `The display of ${targetSerial} is still off after the wake attempts. Stop mirroring once and start it again if it stays dark.`
-        : `Could not read the display state of ${targetSerial}; check the phone.`
-    );
-  }
-
-  private async toggleMirroredDisplay(requestedSerial?: string): Promise<MirroringState> {
-    const serial = this.screenMirrorManager.getActiveDeviceSerial();
-    if (!serial || !this.screenMirrorManager.isMirroring(serial)) {
-      const awakenedSerial = await this.wakeDeviceScreen();
-      return { isMirroring: false, displayOff: false, serial: awakenedSerial };
-    }
-    if (requestedSerial && requestedSerial !== serial) {
-      throw new Error('The selected device is not the active mirroring session.');
-    }
-
-    const adbPath = await this.deviceManager.getADBExecutable();
-    const actualState = await this.screenPower.getDisplayPowerState(adbPath, serial)
-      .catch(() => 'unknown' as const);
-
-    // Decide by the real device state; the remembered flag is only a fallback
-    // for builds whose dumpsys cannot be parsed.
-    let displayOff: boolean;
-    if (actualState === 'off' || (actualState === 'unknown' && this.screenMirrorManager.wasPhysicalDisplayTurnedOff(serial))) {
-      await this.wakeDeviceScreen(serial);
-      displayOff = false;
-    } else {
-      displayOff = await this.turnDisplayOffForSession(adbPath, serial);
-    }
-
-    this.publishMirroringState(serial);
-    this.postStatus(
-      displayOff ? `✅ Physical display turned off for ${serial}` : `✅ Screen woken for ${serial}`,
-      'success'
-    );
-    return { isMirroring: true, displayOff, serial };
-  }
-
-  /** Turns the panel off, verifying and falling back to scrcpy blanking. */
-  private async turnDisplayOffForSession(adbPath: string, serial: string): Promise<boolean> {
-    try {
-      const state = await this.screenPower.turnPhysicalDisplayOffVerified(adbPath, serial);
-      if (state === 'off') {
-        this.screenMirrorManager.markPhysicalDisplayOff(serial);
-        return true;
-      }
-      if (state === 'on') {
-        // The display service ignored the request; let scrcpy blank the panel.
-        await this.screenMirrorManager.restartWithPhysicalDisplayOff(serial);
-        this.screenMirrorManager.markPhysicalDisplayOff(serial);
-        return true;
-      }
-      // Unreadable state: trust the successful power-off exit code.
-      this.screenMirrorManager.markPhysicalDisplayOff(serial);
-      return true;
-    } catch {
-      // `cmd display` is missing or failed on this build.
-      await this.screenMirrorManager.restartWithPhysicalDisplayOff(serial);
-      this.screenMirrorManager.markPhysicalDisplayOff(serial);
-      return true;
-    }
-  }
-
-  private async installApkToDevice(deviceId?: string) {
-    const targetSerial = deviceId || (this.connectedDevices.find(d => d.status === 'online')?.id);
-    if (!targetSerial) {
-      this.showErrorMessage('No online device connected.');
-      return;
-    }
-
-    const files = await vscode.window.showOpenDialog({
-      canSelectMany: false,
-      canSelectFiles: true,
-      canSelectFolders: false,
-      openLabel: 'Install APK to device',
-      filters: { 'Android Package': ['apk'] }
-    });
-
-    if (!files || !files[0]) {
-      return;
-    }
-
-    const apkPath = files[0].fsPath;
-    const apkName = path.basename(apkPath);
-    this.postStatus(`📦 Installing ${apkName} to device…`, 'info');
-
-    try {
-      // DeviceToolsService pushes the APK and runs `pm install --user 0` so
-      // clone/DUAL_APP profiles never receive a duplicate copy of the app.
-      await this.deviceTools.installApk(targetSerial, apkPath);
-      this.postStatus(`✅ ${apkName} installed successfully!`, 'success');
-      vscode.window.showInformationMessage(`✅ ${apkName} installed successfully!`);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ APK install failed: ${msg}`, 'error');
-      vscode.window.showErrorMessage(`APK install failed: ${msg}`);
-    }
-  }
-
-  private async sendTextToDevice(deviceId?: string) {
-    const targetSerial = deviceId || (this.connectedDevices.find(d => d.status === 'online')?.id);
-    if (!targetSerial) {
-      this.showErrorMessage('No online device connected.');
-      return;
-    }
-
-    const clipboardText = await vscode.env.clipboard.readText();
-    const input = await vscode.window.showInputBox({
-      prompt: 'Enter text to send to active field on phone (or press Enter to send clipboard)',
-      value: clipboardText || '',
-      placeHolder: 'Text to send to phone'
-    });
-
-    if (input === undefined) {
-      return;
-    }
-
-    const textToSend = input || clipboardText;
-    if (!textToSend) {
-      this.showErrorMessage('No text provided.');
-      return;
-    }
-
-    this.postStatus(`⌨️ Sending text to device…`, 'info');
-    try {
-      const escaped = textToSend
-        .replace(/\\/g, '\\\\')
-        .replace(/ /g, '%s')
-        .replace(/"/g, '\\"')
-        .replace(/'/g, "\\'")
-        .replace(/([&<>;|()$`*?~!=])/g, '\\$1');
-
-      const adbPath = await this.deviceManager.getADBExecutable();
-      await new Promise<void>((resolve, reject) => {
-        execFile(
-          adbPath,
-          ['-s', targetSerial, 'shell', 'input', 'text', escaped],
-          { windowsHide: true, timeout: 15000 },
-          (error, stdout, stderr) => {
-            if (error) {
-              reject(new Error(stderr || stdout || error.message));
-            } else {
-              resolve();
-            }
-          }
-        );
-      });
-      this.postStatus(`✅ Text sent to phone input!`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ Failed to send text: ${msg}`, 'error');
-      vscode.window.showErrorMessage(`Failed to send text: ${msg}`);
-    }
-  }
-
   protected getInitialProjectPath(): string {
     const workspaceFolders = vscode.workspace.workspaceFolders;
     if (workspaceFolders && workspaceFolders.length > 0) {
@@ -1829,7 +1201,7 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
     }
   }
 
-  private getActiveDeviceSerial(): string | undefined {
+  protected getActiveDeviceSerial(): string | undefined {
     return this.connectedDevices.find(d => d.status === 'online')?.id ||
       this.usbDevices.find(d => d.status === 'online')?.id;
   }
@@ -1838,7 +1210,7 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
     return [...this.connectedDevices, ...this.usbDevices].filter(device => device.status === 'online');
   }
 
-  private pushLocalhostBridgeState(): void {
+  protected pushLocalhostBridgeState(): void {
     this.currentPanel?.webview.postMessage({
       command: 'localhostBridgeState',
       devices: this.getBridgeDevices(),
@@ -1989,63 +1361,12 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
     }
   }
 
-  private toPanelDevice(device: AndroidDevice): Device {
-    return {
-      id: device.id,
-      name: device.name,
-      status: device.state === 'device' ? 'online' : device.state,
-      type: device.transport === 'emulator' ? 'emulator' : 'device',
-      transport: device.transport
-    };
-  }
-
-  private postStatus(message: string, type: 'info' | 'success' | 'warning' | 'error') {
+  protected postStatus(message: string, type: 'info' | 'success' | 'warning' | 'error') {
     this.currentPanel?.webview.postMessage({
       command: 'addStatusMessage',
       message,
       type
     });
-  }
-
-  private async connectWirelessDevice() {
-    console.log('📱 FlutterPanelController: connectWirelessDevice called')
-
-    try {
-      const devices = (await this.deviceManager.listDevices()).filter(
-        device => device.transport === 'usb'
-      );
-      if (devices.length === 0) {
-        vscode.window.showWarningMessage(
-          'No USB phones found. Connect a phone, enable USB debugging, and authorize this computer.'
-        );
-        return;
-      }
-
-      const selectedDevice = await vscode.window.showQuickPick(
-        devices.map(device => ({
-          label: `$(device-mobile) ${device.name}`,
-          description: device.state,
-          detail: device.id,
-          deviceId: device.id
-        })),
-        {
-          ignoreFocusOut: true,
-          placeHolder: 'Select the USB phone to connect wirelessly'
-        }
-      );
-
-      if (selectedDevice) {
-        await this.handleConnectUSBDevice(selectedDevice.deviceId);
-      }
-    } catch (error) {
-      this.showErrorMessage(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  private async showConnectedDevices() {
-    console.log('🔍 FlutterPanelController: showConnectedDevices called')
-    await this.refreshConnectedDevices();
-    vscode.window.showInformationMessage(`Found ${this.connectedDevices.length} connected devices`);
   }
 
   private async runFlutterApp() {
@@ -2136,17 +1457,17 @@ export class FlutterPanelController extends FlutterPanelControllerDelegates {
 
   // Removed unused methods: analyzeProject, formatCode, injectResources, buildIOS, buildWeb, upgradeFlutterSDK
 
-  private showSuccessMessage(message: string) {
+  protected showSuccessMessage(message: string) {
     console.log(`✅ FlutterPanelController: Success message: ${message}`)
     vscode.window.showInformationMessage(message);
   }
 
-  private showErrorMessage(message: string) {
+  protected showErrorMessage(message: string) {
     console.error(`❌ FlutterPanelController: Error message: ${message}`)
     vscode.window.showErrorMessage(message);
   }
 
-  private async showTroubleshootingGuide() {
+  protected async showTroubleshootingGuide() {
     console.log('🔧 FlutterPanelController: Showing troubleshooting guide');
     
     const troubleshootingPanel = vscode.window.createWebviewPanel(

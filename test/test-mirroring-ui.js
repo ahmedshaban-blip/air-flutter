@@ -11,10 +11,14 @@ const script = fs.readFileSync(path.join(projectRoot, 'media', 'sidebar.js'), 'u
 // The bridge delegates its dispatch table to this module, so it must load first.
 const panelScript = fs.readFileSync(path.join(projectRoot, 'media', 'modules', 'hostDispatchModule.js'), 'utf8') + '\n'
   + fs.readFileSync(path.join(projectRoot, 'media', 'air-flutter.js'), 'utf8');
-const controller = fs.readFileSync(
-  path.join(projectRoot, 'src', 'controllers', 'flutter-panel-controller', 'FlutterPanelController.ts'),
-  'utf8'
-);
+// The controller is split across FlutterPanelController*.ts; read them all, so the
+// host-side contract is checked wherever the method now lives.
+const controllerDir = path.join(projectRoot, 'src', 'controllers', 'flutter-panel-controller');
+const controller = fs.readdirSync(controllerDir)
+  .filter((name) => name.startsWith('FlutterPanelController') && name.endsWith('.ts'))
+  .sort()
+  .map((name) => fs.readFileSync(path.join(controllerDir, name), 'utf8'))
+  .join('\n');
 
 [
   'id="mirrorSetup"',
