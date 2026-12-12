@@ -147,6 +147,14 @@ No product code was touched, so no pixel, resource or generated file changed.
   module, and the failure shows up later as "is not a function" on the assigned property
   rather than at the assignment. Point such references at the stage class that now owns the
   member.
+- **The export snapshot is path-keyed, so a file split shows false losses.** After the
+  domain types moved to types.ts, the path-keyed comparison against
+  `.refactor-exports-before.txt` reported 30 lost exports while the package compiled and the
+  domain surface pin passed. Compare exported *names* instead
+  (`git grep -hE "export (declare )?(type|interface|class|function|const|enum) " -- 'src/**/*.ts'`
+  with the name extracted, against the same extraction from the snapshot): that shows 0 lost.
+  Untracked files are invisible to `git grep`, so run the comparison after staging, or expect
+  a full false-positive set.
 - Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
   nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
   is the only place those entries are actually exercised.
