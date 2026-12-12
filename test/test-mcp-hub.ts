@@ -1019,8 +1019,32 @@ function readRepoFile(relative: string): string {
   return fs.readFileSync(path.join(repoRoot, relative), 'utf8');
 }
 
+/**
+ * The panel document is assembled from views/panelHtml.ts plus the section modules under
+ * views/panel/. Read the whole set when a check is about the document as a whole.
+ */
+function readPanelDocument(): string {
+  const panelDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'views');
+  const parts = [path.join(panelDir, 'panelHtml.ts')];
+  const sectionDir = path.join(panelDir, 'panel');
+  for (const name of fs.readdirSync(sectionDir).sort()) {
+    if (name.endsWith('.ts')) parts.push(path.join(sectionDir, name));
+  }
+  return parts.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+}
+
+/** The MCP panel handler is split across handlers/panelMcp*.ts. */
+function readMcpHandlerSources(): string {
+  const handlerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'handlers');
+  return fs.readdirSync(handlerDir)
+    .filter((name) => name.startsWith('panelMcp') && name.endsWith('.ts'))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(handlerDir, name), 'utf8'))
+    .join('\n');
+}
+
 check('panel injects the MCP modal markup, css and script', () => {
-  const html = readRepoFile(path.join('src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts'));
+  const html = readPanelDocument();
   assert.ok(html.includes("getMcpHubModalHtml()"), 'modal markup must be injected');
   assert.ok(html.includes('mcpHubCssUri'), 'modal css must be linked');
   assert.ok(html.includes('mcpHubModuleUri'), 'modal script must be loaded');
@@ -1181,9 +1205,7 @@ check('the companion guide modal exists with all its controls', () => {
 });
 
 check('the handler writes a Markdown setup guide', () => {
-  const handler = readRepoFile(
-    path.join('src', 'controllers', 'flutter-panel-controller', 'handlers', 'panelMcpHandler.ts')
-  );
+  const handler = readMcpHandlerSources();
   assert.ok(handler.includes('buildCompanionGuideMarkdown'), 'a markdown builder must exist');
   assert.ok(handler.includes('.airflutter-'), 'the guide file must be namespaced');
 });
