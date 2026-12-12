@@ -13,6 +13,7 @@ window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'icon
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashPreviewModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashOptionsModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'splashDarkModeModule.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSplashTransformModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconSourceModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconInspectionModule.js'), 'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'modules', 'iconSplash', 'iconStudioTransformModule.js'), 'utf8'));
@@ -31,6 +32,7 @@ mixinModule(FakeWebview, window.AirFlutterIconSplashConversionModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashPreviewModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashOptionsModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashDarkModeModule);
+mixinModule(FakeWebview, window.AirFlutterIconSplashTransformStageModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashSourceModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashInspectionModule);
 mixinModule(FakeWebview, window.AirFlutterIconSplashTransformModule);
@@ -172,7 +174,7 @@ assert.strictEqual(uploadRow.hidden, false, 'hydrating a dedicated record reveal
 {
   // An earlier assertion replaced createSplashAssetCanvas to avoid canvas work;
   // restore the real renderer from the module prototype for this check.
-  moduleInstance.createSplashAssetCanvas = window.AirFlutterIconSplashModule.prototype.createSplashAssetCanvas;
+  moduleInstance.createSplashAssetCanvas = window.AirFlutterIconSplashTransformStageModule.prototype.createSplashAssetCanvas;
   const box = moduleInstance.fitSplashArtworkBox({ naturalWidth: 1600, naturalHeight: 900 }, 512);
   assert.strictEqual(Math.round(box.width), 512, 'the long edge fills the box');
   assert.strictEqual(Math.round(box.height), 288, 'the short edge follows the source aspect (16:9)');
