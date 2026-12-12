@@ -361,6 +361,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchIconSplashCommand(message)) return;
           if (await this.dispatchDeviceEnvironmentCommand(message)) return;
           if (await this.dispatchLocalizationCommand(message)) return;
+          if (await this.dispatchSslDoctorCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -399,15 +400,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
             case 'showTroubleshootingGuide':
               console.log('🔧 FlutterPanelController: Showing troubleshooting guide...')
               await this.showTroubleshootingGuide();
-              break;
-            case 'checkNetworkSecurityStatus':
-              await this.sslDoctorHandler.fetchStatus();
-              break;
-            case 'applyNetworkSecurityConfig':
-              await this.sslDoctorHandler.applyNetworkSecurityConfig();
-              break;
-            case 'generateDevHttpOverridesFile':
-              await this.sslDoctorHandler.generateDevHttpOverrides();
               break;
             default:
               console.warn('⚠️ FlutterPanelController: Unknown message command:', message.command)
@@ -1424,6 +1416,23 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'generateAiTranslatePrompt':
               this.localizationHandler.generateAiPrompt(String(message.targetLocale));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The SslDoctor panel commands. Returns true when it handled the message. */
+  private async dispatchSslDoctorCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'checkNetworkSecurityStatus':
+              await this.sslDoctorHandler.fetchStatus();
+        return true;
+      case 'applyNetworkSecurityConfig':
+              await this.sslDoctorHandler.applyNetworkSecurityConfig();
+        return true;
+      case 'generateDevHttpOverridesFile':
+              await this.sslDoctorHandler.generateDevHttpOverrides();
         return true;
       default:
         return false;
