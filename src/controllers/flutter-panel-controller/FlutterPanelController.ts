@@ -351,6 +351,7 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
           if (await this.dispatchCodeCleanupCommand(message)) return;
           if (await this.dispatchPermissionCommand(message)) return;
           if (await this.dispatchRuntimePermissionCommand(message)) return;
+          if (await this.dispatchDeepLinkCommand(message)) return;
           switch (message.command) {
             case 'panelReady':
               this.currentPanel?.webview.postMessage({
@@ -373,21 +374,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
               break;
             case 'toggleScreenRecording':
               await this.toggleScreenRecording();
-              break;
-            case 'loadDeepLinkStudio':
-              this.deepLinkHandler.load();
-              break;
-            case 'dispatchDeepLink':
-              await this.deepLinkHandler.dispatch(message.uri, message.deviceId, message.packageName);
-              break;
-            case 'saveDeepLinkPreset':
-              await this.deepLinkHandler.savePreset(message.name, message.uri, message.packageName);
-              break;
-            case 'deleteDeepLinkPreset':
-              await this.deepLinkHandler.deletePreset(message.name);
-              break;
-            case 'dispatchPushNotification':
-              await this.deepLinkHandler.dispatchPush(message.payload, message.packageName, message.deviceId);
               break;
             case 'openStorageInspectorModal':
               await this.storageInspectorHandler.openModal(message.packageId);
@@ -1334,6 +1320,29 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
         return true;
       case 'revokeAllRuntimePermissions':
               await this.permissionHandler.handleRevokeAllPermissions(message.packageId, message.permissions);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The DeepLink panel commands. Returns true when it handled the message. */
+  private async dispatchDeepLinkCommand(message: any): Promise<boolean> {
+    switch (message.command) {
+      case 'loadDeepLinkStudio':
+              this.deepLinkHandler.load();
+        return true;
+      case 'dispatchDeepLink':
+              await this.deepLinkHandler.dispatch(message.uri, message.deviceId, message.packageName);
+        return true;
+      case 'saveDeepLinkPreset':
+              await this.deepLinkHandler.savePreset(message.name, message.uri, message.packageName);
+        return true;
+      case 'deleteDeepLinkPreset':
+              await this.deepLinkHandler.deletePreset(message.name);
+        return true;
+      case 'dispatchPushNotification':
+              await this.deepLinkHandler.dispatchPush(message.payload, message.packageName, message.deviceId);
         return true;
       default:
         return false;
