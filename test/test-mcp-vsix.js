@@ -49,13 +49,16 @@ try {
   ok('runtime deps present', entries.some((e) => e.includes('node_modules/js-yaml/')) && entries.some((e) => e.includes('node_modules/smol-toml/')));
   // The extension host requires every runtime dependency at activation; a VSIX
   // built with `--no-dependencies` silently drops node_modules and the whole
-  // extension fails to load. Guard the ones imported from the entry path.
+  // extension fails to load. Guard the ones the shipped code actually imports:
+  // local-devices in the device manager and net helpers, adm-zip in the APK size
+  // analyzer. `diff` used to be listed here but nothing imports it, and it was
+  // removed from dependencies rather than shipped unused.
   ok(
-    'activation-critical deps present (local-devices, adm-zip, diff)',
+    'activation-critical deps present (local-devices, adm-zip)',
     entries.some((e) => e.includes('node_modules/local-devices/')) &&
-      entries.some((e) => e.includes('node_modules/adm-zip/')) &&
-      entries.some((e) => e.includes('node_modules/diff/'))
+      entries.some((e) => e.includes('node_modules/adm-zip/'))
   );
+  ok('the unused diff package is not shipped', !entries.some((e) => e.includes('node_modules/diff/')));
   for (const f of [
     'out/mcp/companionPackage.js',
     'out/mcp/catalog.js',
