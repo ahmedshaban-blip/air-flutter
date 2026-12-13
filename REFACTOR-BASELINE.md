@@ -62,26 +62,26 @@ described below; its other four tests pass.
 | `script: test:mcp :: test-mcp-hub` | PASS | 0s | POSIX-only failure: asserts path.isAbsolute() on a Windows fixture path |
 | `script: test:mcp :: test/test-mcp-companion` | PASS | 0s |  |
 | `script: test:mcp :: test/test-mcp-dom` | PASS | 1s |  |
-| `script: test:mcp :: test/test-mcp-panel-button` | PASS | 3s |  |
-| `script: test:mcp :: test/test-mcp-loadorder` | PASS | 5s |  |
-| `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
+| `script: test:mcp :: test/test-mcp-panel-button` | PASS | 4s |  |
+| `script: test:mcp :: test/test-mcp-loadorder` | PASS | 4s |  |
+| `script: test:workflow :: test/test-workflow-generator` | PASS | 1s |  |
 | `script: test:workflow :: test/test-workflow-dom` | PASS | 1s |  |
 | `script: test:pub-health :: test/test-pub-health` | PASS | 0s |  |
 | `script: test:pub-health :: test/test-pub-health-dom` | PASS | 1s |  |
 | `script: test:app-identity :: test/test-app-identity-studio` | PASS | 0s |  |
-| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 4s |  |
+| `script: test:app-identity :: test/test-app-identity-dom` | PASS | 3s |  |
 | `script: test:icon-splash :: test/test-panel-webview-listener-order` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-panel-initial-loading-dom` | PASS | 3s |  |
 | `script: test:icon-splash :: test/test-panel-loading-spinner-reduced-motion` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-existing-project` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 3s |  |
-| `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 2s |  |
-| `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 2s |  |
-| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 2s |  |
@@ -92,8 +92,8 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-appearance-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
@@ -102,13 +102,13 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 3s |  |
 | `script: test:icon-splash :: test/test-icon-splash-studio-surface` | PASS | 0s |  |
-| `script: test:vsix :: test/test-mcp-vsix` | PASS | 1s |  |
-| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 4s |  |
+| `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
+| `script: test:vsix :: test/test-mcp-loadorder-vsix` | PASS | 5s |  |
 | `standalone :: test-android-permissions` | PASS | 0s |  |
 | `standalone :: test-apk-size-analyzer` | PASS | 0s |  |
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
-| `standalone :: test-asset-assistant-pubspec-bug` | PASS | 1s |  |
-| `standalone :: test-asset-modal-dom` | PASS | 0s |  |
+| `standalone :: test-asset-assistant-pubspec-bug` | PASS | 0s |  |
+| `standalone :: test-asset-modal-dom` | PASS | 1s |  |
 | `standalone :: test-asset-preview-roots` | PASS | 1s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
@@ -120,13 +120,13 @@ described below; its other four tests pass.
 | `standalone :: test-compat` | PASS | 0s |  |
 | `standalone :: test-css-fouc-diagnose` | PASS | 0s |  |
 | `standalone :: test-deep-link-intent-studio` | PASS | 0s |  |
-| `standalone :: test-emulator-support` | PASS | 1s |  |
+| `standalone :: test-emulator-support` | PASS | 2s |  |
 | `standalone :: test-flutter-debug-overlays` | PASS | 0s |  |
-| `standalone :: test-icon-splash-artwork-fit` | PASS | 2s |  |
-| `standalone :: test-icon-splash-module-surface` | PASS | 0s |  |
+| `standalone :: test-icon-splash-artwork-fit` | PASS | 1s |  |
+| `standalone :: test-icon-splash-module-surface` | PASS | 1s |  |
 | `standalone :: test-icon-splash-studio-surface` | PASS | 0s |  |
 | `standalone :: test-icon-splash-view-surface` | PASS | 0s |  |
-| `standalone :: test-ios-permissions` | PASS | 1s |  |
+| `standalone :: test-ios-permissions` | PASS | 0s |  |
 | `standalone :: test-local-toolchain` | PASS | 0s |  |
 | `standalone :: test-localhost-bridge` | PASS | 0s |  |
 | `standalone :: test-mcp-stdio-launch` | PASS | 0s |  |
@@ -142,8 +142,8 @@ described below; its other four tests pass.
 | `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
 | `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
-| `standalone :: test-panel-nav` | PASS | 2s |  |
-| `standalone :: test-panel-refresh-button` | PASS | 3s |  |
+| `standalone :: test-panel-nav` | PASS | 3s |  |
+| `standalone :: test-panel-refresh-button` | PASS | 2s |  |
 | `standalone :: test-permission-manager-dom` | PASS | 1s |  |
 | `standalone :: test-pub-package-registry` | PASS | 0s |  |
 | `standalone :: test-push-notification-tester` | PASS | 0s |  |
