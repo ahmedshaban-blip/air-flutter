@@ -113,7 +113,6 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
   const devices = mergeDiscoveredDevices({
     mdns,
     adb,
-    sweep: [],
     arp,
     hostnames: new Map(),
     lastConnectedIdentity: deps.lastConnectedIdentity

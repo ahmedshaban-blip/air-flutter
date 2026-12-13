@@ -62,7 +62,6 @@ ok('name resolution follows device, mDNS, hostname, vendor, IP and never invents
 const merged = discovery.mergeDiscoveredDevices({
   mdns: [{ serviceName: 'adb-AAA-1', ip: '192.168.1.24', port: '37143', endpoint: '192.168.1.24:37143' }],
   adb: [{ serial: '192.168.1.24:37143', state: 'device', model: 'Pixel 7', manufacturer: 'Google' }],
-  sweep: [{ ip: '192.168.1.24', port: '5555' }],
   arp: new Map([['192.168.1.24', '3c:5a:b4:11:22:33']]),
   hostnames: new Map(),
   lastConnectedIdentity: 'adb-AAA-1'
@@ -81,7 +80,6 @@ ok('merge produces one row per device, mDNS identity, model name, last-connected
 const moved = discovery.mergeDiscoveredDevices({
   mdns: [{ serviceName: 'adb-AAA-1', ip: '192.168.1.99', port: '37143', endpoint: '192.168.1.99:37143' }],
   adb: [],
-  sweep: [],
   arp: new Map(),
   hostnames: new Map(),
   lastConnectedIdentity: 'adb-AAA-1'
@@ -91,19 +89,15 @@ assert.strictEqual(moved[0].ip, '192.168.1.99');
 assert.strictEqual(moved[0].lastConnected, true, 'still recognised after changing address');
 ok('a remembered device is still recognised after it changes IP');
 
-// a device we cannot name shows its address, not a guess
-const unnamed = discovery.mergeDiscoveredDevices({
+// an ARP neighbour alone is not a phone: no row, so routers and laptops stay out
+const arpOnly = discovery.mergeDiscoveredDevices({
   mdns: [],
   adb: [],
-  sweep: [{ ip: '192.168.1.50', port: '5555' }],
   arp: new Map([['192.168.1.50', 'aa:bb:cc:dd:ee:ff']]),
   hostnames: new Map(),
   lastConnectedIdentity: undefined
 });
-assert.strictEqual(unnamed[0].name, '192.168.1.50');
-assert.strictEqual(unnamed[0].nameSource, 'ip');
-assert.strictEqual(unnamed[0].vendor, undefined, 'no vendor is invented for an unknown OUI');
-assert.strictEqual(unnamed[0].portOpen, true);
-ok('an unnamed device reports its IP and no vendor rather than guessing');
+assert.strictEqual(arpOnly.length, 0, 'an ARP neighbour with no mDNS or adb evidence is not listed as a device');
+ok('an ARP neighbour alone is not listed, so the router is not called a phone');
 
 console.log(`PASS: device discovery, ${checks} checks`);

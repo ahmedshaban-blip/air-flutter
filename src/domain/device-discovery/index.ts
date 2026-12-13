@@ -207,8 +207,6 @@ export interface MergeInputs {
   mdns: MdnsService[];
   /** Devices adb already knows about, keyed by their serial or endpoint. */
   adb: Array<{ serial: string; state: AdbDeviceState; model?: string; manufacturer?: string }>;
-  /** Legacy 5555 sweep results. */
-  sweep: Array<{ ip: string; port: string }>;
   arp: Map<string, string>;
   hostnames: Map<string, string>;
   /** Identity of the device the user connected to last, if any. */
@@ -273,40 +271,6 @@ export function mergeDiscoveredDevices(inputs: MergeInputs): DiscoveredDevice[] 
       portOpen: false,
       adbState: adb?.state ?? 'unknown',
       lastConnected: inputs.lastConnectedIdentity === service.serviceName
-    });
-  }
-
-  for (const entry of inputs.sweep) {
-    // mDNS already described this address: the sweep only proves the fixed port
-    // answered, it does not describe a second device.
-    const sameAddress = Array.from(byIdentity.values()).find((row) => row.ip === entry.ip);
-    if (sameAddress) {
-      sameAddress.portOpen = true;
-      continue;
-    }
-    const mac = inputs.arp.get(entry.ip);
-    const vendor = vendorFromMac(mac);
-    const adb = adbByEndpoint.get(`${entry.ip}:${entry.port}`);
-    const { name, nameSource } = resolveDeviceName({
-      model: adb?.model,
-      manufacturer: adb?.manufacturer,
-      hostname: inputs.hostnames.get(entry.ip),
-      vendor,
-      ip: entry.ip
-    });
-    const identity = adb?.model ? `${entry.ip}:${entry.port}` : `lan:${entry.ip}:${entry.port}`;
-    push({
-      identity,
-      name,
-      nameSource,
-      ip: entry.ip,
-      port: entry.port,
-      endpoint: `${entry.ip}:${entry.port}`,
-      mac,
-      vendor,
-      portOpen: true,
-      adbState: adb?.state ?? 'unknown',
-      lastConnected: inputs.lastConnectedIdentity === identity
     });
   }
 

@@ -261,7 +261,6 @@ class AirFlutterWebview {
             if (device.vendor) { facts.push(this.escapeHtml(device.vendor)); }
             if (device.mac) { facts.push(this.escapeHtml(device.mac)); }
             if (device.adbState) { facts.push(stateLabel(device.adbState)); }
-            if (device.portOpen) { facts.push('5555 open'); }
             const badge = device.lastConnected
                 ? '<span class="ff-pill ff-pill-accent">Last used</span>'
                 : '';

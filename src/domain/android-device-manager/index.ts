@@ -20,7 +20,6 @@ import {
   WirelessConnectionResult
 } from './types'
 
-const findLocalDevices: () => Promise<Array<{ name?: string; ip: string }>> = require('local-devices')
 
 export class AndroidDeviceManager {
   private adbExecutable: string | undefined
@@ -274,22 +273,10 @@ export class AndroidDeviceManager {
   }
 
   private async discoverLegacyADBDevices(): Promise<NetworkDevice[]> {
-    try {
-      const localDevices = await findLocalDevices()
-      const candidates = localDevices.filter(device => this.isValidIPv4(device.ip))
-      const openPorts = await Promise.all(
-        candidates.map(device => this.isTCPPortOpen(device.ip, 5555))
-      )
-      return candidates
-        .filter((_, index) => openPorts[index])
-        .map(device => ({
-          id: `lan:${device.ip}:5555`,
-          name: device.name && device.name !== '?' ? device.name : `ADB device ${device.ip}`,
-          endpoint: `${device.ip}:5555`
-        }))
-    } catch {
-      return []
-    }
+    // No LAN sweep. local-devices opens a TCP socket to every address in the subnet
+    // at once, which aborted the extension host on any network wider than a /24.
+    // mDNS and the neighbour table describe the network; nothing here probes it.
+    return []
   }
 
   private isTCPPortOpen(host: string, port: number): Promise<boolean> {
