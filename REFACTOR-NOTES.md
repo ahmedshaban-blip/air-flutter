@@ -290,3 +290,43 @@ read the shipped `out/domain/workflow-generator/index.js` to prove the diagnosti
 the package, and went red when those strings moved to a sibling. It now reads every `.js` in that
 shipped folder. The rule to carry forward: before splitting a file, grep `test/` for its path **and**
 for the built path under `out/`, because a test can read the packaged copy rather than the source.
+## 8. Wave 4: the MCP catalog table
+
+`src/mcp/catalog.ts` was 1072 lines: two validation helpers, a 21-entry declarative data table and
+three lookup functions. The table was one contiguous block per category, so it split cleanly.
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `catalog.ts` | 72 | the file doc comment, the barrel that reassembles `MCP_CATALOG`, `findServerById`, `getCatalogCategories`, `getRequiredRuntimes` |
+| `catalog/flutterDartCore.ts` | 117 | 3 entries |
+| `catalog/backendDatabase.ts` | 261 | 5 entries |
+| `catalog/designUi.ts` | 71 | 1 entry |
+| `catalog/deviceQa.ts` | 183 | 3 entries |
+| `catalog/apiNetwork.ts` | 115 | 3 entries |
+| `catalog/devOpsObservability.ts` | 209 | 4 entries |
+| `catalog/knowledgeResearch.ts` | 59 | 1 entry |
+| `catalog/agentMemory.ts` | 65 | 1 entry |
+| `catalog/validation.ts` | 15 | `required` and `isHttpUrl`, referenced by entries as `validate:` |
+
+Two decisions worth recording.
+
+`catalog.ts` stays a file rather than becoming a directory index. `test-mcp-vsix.js` asserts that
+`out/mcp/catalog.js` ships in the package, and TypeScript resolves `./catalog` to the file, so
+keeping the barrel at that path left every import specifier and the shipped path untouched.
+
+Order is contract here: the array order drives prerequisite grouping and the wizard's listing order
+within each category. The barrel spreads the category arrays in the same order the single table
+had, and the pin compares the reassembled array to the snapshot entry by entry.
+
+What the pin proves: `test/test-mcp-catalog-surface.js` records the export set, all 21 entries with
+every field, the derived category order, and both lookups. Function-valued fields are recorded as
+`function:<name>` markers, because a raw JSON snapshot silently drops the ten `validate` callbacks
+and a split that lost one would have passed. The first run of the pin failed on exactly that,
+before the split, which is how the gap was found.
+
+One test change: `test-mcp-regression.js` probes 4 and 5 mutate catalog text (`-y` on the mobile
+server, the marionette package name). Those entries now live in `catalog/deviceQa.ts`, so the probes
+point there. Same entries, same expected detection, both still catch the breakage. This is the
+fourth instance of the same rule: grep `test/` for a file's path and for its built path under `out/`
+before splitting it, and check what the regression probes mutate as well.
+
