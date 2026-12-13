@@ -218,7 +218,11 @@ ${getPubHealthModalHtml()}
 
             // Feature modules send hydration requests during construction, before DOMContentLoaded.
             if (typeof acquireVsCodeApi !== 'undefined') {
-                window.vscode = acquireVsCodeApi();
+                try {
+                    window.vscode = window.vscode || acquireVsCodeApi();
+                } catch (error) {
+                    console.error('acquireVsCodeApi failed; continuing without the host bridge', error);
+                }
             } else {
                 document.body.classList.add('no-vscode-api');
             }
@@ -231,24 +235,32 @@ ${getPubHealthModalHtml()}
                 if (isDarkMode) {
                     document.documentElement.classList.add('dark-mode');
                     document.body.classList.add('dark-mode');
-                    if (darkModeToggle) {
-                        darkModeToggle.innerHTML = '<i class="fas fa-sun"></i> Light';
-                    }
+
                 }
 
                 if (darkModeToggle) {
                     const syncToggleLabel = function (isDark) {
-                        // The label names the action, which never changes; the
-                        // pressed state carries whether dark mode is currently on.
-                        darkModeToggle.innerHTML = '<i class="fas fa-moon"></i> Dark mode';
+                        // Rule: the label and the icon both name the mode the panel is
+                        // currently in, so they can never disagree with what is on screen.
+                        darkModeToggle.innerHTML = isDark
+                            ? '<i class="fas fa-moon"></i> Dark mode'
+                            : '<i class="fas fa-sun"></i> Light mode';
                         darkModeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
-                        darkModeToggle.title = isDark ? 'Dark mode on — click to switch to light' : 'Dark mode off — click to switch to dark';
+                        darkModeToggle.title = isDark
+                            ? 'Dark mode is on — click to switch to light'
+                            : 'Light mode is on — click to switch to dark';
                     };
                     syncToggleLabel(document.documentElement.classList.contains('dark-mode'));
                     darkModeToggle.addEventListener('click', function () {
-                        document.documentElement.classList.toggle('dark-mode');
-                        document.body.classList.toggle('dark-mode');
-                        const isDark = document.documentElement.classList.contains('dark-mode');
+                        // The editor puts vscode-dark / vscode-light on the body, so the
+                        // user's choice has to be an explicit override in both directions,
+                        // not just the absence of dark-mode.
+                        const nextDark = !document.documentElement.classList.contains('dark-mode');
+                        [document.documentElement, document.body].forEach(function (el) {
+                            el.classList.toggle('dark-mode', nextDark);
+                            el.classList.toggle('light-mode', !nextDark);
+                        });
+                        const isDark = nextDark;
                         localStorage.setItem('airFlutterDarkMode', isDark);
                         syncToggleLabel(isDark);
                     });

@@ -63,8 +63,27 @@ body.dark-mode {
     color-scheme: dark;
 }
 
+:root,
+html.light-mode,
+body.light-mode,
+body.vscode-dark.light-mode {
+    color-scheme: light;
+    --paper: #F8FAFC;
+    --surface: #FFFFFF;
+    --surface-2: #E6F4F1;
+    --ink: #0F172A;
+    --ink-soft: #475569;
+    --muted: #64748B;
+    --rule: #D1E5E0;
+    --border-hairline: var(--rule);
+    --rule-strong: #B6D3CC;
+    --accent: #0A7C8A;
+    --accent-ink: #FFFFFF;
+}
+
 html.dark-mode,
 body.dark-mode,
+body.vscode-light.dark-mode,
 body.vscode-dark:not(.light-mode) {
     color-scheme: dark;
     --paper: #081217;
@@ -287,6 +306,19 @@ samp {
     margin-top: 3px;
 }
 
+.ff-masthead-actions .btn-quiet {
+    /* Same reason as .ff-version: readable against the gradient in both modes. */
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.38);
+    background: rgba(255, 255, 255, 0.10);
+}
+
+.ff-masthead-actions .btn-quiet:hover {
+    background: rgba(255, 255, 255, 0.20);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.55);
+}
+
 .ff-masthead-actions {
     display: flex;
     align-items: center;
@@ -297,8 +329,10 @@ samp {
 .ff-version {
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--muted);
-    border: 1px solid var(--rule);
+    /* Chrome on the hero gradient: mid-to-dark teal in both themes, so this text
+       cannot come from --muted (it went near-invisible in light mode). */
+    color: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.34);
     border-radius: 1px;
     padding: 4px 7px;
     letter-spacing: 0.02em;
