@@ -15,6 +15,7 @@ import {
 } from '../../domain/mirror-profile'
 import { SidebarToolRunner } from './sidebarToolRunner'
 import { SidebarWipeTools } from './sidebarWipeTools'
+import { SidebarLocalhostBridgeTools } from './sidebarLocalhostBridgeTools'
 
 interface SidebarMessage {
   command?: string
@@ -42,6 +43,28 @@ interface SidebarMessage {
  */
 export class SidebarController extends SidebarControllerBase {
   private toolRunner?: SidebarToolRunner
+
+  private bridgeRunner?: SidebarLocalhostBridgeTools
+
+  /** The localhost bridge commands live in their own file. */
+  private get bridgeTools(): SidebarLocalhostBridgeTools {
+    if (!this.bridgeRunner) {
+      this.bridgeRunner = new SidebarLocalhostBridgeTools({
+        localhostBridge: this.localhostBridge,
+        deviceTools: this.deviceTools,
+        post: message => this.post(message),
+        pushLocalhostBridgeState: () => this.pushLocalhostBridgeState(),
+        getWatchedSerial: () => this.watchedSerial,
+        setWatchedSerial: value => { this.watchedSerial = value }
+      })
+    }
+    return this.bridgeRunner
+  }
+
+  /** The base class declares this; the work lives in the bridge tools file. */
+  protected async refreshLocalhostBridge(): Promise<void> {
+    return this.bridgeTools.refreshLocalhostBridge()
+  }
 
   private wipeRunner?: SidebarWipeTools
 
@@ -339,16 +362,16 @@ export class SidebarController extends SidebarControllerBase {
         await this.wipeTools.runPickWipePackage()
         break
       case 'applyLocalhostBridge':
-        await this.runLocalhostBridge('apply', message.port)
+        await this.bridgeTools.runLocalhostBridge('apply', message.port)
         break
       case 'refreshLocalhostBridge':
         await this.refreshLocalhostBridge()
         break
       case 'removeLocalhostBridge':
-        await this.runLocalhostBridge('remove', message.port)
+        await this.bridgeTools.runLocalhostBridge('remove', message.port)
         break
       case 'removeAllLocalhostBridges':
-        await this.runLocalhostBridge('removeAll')
+        await this.bridgeTools.runLocalhostBridge('removeAll')
         break
       default:
         break
@@ -436,58 +459,8 @@ export class SidebarController extends SidebarControllerBase {
 
   /** Sends the package the Wiper will target, auto-detecting it when unset. */
 
-  protected async refreshLocalhostBridge(): Promise<void> {
-    if (!this.watchedSerial) {
-      this.pushLocalhostBridgeState()
-      return
-    }
-    try {
-      await this.localhostBridge.refreshDevice(this.watchedSerial)
-      this.pushLocalhostBridgeState()
-    } catch (error) {
-      this.reportLocalhostBridgeError('Could not inspect reverse ports', error)
-    }
-  }
 
-  private async runLocalhostBridge(
-    action: 'apply' | 'remove' | 'removeAll',
-    port?: number
-  ): Promise<void> {
-    const serial = this.watchedSerial || await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.reportLocalhostBridgeError('Localhost Bridge', new Error('No online phone found.'))
-      return
-    }
 
-    this.post({ command: 'toolBusy', tool: 'localhostBridge', busy: true })
-    try {
-      if (action === 'apply') {
-        await this.localhostBridge.apply(serial, Number(port))
-      } else if (action === 'remove') {
-        await this.localhostBridge.remove(serial, Number(port))
-      } else {
-        await this.localhostBridge.removeAll(serial)
-      }
-      const message = action === 'apply'
-        ? `Localhost tcp:${port} linked to ${serial}.`
-        : action === 'remove'
-          ? `Unlinked tcp:${port} from ${serial}.`
-          : `Removed all reverse ports from ${serial}.`
-      this.post({ command: 'toolResult', ok: true, message })
-      vscode.window.showInformationMessage(message)
-    } catch (error) {
-      this.reportLocalhostBridgeError('Localhost Bridge failed', error)
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'localhostBridge', busy: false })
-    }
-  }
-
-  private reportLocalhostBridgeError(prefix: string, error: unknown): void {
-    const detail = error instanceof Error ? error.message : String(error)
-    const message = `${prefix}: ${detail}`
-    this.post({ command: 'toolResult', ok: false, message })
-    vscode.window.showErrorMessage(message)
-  }
 
   /** Currently selected verbosity, remembered for the next start. */
   private priority: LogPriority = DEFAULT_LOG_PRIORITY
