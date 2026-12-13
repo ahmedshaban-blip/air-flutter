@@ -16,6 +16,7 @@ export function getPanelScriptTags(
   const workflowModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'workflowModule.js')));
   const flavorsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'flavorsModule.js')));
   const appIdentityModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appIdentityModule.js')));
+  const appIdentityApplyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appIdentityApplyModule.js')));
   const proxyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'proxyModule.js')));
   const recorderModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'recorderModule.js')));
   const agentScaffoldModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'agentScaffoldModule.js')));
@@ -68,6 +69,7 @@ export function getPanelScriptTags(
   return `        <script src="${workflowModuleUri}"></script>
         <script src="${flavorsModuleUri}"></script>
         <script src="${appIdentityModuleUri}"></script>
+        <script src="${appIdentityApplyModuleUri}"></script>
         <script src="${proxyModuleUri}"></script>
         <script src="${recorderModuleUri}"></script>
         <script src="${agentScaffoldModuleUri}"></script>

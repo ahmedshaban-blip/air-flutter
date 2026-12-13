@@ -1,0 +1,139 @@
+// App Identity Studio — the plan and apply half of the modal.
+//
+// Split out of appIdentityModule.js on 2026-12-13, unchanged. A second mixin on the same webview
+// class, so every method keeps its name and its `this.` call sites.
+(function () {
+    window.AirFlutterAppIdentityApplyModule = class AirFlutterAppIdentityApplyModule {
+        requestPlan() {
+            const appIdInput = document.getElementById('appIdentityAppIdInput');
+            const nameInput = document.getElementById('appIdentityNameInput');
+            appIdInput && (appIdInput.dataset.dirty = appIdInput.value ? 'true' : '');
+            nameInput && (nameInput.dataset.dirty = nameInput.value ? 'true' : '');
+
+            const appId = (appIdInput?.value || '').trim() || undefined;
+            const displayName = (nameInput?.value || '').trim() || undefined;
+            this.sendMessage('planAppIdentity', {
+                projectPath: document.getElementById('appIdentityProjectPathInput')?.value?.trim(),
+                platforms: Array.from(this.identitySelected),
+                appId,
+                displayName
+            });
+        }
+
+        renderPlan(edits) {
+            const container = document.getElementById('appIdentityPlanList');
+            const count = document.getElementById('appIdentityPlanCount');
+            const summary = document.getElementById('appIdentityPlanSummary');
+            if (!container) return;
+
+            const changed = (edits || []).filter(e => !e.noop);
+            if (count) count.textContent = String(changed.length);
+
+            if (summary) {
+                if (!changed.length) {
+                    summary.textContent = 'Nothing to change yet';
+                    summary.dataset.state = 'empty';
+                } else {
+                    const platforms = new Set(changed.map(e => e.platform));
+                    summary.textContent = `${changed.length} file${changed.length === 1 ? '' : 's'} across ${platforms.size} platform${platforms.size === 1 ? '' : 's'}`;
+                    summary.dataset.state = 'ready';
+                }
+            }
+
+            if (!changed.length) {
+                container.innerHTML = '<p class="app-identity-empty">Enter a new app id or display name to see the exact files that will change.</p>';
+                return;
+            }
+
+            container.innerHTML = changed.map(edit => `
+                <div class="app-identity-edit" data-kind="${edit.kind}">
+                    <span class="app-identity-edit-kind">${edit.kind === 'appId' ? 'id' : 'name'}</span>
+                    <span class="app-identity-edit-file mono">${this.escapeHtml(edit.relativePath)}</span>
+                    <span class="app-identity-edit-values">
+                        <span class="app-identity-before">${this.escapeHtml(edit.before || '—')}</span>
+                        <span class="app-identity-arrow" aria-hidden="true">→</span>
+                        <span class="app-identity-after">${this.escapeHtml(edit.after)}</span>
+                    </span>
+                </div>`).join('');
+        }
+
+        setAllSelected(selected) {
+            this.identitySelected = new Set(
+                selected ? this.identityPlatforms.filter(p => p.available).map(p => p.platform) : []
+            );
+            const list = document.getElementById('appIdentityPlatformList');
+            if (list) {
+                list.querySelectorAll('.app-identity-chip').forEach(chip => {
+                    const on = this.identitySelected.has(chip.dataset.platform);
+                    chip.classList.toggle('is-selected', on);
+                    chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+            }
+            this.renderValidation();
+            this.requestPlan();
+        }
+
+        applyIdentity() {            const appIdInput = document.getElementById('appIdentityAppIdInput');
+            const nameInput = document.getElementById('appIdentityNameInput');
+            const appId = (appIdInput?.value || '').trim() || undefined;
+            const displayName = (nameInput?.value || '').trim() || undefined;
+
+            if (!appId && !displayName) {
+                this.showToast('Enter a new app id or display name first', 'error');
+                return;
+            }
+            if (this.identitySelected.size === 0) {
+                this.showToast('Select at least one platform', 'error');
+                return;
+            }
+
+            const applyBtn = document.getElementById('applyAppIdentityBtn');
+            if (applyBtn) {
+                applyBtn.disabled = true;
+                applyBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Applying…';
+            }
+
+            const renameAndroidSource = Boolean(document.getElementById('appIdentityRenameSource')?.checked);
+            this.sendMessage('applyAppIdentity', {
+                projectPath: document.getElementById('appIdentityProjectPathInput')?.value?.trim(),
+                platforms: Array.from(this.identitySelected),
+                appId,
+                displayName,
+                renameAndroidSource
+            });
+        }
+
+        renderApplied(result) {
+            const applyBtn = document.getElementById('applyAppIdentityBtn');
+            if (applyBtn) {
+                applyBtn.disabled = false;
+                applyBtn.innerHTML = '<i class="fas fa-check"></i> Apply identity';
+            }
+            if (result && result.errors && result.errors.length) {
+                this.showToast(result.errors[0], 'error');
+                return;
+            }
+            const moved = result && result.renamedPaths ? result.renamedPaths.length : 0;
+            this.showToast(`Identity updated${moved ? ` (${moved} source folder${moved === 1 ? '' : 's'} moved)` : ''}`, 'success');
+            // Clear the fields so the next plan reflects the fresh state.
+            const appIdInput = document.getElementById('appIdentityAppIdInput');
+            const nameInput = document.getElementById('appIdentityNameInput');
+            if (appIdInput) { appIdInput.value = ''; appIdInput.dataset.dirty = ''; }
+            if (nameInput) { nameInput.value = ''; nameInput.dataset.dirty = ''; }
+        }
+
+        renderEditsError(message) {
+            const applyBtn = document.getElementById('applyAppIdentityBtn');
+            if (applyBtn) {
+                applyBtn.disabled = false;
+                applyBtn.innerHTML = '<i class="fas fa-check"></i> Apply identity';
+            }
+            const hint = document.getElementById('appIdentityValidation');
+            if (hint) {
+                hint.textContent = message || 'Could not read the project.';
+                hint.hidden = false;
+                hint.dataset.state = 'error';
+            }
+        }
+    };
+})();

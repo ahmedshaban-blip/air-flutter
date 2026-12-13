@@ -24,7 +24,7 @@ const outDir = path.join(repoRoot, 'out');
 
 // A split may move code between files but must not change this document.
 const EXPECTED_SCRIPT_ORDER = [
-  'workflowModule.js', 'flavorsModule.js', 'appIdentityModule.js', 'proxyModule.js',
+  'workflowModule.js', 'flavorsModule.js', 'appIdentityModule.js', 'appIdentityApplyModule.js', 'proxyModule.js',
   'recorderModule.js', 'agentScaffoldModule.js', 'compatAuditView.js', 'compatConfigView.js',
   'compatDoctorModule.js', 'signingKeyModule.js', 'assetAssistantModule.js',
   'codeCleanupModule.js', 'permissionManagerModule.js', 'appStateModule.js',

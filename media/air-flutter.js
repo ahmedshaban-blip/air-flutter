@@ -716,6 +716,7 @@ function mixinModule(targetClass, moduleClass) {
 mixinModule(AirFlutterWebview, window.AirFlutterWorkflowModule);
 mixinModule(AirFlutterWebview, window.AirFlutterFlavorsModule);
 mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityModule);
+mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityApplyModule);
 mixinModule(AirFlutterWebview, window.AirFlutterProxyModule);
 mixinModule(AirFlutterWebview, window.AirFlutterRecorderModule);
 mixinModule(AirFlutterWebview, window.AirFlutterAgentScaffoldModule);
