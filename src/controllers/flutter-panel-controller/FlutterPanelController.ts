@@ -7,6 +7,7 @@ import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceO
 import { FlutterPanelControllerCommands } from './FlutterPanelControllerCommands';
 import { FlutterPanelControllerAppStateOps } from './FlutterPanelControllerAppStateOps';
 import { FlutterPanelControllerPaths } from './FlutterPanelControllerPaths';
+import { FlutterPanelControllerUtilities } from './FlutterPanelControllerUtilities';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -72,7 +73,7 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends FlutterPanelControllerPaths {
+export class FlutterPanelController extends FlutterPanelControllerUtilities {
   protected screenRecorder = new ScreenRecorder();
   protected recordingTimer?: NodeJS.Timeout;
   protected readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
@@ -86,14 +87,7 @@ export class FlutterPanelController extends FlutterPanelControllerPaths {
     this._onOfflineStateChanged.fire(isOffline);
   }
 
-  public isRecording(): boolean {
-    return this.screenRecorder.isRecording();
-  }
-
-  public getRecordingDuration(): number {
-    return this.screenRecorder.getDurationSeconds();
-  }
-  private readonly extensionVersion: string;
+  protected readonly extensionVersion: string;
   protected readonly compatHandler: PanelCompatHandler;
   protected readonly flavorHandler: PanelFlavorHandler;
   protected readonly appIdentityHandler: PanelAppIdentityHandler;
@@ -330,38 +324,6 @@ export class FlutterPanelController extends FlutterPanelControllerPaths {
     console.log('✅ FlutterPanelController: Essential commands registered successfully')
   }
 
-  private withNativeProgress<T>(title: string, task: () => Promise<T>): Thenable<T> {
-    return vscode.window.withProgress(
-      {
-        location: vscode.ProgressLocation.Notification,
-        title,
-        cancellable: false
-      },
-      task
-    );
-  }
-
-  private getLocalResourceRoots(): vscode.Uri[] {
-    const roots: vscode.Uri[] = [
-      vscode.Uri.joinPath(this.context.extensionUri, 'media'),
-      vscode.Uri.joinPath(this.context.extensionUri, 'src', 'webview'),
-      vscode.Uri.file(path.join(this.context.extensionPath, 'media'))
-    ];
-
-    if (vscode.workspace.workspaceFolders) {
-      for (const folder of vscode.workspace.workspaceFolders) {
-        roots.push(folder.uri);
-      }
-    }
-
-    const initialProject = this.getInitialProjectPath();
-    if (initialProject) {
-      roots.push(vscode.Uri.file(initialProject));
-    }
-
-    return roots;
-  }
-
   protected async openFlutterPanel() {
     console.log('🚀 FlutterPanelController: Opening Air Flutter Panel')
     
@@ -550,10 +512,6 @@ export class FlutterPanelController extends FlutterPanelControllerPaths {
     }
     
     console.log('✅ FlutterPanelController: Panel opened successfully')
-  }
-
-  private getWebviewContent(panel: vscode.WebviewPanel): string {
-    return getPanelWebviewContent(this.context, panel, this.extensionVersion);
   }
 
 }
