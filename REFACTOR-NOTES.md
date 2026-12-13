@@ -501,3 +501,24 @@ now has something to prove the split safe against.
 
 The standard this section sets for the rest of wave 6: split where a seam exists, document where it
 does not, and never manufacture a seam to lower a line count.
+## 15. Wave 6: the app identity modal
+
+`media/modules/appIdentityModule.js` was 386 lines and 16 methods: the modal wiring, a render half,
+and a plan-and-apply half.
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `appIdentityModule.js` | 256 | init, open, the render half, `bindClick` |
+| `appIdentityApplyModule.js` | 140 | `requestPlan`, `renderPlan`, `setAllSelected`, `applyIdentity`, `renderApplied`, `renderEditsError` |
+
+The seam was real: the apply half reads the two inputs, posts `planAppIdentity`, renders the plan
+list and posts `applyAppIdentity`, and it shares no locals with the render half. The module-level
+`PLATFORM_ORDER` and `PLATFORM_LABELS` stay with the render half, which is the only part that uses
+them.
+
+No new pin was needed. `test-app-identity-dom.js` renders the real panel HTML, inlines every script
+the panel emits in order, and drives the modal - it already asserted "typing posts planAppIdentity",
+"plan carries the selected platforms", "plan count reflects changes" and "Apply posts
+applyAppIdentity". Because it loads the panel's own script tags, adding the mixin to
+`panelScriptTags.ts` put the moved code under that test with no test edit at all. This is the
+cleanest coverage pattern in the repo and worth copying for any media module split.
