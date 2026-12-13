@@ -430,10 +430,11 @@ samp {
     gap: 7px;
     height: 34px;
     padding: 0 13px;
-    border: 1px solid var(--border-hairline);
+    /* Enabled controls sit one step above the hairlines used for separators:
+       --rule-strong for the edge, a real surface tint for the fill. Disabled
+       controls keep the paler treatment, so the gap opens from both sides. */
+    border: 1px solid var(--rule-strong);
     border-radius: 1px;
-    /* A tinted surface, not a darker border: the edge is a hairline now, so the
-       control has to read as a control from its fill. */
     background: var(--surface-2);
     color: var(--ink);
     font-size: 12px;
@@ -470,8 +471,8 @@ samp {
 }
 
 .btn-quiet {
-    border-color: var(--border-hairline);
-    background: var(--surface);
+    border-color: var(--rule-strong);
+    background: var(--surface-2);
     color: var(--ink-soft);
     font-weight: 400;
 }

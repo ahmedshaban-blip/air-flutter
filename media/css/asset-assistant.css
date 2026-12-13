@@ -164,7 +164,7 @@
 
 .asset-filter-pill {
     padding: 3px 8px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--rule-strong);
     border-radius: 12px;
     background: transparent;
     color: var(--muted);
