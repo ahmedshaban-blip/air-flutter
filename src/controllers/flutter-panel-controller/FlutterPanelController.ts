@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { ADBBaseController } from '../adb-controller/ADBBaseController';
 import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceOps';
+import { FlutterPanelControllerCommands } from './FlutterPanelControllerCommands';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -69,7 +70,7 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
+export class FlutterPanelController extends FlutterPanelControllerCommands {
   protected screenRecorder = new ScreenRecorder();
   protected recordingTimer?: NodeJS.Timeout;
   protected readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
@@ -551,127 +552,6 @@ export class FlutterPanelController extends FlutterPanelControllerDeviceOps {
 
   private getWebviewContent(panel: vscode.WebviewPanel): string {
     return getPanelWebviewContent(this.context, panel, this.extensionVersion);
-  }
-
-  protected async handleFlutterCommand(commandId: string) {
-    console.log(`⚡ FlutterPanelController: handleFlutterCommand called for command ID: ${commandId}`)
-    
-    try {
-      let commandToExecute = '';
-      let commandName = '';
-      
-      // Map command IDs to actual commands
-      switch (commandId) {
-        case 'runFlutterDoctor':
-          commandToExecute = 'flutter doctor';
-          commandName = 'Flutter Doctor';
-          break;
-        case 'getPackages':
-          commandToExecute = 'flutter pub get';
-          commandName = 'Get Packages';
-          break;
-        case 'upgradePackages':
-          commandToExecute = 'flutter pub upgrade';
-          commandName = 'Upgrade Packages';
-          break;
-        case 'cleanProject':
-          commandToExecute = 'flutter clean';
-          commandName = 'Clean Project';
-          break;
-        case 'runApp':
-          commandToExecute = 'flutter run';
-          commandName = 'Run Flutter App';
-          break;
-        case 'buildAPK':
-          commandToExecute = 'flutter build apk';
-          commandName = 'Build APK';
-          break;
-        case 'buildAAB':
-          commandToExecute = 'flutter build appbundle';
-          commandName = 'Build AAB';
-          break;
-        case 'installApk':
-          await this.installApkToDevice();
-          return;
-        case 'sendText':
-          await this.sendTextToDevice();
-          return;
-        default:
-          console.log(`❌ FlutterPanelController: Unknown command ID: ${commandId}`)
-          this.showErrorMessage(`Unknown command: ${commandId}`);
-          return;
-      }
-
-      console.log(`🚀 FlutterPanelController: Executing command: ${commandName} (${commandToExecute})`)
-      
-      // First send a message to the webview that we're processing the command
-      if (this.currentPanel) {
-        console.log(`📤 FlutterPanelController: Sending processing message to webview`);
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `⏳ Processing command: ${commandName}`,
-          type: 'info'
-        });
-      }
-      
-      // Run as a VS Code task so completion reflects the real process exit,
-      // rather than merely confirming that text was sent to a terminal.
-      try {
-        await runVisibleTask(commandName, commandToExecute, this.getInitialProjectPath() || undefined);
-        console.log(`✅ FlutterPanelController: Command completed: ${commandToExecute}`);
-        this.showSuccessMessage(`Completed: ${commandName}`);
-        
-        // Update webview with success message
-        if (this.currentPanel) {
-          console.log(`📤 FlutterPanelController: Sending success message to webview`);
-          this.currentPanel.webview.postMessage({
-            command: 'addStatusMessage',
-            message: `✅ Successfully completed: ${commandName}`,
-            type: 'success'
-          });
-        }
-      } catch (terminalError) {
-        console.error(`❌ FlutterPanelController: Terminal error:`, terminalError);
-        const errorMessage = terminalError instanceof Error ? terminalError.message : String(terminalError)
-        throw new Error(`Failed to create terminal: ${errorMessage}`);
-      }
-    } catch (error) {
-      console.error(`❌ FlutterPanelController: Failed to execute command ${commandId}:`, error)
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.showErrorMessage(`Failed to execute command: ${errorMessage}`);
-      
-      // Update webview with error message
-      if (this.currentPanel) {
-        console.log(`📤 FlutterPanelController: Sending error message to webview`);
-        this.currentPanel.webview.postMessage({
-          command: 'addStatusMessage',
-          message: `❌ Failed to execute: ${errorMessage}`,
-          type: 'error'
-        });
-      }
-    }
-  }
-
-  private shouldTrackOperation(command: unknown): command is string {
-    return typeof command === 'string' && ![
-      'panelReady',
-      'loadDeepLinkStudio',
-      'getWorkflowInitialPath'
-    ].includes(command);
-  }
-
-  private postOperationLoading(
-    operationId: string,
-    message: Record<string, unknown>,
-    loading: boolean
-  ): void {
-    this.currentPanel?.webview.postMessage({
-      command: 'operationLoading',
-      operationId,
-      operation: message.command,
-      target: message.commandId,
-      loading
-    });
   }
 
   protected getInitialProjectPath(): string {
