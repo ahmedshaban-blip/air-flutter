@@ -129,7 +129,7 @@
     "test:vsix": "node test/test-mcp-vsix.js && node test/test-mcp-loadorder-vsix.js"
   },
   "dependencies": {
-    "adm-zip": "^0.4.14",
+    "adm-zip": "^0.6.1",
     "diff": ">=3.5.0",
     "js-yaml": "^4.3.2",
     "local-devices": "^3.0.0",
@@ -314,7 +314,7 @@
       },
       {
         "command": "airFlutter.openAppIdentityModal",
-        "title": "App Identity \u2014 Change App ID & Name Across Platforms",
+        "title": "App Identity — Change App ID & Name Across Platforms",
         "category": "Air Flutter",
         "icon": "$(fingerprint)"
       },
