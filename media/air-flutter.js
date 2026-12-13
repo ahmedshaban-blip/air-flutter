@@ -264,10 +264,15 @@ class AirFlutterWebview {
             const badge = device.lastConnected
                 ? '<span class="ff-pill ff-pill-accent">Last used</span>'
                 : '';
+            // A row the network is not advertising right now, kept because we have
+            // connected to this phone before. Say so, so it never looks live.
+            const rememberedBadge = device.remembered
+                ? '<span class="ff-pill">Remembered</span>'
+                : '';
             return `
             <div class="device">
                 <div class="device-id">
-                    <h4>${this.escapeHtml(device.name)}${badge}</h4>
+                    <h4>${this.escapeHtml(device.name)}${badge}${rememberedBadge}</h4>
                     <span class="mono">${this.escapeHtml(address)}</span>
                     ${facts.length ? `<span class="device-facts">${facts.join(' \u00b7 ')}</span>` : ''}
                 </div>
