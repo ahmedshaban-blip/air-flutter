@@ -562,3 +562,20 @@ new file into **both** load paths, and confirm by reading the generated bundle, 
 `media/css/icon-splash.css` then split the same way: 1527 -> 1060, with the 467-line tail in
 `icon-splash-assets.css`. Tail split again, so the cascade order is unchanged, and the head-and-tail
 concatenation is byte-identical to the original file.
+
+### The two compat views stay whole
+
+`media/modules/compat/compatAuditView.js` (336 lines) and `media/modules/compat/compatConfigView.js`
+(353 lines) are the last wave-6 media files that only the panel order pin named. Neither has a seam:
+
+- `compatAuditView.js` is a class whose work happens inside one `initCompatDoctorModal()` body. The
+  tab wiring, the diff preview modal, the configurator listeners, the apply-diff handler, the cards
+  and the issue list all close over the same element lookups. Extracting a group means turning those
+  lookups into parameters.
+- `compatConfigView.js` is one `populateVersionConfigurator(report, availableVersions, rules)`: it
+  fills five selects, then computes a diff per ecosystem, then renders. The phases share the selected
+  values and the report; splitting them means a state object threaded through, which is a rewrite.
+
+Both stay, and the reason is written here rather than left to be rediscovered. They are the same
+class of file as `agentScaffoldModule.js`: long single functions where the line count comes from
+wiring, not from separable concerns.
