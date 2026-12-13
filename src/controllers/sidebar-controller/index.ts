@@ -19,7 +19,6 @@ import { SidebarLocalhostBridgeTools } from './sidebarLocalhostBridgeTools'
 import { SidebarLogcatTools } from './sidebarLogcatTools'
 import { SidebarMessageHandler, SidebarMessage } from './sidebarMessageHandler'
 
-
 /**
  * The sidebar view under the Air Flutter activity-bar icon.
  *
@@ -177,7 +176,6 @@ export class SidebarController extends SidebarControllerBase {
     this.logcat.stop()
   }
 
-
   private resolve(webviewView: vscode.WebviewView) {
     this.view = webviewView
 
@@ -235,13 +233,7 @@ export class SidebarController extends SidebarControllerBase {
     ].includes(command)
   }
 
-
-  // --- Deep storage & cache wiper ------------------------------------------
-
-
-
-
-
+  // --- panel handoff -------------------------------------------------------
 
   private async openCompatDoctorInPanel(): Promise<void> {
     this.post({ command: 'toolBusy', tool: 'compatDoctor', busy: true })
@@ -261,31 +253,6 @@ export class SidebarController extends SidebarControllerBase {
     }
   }
 
-  // --- live device info ----------------------------------------------------
-
-  // --- logcat --------------------------------------------------------------
-
-
-
-  /** Sends the package the Wiper will target, auto-detecting it when unset. */
-
-
-
-
   /** Currently selected verbosity, remembered for the next start. */
   private priority: LogPriority = DEFAULT_LOG_PRIORITY
-
-  // --- developer tools -----------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-  // --- webview plumbing ----------------------------------------------------
-
 }
