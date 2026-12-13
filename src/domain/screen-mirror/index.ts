@@ -7,6 +7,7 @@ import {
   buildMirrorTuningArguments,
   MirrorLaunchPreferences
 } from '../mirror-profile'
+import { ScrcpyExecutableResolver } from './scrcpyExecutable'
 
 export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
   /** Turn the phone display off and keep it off for the whole session. */
@@ -24,7 +25,7 @@ export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
 }
 
 export class ScreenMirrorManager {
-  private scrcpyExecutable: string | undefined
+  private readonly scrcpyExecutable = new ScrcpyExecutableResolver(this.context.extensionPath)
   private activeProcesses: Map<string, ChildProcess> = new Map()
   private screenOffDevices: Set<string> = new Set()
   private activeSessions: Map<string, { executable: string; args: string[]; adbPath: string }> = new Map()
@@ -45,7 +46,7 @@ export class ScreenMirrorManager {
       throw new Error('Invalid Android device serial.')
     }
 
-    const executable = await this.getScrcpyExecutable()
+    const executable = await this.scrcpyExecutable.resolve()
     const args = this.getScrcpyArguments(deviceSerial, deviceName, options)
     await this.launchScrcpy(executable, args, adbPath, deviceSerial)
   }
@@ -64,7 +65,7 @@ export class ScreenMirrorManager {
       throw new Error('Invalid Android device serial.')
     }
 
-    const executable = await this.getScrcpyExecutable()
+    const executable = await this.scrcpyExecutable.resolve()
     const tuningArgs = this.getTuningArguments(options)
     const audioArgs = this.getAudioArguments(options)
 
@@ -221,6 +222,10 @@ export class ScreenMirrorManager {
   /**
    * Stops mirroring sessions. If deviceSerial is omitted, stops all sessions.
    */
+  public async selectScrcpyExecutable(): Promise<string | undefined> {
+    return this.scrcpyExecutable.select()
+  }
+
   public async stop(deviceSerial?: string): Promise<boolean> {
     let stoppedAny = false
 
@@ -329,79 +334,4 @@ export class ScreenMirrorManager {
     await this.launchScrcpy(session.executable, args, session.adbPath, deviceSerial)
   }
 
-  public async selectScrcpyExecutable(): Promise<string | undefined> {
-    const selectedFiles = await vscode.window.showOpenDialog({
-      canSelectMany: false,
-      canSelectFiles: true,
-      canSelectFolders: false,
-      openLabel: 'Select scrcpy executable',
-      filters: process.platform === 'win32'
-        ? { 'scrcpy executable': ['exe'] }
-        : undefined
-    })
-
-    if (!selectedFiles || !selectedFiles[0]) {
-      return undefined
-    }
-
-    const selectedPath = selectedFiles[0].fsPath
-    await this.verifyScrcpy(selectedPath)
-    await vscode.workspace
-      .getConfiguration('airFlutter')
-      .update('scrcpyPath', selectedPath, vscode.ConfigurationTarget.Global)
-    this.scrcpyExecutable = selectedPath
-    return selectedPath
-  }
-
-  private async getScrcpyExecutable(): Promise<string> {
-    if (this.scrcpyExecutable) {
-      return this.scrcpyExecutable
-    }
-
-    const configuredPath = vscode.workspace
-      .getConfiguration('airFlutter')
-      .get<string>('scrcpyPath', '')
-      .trim()
-    const executableName = process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy'
-    const candidates = [
-      configuredPath,
-      path.join(this.context.extensionPath, 'bin', executableName),
-      'scrcpy'
-    ].filter(Boolean)
-
-    for (const candidate of Array.from(new Set(candidates))) {
-      const executable =
-        fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()
-          ? path.join(candidate, executableName)
-          : candidate
-      try {
-        await this.verifyScrcpy(executable)
-        this.scrcpyExecutable = executable
-        return executable
-      } catch {
-        // Try the next configured or discoverable executable.
-      }
-    }
-
-    throw new Error(
-      'scrcpy was not found. Use “Air Flutter: Select scrcpy Executable” and choose scrcpy.exe.'
-    )
-  }
-
-  private verifyScrcpy(executable: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      execFile(
-        executable,
-        ['--version'],
-        { windowsHide: true, timeout: 5000 },
-        error => {
-          if (error) {
-            reject(error)
-            return
-          }
-          resolve()
-        }
-      )
-    })
-  }
 }
