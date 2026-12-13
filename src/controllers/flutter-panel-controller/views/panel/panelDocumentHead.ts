@@ -37,6 +37,8 @@ export function getPanelDocumentHead(
   const pubHealthCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'pub-health.css')));
   const buildRunnerCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'build-runner.css')));
   const iconSplashCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'icon-splash.css')));
+  // Loaded immediately after icon-splash.css so the moved rules keep their place in the cascade.
+  const iconSplashAssetsCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'icon-splash-assets.css')));
   const deviceEnvironmentCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'device-environment.css')));
   const localizationCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localization.css')));
   const sslDoctorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'ssl-doctor.css')));
@@ -48,6 +50,7 @@ export function getPanelDocumentHead(
     'theme.css',
     'components.css',
     'modals.css',
+    'modals-components.css',
     'stepper.css',
     'compat.css',
     'signing-key.css',
@@ -65,6 +68,7 @@ export function getPanelDocumentHead(
     'pub-health.css',
     'build-runner.css',
     'icon-splash.css',
+    'icon-splash-assets.css',
     'device-environment.css',
     'localization.css',
     'ssl-doctor.css',
@@ -138,6 +142,7 @@ export function getPanelDocumentHead(
         <link href="${pubHealthCssUri}" rel="stylesheet">
         <link href="${buildRunnerCssUri}" rel="stylesheet">
         <link href="${iconSplashCssUri}" rel="stylesheet">
+        <link rel="stylesheet" href="${iconSplashAssetsCssUri}">
         <link href="${deviceEnvironmentCssUri}" rel="stylesheet">
         <link href="${localizationCssUri}" rel="stylesheet">
         <link href="${sslDoctorCssUri}" rel="stylesheet">
