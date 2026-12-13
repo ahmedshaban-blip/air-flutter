@@ -425,3 +425,29 @@ three files, which is the honest number: a split adds import headers and class w
 shrink the code. What it buys is that no single file carries three unrelated flows.
 
 Wave 4 is complete: catalog, wizard, adapters, modal.
+## 12. Wave 6 opening: a corrected coverage list, and a dead file
+
+Wave 6's queue comes from ARCHITECTURE section 4, the list of files over 300 lines with no test
+pinning them. That list was wrong, and the way it was wrong matters.
+
+The generator matched a source file's stem as a raw substring of each test file's text. A file pinned
+by a test named `test-commented-code-detector.js` (25 assertions on the detector's real behaviour)
+never contains the literal string `commentedCodeDetector`, so it was listed as unpinned. The matcher
+now also normalizes the test's file name, so the hyphenated name matches while prose does not: an
+intermediate version that normalized the whole file text matched the words "command registry" in a
+comment and wrongly credited `command-registry.ts` with a pin.
+
+Corrected list of files over 300 lines with no test that pins them:
+
+- `src/controllers/flutter-panel-controller/views/modals/agentScaffoldModalHtml.ts` (454 lines)
+- `src/config/command-registry.ts` (318 lines)
+
+The second one is dead code. `command-registry.ts` exports `FLUTTER_FLY_COMMANDS`,
+`AirFlutterCommand`, `getCommandsByCategory`, `getAllCommandIds` and `findCommandById`, and nothing
+in `src/`, `media/`, `test/` or `scripts/` imports the file or references any of those names. It
+compiles to `out/config/command-registry.js` and ships inside the vsix.
+
+It is not split, and it is not deleted. Splitting dead code is work with no behaviour to preserve,
+and deleting a shipped module is a change the brief reserves for the user's decision. Logged here
+and reported, with the decision left open: delete it, or keep it as a catalogue for a command
+palette that was planned and never wired up.

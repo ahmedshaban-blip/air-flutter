@@ -54,7 +54,7 @@ Invariants from `AGENTS.md` and `PRODUCT.md` that this refactor must keep:
 - Layering direction is clean in the other direction: **0** files under `src/domain/` or
   `src/features/` import from `src/controllers/`.
 - Generated artifact in sync: regenerating `media/sidebar.css` produces no diff.
-- **4** of the files over 300 lines have no test that names them (list in section 4).
+- **2** of the files over 300 lines have no test that names them (list in section 4).
 
 ## 3. Priority split list
 
@@ -194,10 +194,8 @@ applies to `src/config/command-registry.ts` (a data table) and `media/css/theme.
 ## 4. Test coverage of the split targets
 
 The brief's Phase 1 asks for a real assertion-based test on every file about to be split.
-These files are over 300 lines and no test names them at all today:
+These files are over 300 lines and have no test that pins them today:
 
-- `src/mcp/adapters/specialAdapters.ts` (779 lines)
-- `src/domain/code-cleanup-assistant/commentedCodeDetector.ts` (1043 lines)
 - `src/controllers/flutter-panel-controller/views/modals/agentScaffoldModalHtml.ts` (454 lines)
 - `src/config/command-registry.ts` (318 lines)
 
@@ -211,15 +209,15 @@ nothing about what it does; those still need a behavioural check when their file
 - `media/css/app-identity.css`: `test-app-identity-dom.js`, `test-app-identity-studio.js`, `test-panel-html-surface.js`
 - `media/css/asset-assistant.css`: `test-asset-assistant-pubspec-bug.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
 - `media/css/components.css`: `test-css-fouc-diagnose.js`, `test-panel-html-surface.js`
-- `media/css/icon-splash.css`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-config.js`, `test-icon-splash-conflict-and-reuse.js`
-- `media/css/mcp-hub.css`: `test-mcp-vsix.js`, `test-panel-html-surface.js`
+- `media/css/icon-splash.css`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-appearance-dom.js`, `test-icon-splash-artwork-fit.js`
+- `media/css/mcp-hub.css`: `test-mcp-hub.ts`, `test-mcp-vsix.js`, `test-panel-html-surface.js`
 - `media/css/modals.css`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-network-reset-defaults.js`
 - `media/css/permission-manager.css`: `test-android-permissions.js`, `test-ios-permissions.js`, `test-network-state-and-permissions.js`
-- `media/css/pub-health.css`: `test-panel-html-surface.js`, `test-pub-health.js`
+- `media/css/pub-health.css`: `test-panel-html-surface.js`, `test-panel-pub-health-handler-surface.js`, `test-pub-health-dom.js`
 - `media/css/sidebar/base.css`: `test-apk-size-analyzer.js`, `test-app-identity-studio.js`, `test-asset-modal-dom.js`
-- `media/css/sidebar/tools.css`: `test-emulator-support.js`, `test-mcp-hub.ts`, `test-new-tools-suite.js`
+- `media/css/sidebar/tools.css`: `test-emulator-support.js`, `test-mcp-hub.ts`, `test-new-tools-dom.js`
 - `media/css/signing-key.css`: `test-panel-html-surface.js`
-- `media/css/storage-inspector.css`: `test-panel-html-surface.js`, `test-storage-inspector.js`
+- `media/css/storage-inspector.css`: `test-panel-html-surface.js`, `test-panel-storage-inspector-handler-surface.js`, `test-storage-inspector.js`
 - `media/css/theme.css`: `test-app-identity-studio.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
 - `media/modules/agentScaffoldModule.js`: `test-panel-html-surface.js`
 - `media/modules/appIdentityModule.js`: `test-panel-html-surface.js`
@@ -256,25 +254,27 @@ nothing about what it does; those still need a behavioural check when their file
 - `src/domain/app-identity-studio/index.ts`: `test-app-identity-studio.js`
 - `src/domain/app-state-wiper/index.ts`: `test-app-state-wiper.js`
 - `src/domain/asset-assistant/index.ts`: `test-asset-assistant-pubspec-bug.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
+- `src/domain/code-cleanup-assistant/commentedCodeDetector.ts`: `test-commented-code-detector.js`
 - `src/domain/code-cleanup-assistant/index.ts`: `test-assets.js`, `test-code-cleanup-packages.js`, `test-code-cleanup-production-scope.js`
 - `src/domain/device-tools/index.ts`: `test-emulator-support.js`
 - `src/domain/icon-splash-studio/index.ts`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-config.js`, `test-icon-splash-conflict-and-reuse.js`
 - `src/domain/local-toolchain/index.ts`: `test-local-toolchain.js`
 - `src/domain/logcat/index.ts`: `test-bug-report-packager.js`
 - `src/domain/network-manager/index.ts`: `test-emulator-support.js`, `test-network-reset-defaults.js`, `test-network-state-and-permissions.js`
-- `src/domain/pub-health/index.ts`: `test-panel-html-surface.js`, `test-pub-health.js`
+- `src/domain/pub-health/index.ts`: `test-panel-html-surface.js`, `test-panel-pub-health-handler-surface.js`, `test-pub-health-dom.js`
 - `src/domain/screen-mirror/index.ts`: `test-screen-mirror-surface.js`
-- `src/domain/storage-inspector/index.ts`: `test-panel-html-surface.js`, `test-storage-inspector.js`
+- `src/domain/storage-inspector/index.ts`: `test-panel-html-surface.js`, `test-panel-storage-inspector-handler-surface.js`, `test-storage-inspector.js`
 - `src/domain/workflow-generator/index.ts`: `test-mcp-vsix.js`, `test-workflow-generator.js`, `test-workflow-import.js`
 - `src/domain/workflow-generator/workflowImporter.ts`: `test-workflow-import.js`
 - `src/features/compatibility/index.ts`: `test-compat.js`, `test-compat.ts`, `test-icon-splash-appearance-dom.js`
 - `src/features/compatibility/services/compatibilityEngine.ts`: `test-compat.js`, `test-compat.ts`
-- `src/mcp/catalog.ts`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-appearance-dom.js`, `test-mcp-companion.js`
+- `src/mcp/adapters/specialAdapters.ts`: `test-mcp-special-adapters.js`
+- `src/mcp/catalog.ts`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-appearance-dom.js`, `test-mcp-catalog-surface.js`
 - `src/mcp/companionPackage.ts`: `test-mcp-companion.js`, `test-mcp-dom.js`, `test-mcp-hub.ts`
 - `src/mcp/configWriter.ts`: `test-mcp-hub.ts`
-- `src/mcp/prerequisites.ts`: `test-mcp-dom.js`, `test-mcp-hub.ts`
+- `src/mcp/prerequisites.ts`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-mcp-wizard-flow.js`
 - `src/mcp/types.ts`: `test-compat.ts`, `test-icon-splash-launcher-hydration-dom.js`, `test-icon-splash-launcher-options-dom.js`
-- `src/mcp/wizard.ts`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-mcp-panel-button.js`
+- `src/mcp/wizard.ts`: `test-mcp-catalog-surface.js`, `test-mcp-dom.js`, `test-mcp-hub.ts`
 
 ## 5. Phase 3 shape (proposed, not started)
 
