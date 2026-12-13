@@ -30,6 +30,7 @@ export function getPanelScriptTags(
   const deepLinkModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deepLinkStudioModule.js')));
   const localhostBridgeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'localhostBridgeModule.js')));
   const mcpHubModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mcpHubModule.js')));
+  const mcpHubCompanionModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mcpHubCompanionModule.js')));
   const mirrorSetupModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mirrorSetupModule.js')));
   const storageInspectorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'storageInspectorModule.js')));
   const debugOverlaysModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'debugOverlaysModule.js')));
@@ -80,6 +81,7 @@ export function getPanelScriptTags(
         <script src="${deepLinkModuleUri}"></script>
         <script src="${localhostBridgeModuleUri}"></script>
         <script src="${mcpHubModuleUri}"></script>
+        <script src="${mcpHubCompanionModuleUri}"></script>
         <script src="${mirrorSetupModuleUri}"></script>
         <script src="${storageInspectorModuleUri}"></script>
         <script src="${debugOverlaysModuleUri}"></script>

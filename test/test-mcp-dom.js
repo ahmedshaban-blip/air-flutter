@@ -65,7 +65,7 @@ window.acquireVsCodeApi = () => ({
 window.console = console;
 
 // Load the modules in the same order the panel does.
-const moduleOrder = ['mcpHubModule.js'];
+const moduleOrder = ['mcpHubModule.js', 'mcpHubCompanionModule.js'];
 for (const file of moduleOrder) {
   const code = fs.readFileSync(path.join(mediaDir, 'modules', file), 'utf8');
   window.eval(code);
@@ -107,10 +107,13 @@ window.eval(`
     }
   };
   (function () {
-    const mod = window.AirFlutterMcpModule;
-    for (const prop of Object.getOwnPropertyNames(mod.prototype)) {
-      if (prop !== 'constructor') {
-        window.AirFlutterWebview.prototype[prop] = mod.prototype[prop];
+    // The modal is several mixin modules since the 2026-12-13 split; mix them in the order the
+    // panel loads them, exactly as air-flutter.js does.
+    for (const mod of [window.AirFlutterMcpModule, window.AirFlutterMcpCompanionModule]) {
+      for (const prop of Object.getOwnPropertyNames(mod.prototype)) {
+        if (prop !== 'constructor') {
+          window.AirFlutterWebview.prototype[prop] = mod.prototype[prop];
+        }
       }
     }
   })();

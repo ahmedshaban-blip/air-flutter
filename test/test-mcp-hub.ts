@@ -1085,6 +1085,22 @@ function readSidebarControllerSources(): string {
     .join('\n');
 }
 
+/**
+ * Every source file that makes up the MCP Hub modal.
+ *
+ * The modal is several mixin modules since the 2026-12-13 split, so the checks that look for the
+ * commands it sends and the classes it uses must read all of them, not just the core file.
+ */
+function readMcpModalSources(): string {
+  const dir = path.join('media', 'modules');
+  return fs
+    .readdirSync(path.join(repoRoot, dir))
+    .filter((f: string) => f.startsWith('mcpHub') && f.endsWith('.js'))
+    .sort()
+    .map((f: string) => readRepoFile(path.join(dir, f)))
+    .join('\n');
+}
+
 function readPanelControllerSources(): string {
   const controllerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller');
   return fs.readdirSync(controllerDir)
@@ -1134,7 +1150,7 @@ check('sidebar exposes an MCP Hub tool button wired to the command', () => {
 });
 
 check('every command the modal sends is handled by the extension host', () => {
-  const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
+  const modal = readMcpModalSources();
   const controller = readPanelControllerSources();
 
   const sent = new Set<string>();
@@ -1183,7 +1199,7 @@ check('the modal module is registered as a mixin and initialised', () => {
 });
 
 check('modal stepper uses the existing is-completed class, not a new one', () => {
-  const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
+  const modal = readMcpModalSources();
   assert.ok(modal.includes("'is-completed'"), 'must use the shared stepper class');
   assert.ok(!modal.includes("'is-done'"), 'must not invent a new stepper class');
 });
@@ -1210,7 +1226,7 @@ check('companion messages are handled end to end', () => {
   const controller = readPanelControllerSources();
   const handler = readMcpHandlerSources();
   const webview = readWebviewSources();
-  const modal = readRepoFile(path.join('media', 'modules', 'mcpHubModule.js'));
+  const modal = readMcpModalSources();
 
   // webview -> host
   for (const command of ['mcpCompanionStatus', 'mcpCompanionInstall', 'mcpCompanionGuideFile']) {

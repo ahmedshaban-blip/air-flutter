@@ -729,6 +729,7 @@ mixinModule(AirFlutterWebview, window.AirFlutterDeepLinkStudioModule);
 mixinModule(AirFlutterWebview, window.AirFlutterLocalhostBridgeModule);
 mixinModule(AirFlutterWebview, window.AirFlutterMirrorSetupModule);
 mixinModule(AirFlutterWebview, window.AirFlutterMcpModule);
+mixinModule(AirFlutterWebview, window.AirFlutterMcpCompanionModule);
 mixinModule(AirFlutterWebview, window.AirFlutterStorageInspectorModule);
 mixinModule(AirFlutterWebview, window.AirFlutterDebugOverlaysModule);
 mixinModule(AirFlutterWebview, window.AirFlutterMockGpsModule);
