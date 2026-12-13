@@ -242,6 +242,7 @@ class AirFlutterWebview {
         if (!devices || devices.length === 0) {
             devicesList.innerHTML = noteHtml + `
                 <p class="empty"><i class="fas fa-wifi"></i><span>No device found on this network</span></p>
+                <p class="device-hint">Nothing remembered yet. A phone you connect to is kept here for next time.</p>
             `;
             return;
         }
@@ -284,6 +285,7 @@ class AirFlutterWebview {
                 <button class="btn btn-primary btn-block" data-device-action="connect-network" data-device-endpoint="${this.escapeHtml(device.endpoint)}">
                     <i class="fas fa-link"></i> Connect
                 </button>
+                ${forgetButton}
             </div>
         `;
         }).join('');

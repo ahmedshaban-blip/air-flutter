@@ -692,3 +692,12 @@ kbd {
     background: var(--paper);
     border-top: 1px solid var(--border-hairline);
 }
+
+/* The quiet line under an empty device section: says plainly that there is nothing
+   remembered yet, without looking like a warning. */
+.device-hint {
+    margin: 4px 0 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+}
