@@ -75,7 +75,14 @@ try {
 
   console.log('\n[2b] Workflow troubleshooting controls ship');
   const shippedWorkflowModule = fs.readFileSync(path.join(ext, 'media', 'modules', 'workflowModule.js'), 'utf8');
-  const shippedWorkflowGenerator = fs.readFileSync(path.join(ext, 'out', 'domain', 'workflow-generator', 'index.js'), 'utf8');
+  // The generator's step builders now live in sibling files, so read the whole shipped folder:
+  // a check that reads index.js alone goes blind the moment a step moves.
+  const workflowGeneratorDir = path.join(ext, 'out', 'domain', 'workflow-generator');
+  const shippedWorkflowGenerator = fs.readdirSync(workflowGeneratorDir)
+    .filter((name) => name.endsWith('.js'))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(workflowGeneratorDir, name), 'utf8'))
+    .join('\n');
   ok('workflow module ships Gradle memory controls', shippedWorkflowModule.includes('workflowLimitGradleMemory'));
   ok('workflow module ships cache-provider controls', shippedWorkflowModule.includes('workflowGradleCacheProvider'));
   ok('workflow generator ships actionable diagnostics', shippedWorkflowGenerator.includes('Runner memory exhausted'));
