@@ -54,7 +54,7 @@ Invariants from `AGENTS.md` and `PRODUCT.md` that this refactor must keep:
 - Layering direction is clean in the other direction: **0** files under `src/domain/` or
   `src/features/` import from `src/controllers/`.
 - Generated artifact in sync: regenerating `media/sidebar.css` produces no diff.
-- **14** of the files over 300 lines have no test that pins them (list in section 4).
+- **4** of the files over 300 lines have no test that names them (list in section 4).
 
 ## 3. Priority split list
 
@@ -194,27 +194,87 @@ applies to `src/config/command-registry.ts` (a data table) and `media/css/theme.
 ## 4. Test coverage of the split targets
 
 The brief's Phase 1 asks for a real assertion-based test on every file about to be split.
-These files are over 300 lines and have no test that pins them today:
+These files are over 300 lines and no test names them at all today:
 
-- `src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts` (311 lines)
-- `src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts` (794 lines)
 - `src/mcp/adapters/specialAdapters.ts` (779 lines)
-- `media/modules/agentScaffoldModule.js` (428 lines)
 - `src/domain/code-cleanup-assistant/commentedCodeDetector.ts` (1043 lines)
-- `media/modules/appIdentityModule.js` (386 lines)
-- `media/modules/compat/compatConfigView.js` (353 lines)
-- `media/modules/compat/compatAuditView.js` (336 lines)
-- `src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts` (418 lines)
-- `src/domain/screen-mirror/index.ts` (407 lines)
-- `src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts` (305 lines)
 - `src/controllers/flutter-panel-controller/views/modals/agentScaffoldModalHtml.ts` (454 lines)
-- `media/css/signing-key.css` (301 lines)
 - `src/config/command-registry.ts` (318 lines)
 
 Phase 1 therefore has real work to do before Phase 3 touches these files. Every other
-file in the list already has at least one suite that names it, though some of those are
-smoke tests that load a module without asserting behaviour - each one needs a check when
-its file comes up.
+file in the list is named by at least one suite, listed here with the files that name it,
+so nobody has to guess whether a pin is real. A name in `test-panel-html-surface.js` means
+only that the file is in the script or stylesheet order, which proves it is loaded and
+nothing about what it does; those still need a behavioural check when their file comes up.
+
+- `media/air-flutter.js`: `test-android-permissions.js`, `test-app-identity-studio.js`, `test-app-state-wiper.js`
+- `media/css/app-identity.css`: `test-app-identity-dom.js`, `test-app-identity-studio.js`, `test-panel-html-surface.js`
+- `media/css/asset-assistant.css`: `test-asset-assistant-pubspec-bug.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
+- `media/css/components.css`: `test-css-fouc-diagnose.js`, `test-panel-html-surface.js`
+- `media/css/icon-splash.css`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-config.js`, `test-icon-splash-conflict-and-reuse.js`
+- `media/css/mcp-hub.css`: `test-mcp-vsix.js`, `test-panel-html-surface.js`
+- `media/css/modals.css`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-network-reset-defaults.js`
+- `media/css/permission-manager.css`: `test-android-permissions.js`, `test-ios-permissions.js`, `test-network-state-and-permissions.js`
+- `media/css/pub-health.css`: `test-panel-html-surface.js`, `test-pub-health.js`
+- `media/css/sidebar/base.css`: `test-apk-size-analyzer.js`, `test-app-identity-studio.js`, `test-asset-modal-dom.js`
+- `media/css/sidebar/tools.css`: `test-emulator-support.js`, `test-mcp-hub.ts`, `test-new-tools-suite.js`
+- `media/css/signing-key.css`: `test-panel-html-surface.js`
+- `media/css/storage-inspector.css`: `test-panel-html-surface.js`, `test-storage-inspector.js`
+- `media/css/theme.css`: `test-app-identity-studio.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
+- `media/modules/agentScaffoldModule.js`: `test-panel-html-surface.js`
+- `media/modules/appIdentityModule.js`: `test-panel-html-surface.js`
+- `media/modules/assetAssistantModule.js`: `test-asset-modal-dom.js`, `test-asset-preview-roots.js`, `test-panel-html-surface.js`
+- `media/modules/compat/compatAuditView.js`: `test-panel-html-surface.js`
+- `media/modules/compat/compatConfigView.js`: `test-panel-html-surface.js`
+- `media/modules/iconSplashModule.js`: `test-icon-splash-appearance-dom.js`, `test-icon-splash-artwork-fit.js`, `test-icon-splash-config-target-dom.js`
+- `media/modules/mcpHubModule.js`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-mcp-regression.js`
+- `media/modules/panelNavModule.js`: `test-icon-splash-modal-focus-return.js`, `test-panel-html-surface.js`, `test-panel-nav.js`
+- `media/modules/permissionManagerModule.js`: `test-network-state-and-permissions.js`, `test-panel-html-surface.js`, `test-permission-manager-dom.js`
+- `media/modules/proxyModule.js`: `test-network-reset-defaults.js`, `test-network-state-and-permissions.js`, `test-offline-mode-toggle.js`
+- `media/modules/pubHealthModule.js`: `test-new-tools-dom.js`, `test-panel-html-surface.js`, `test-pub-health-dom.js`
+- `media/modules/storageInspectorModule.js`: `test-new-tools-dom.js`, `test-panel-html-surface.js`
+- `media/modules/workflowModule.js`: `test-mcp-vsix.js`, `test-panel-html-surface.js`, `test-workflow-dom.js`
+- `media/sidebar.js`: `test-css-fouc-diagnose.js`, `test-emulator-support.js`, `test-mcp-hub.ts`
+- `src/controllers/flutter-panel-controller/FlutterPanelController.ts`: `test-mcp-hub.ts`, `test-mcp-regression.js`, `test-mirroring-ui.js`
+- `src/controllers/flutter-panel-controller/handlers/panelAppStateHandler.ts`: `test-panel-app-state-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelAssetHandler.ts`: `test-asset-preview-roots.js`, `test-panel-asset-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelCodeCleanupHandler.ts`: `test-panel-code-cleanup-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelIconSplashHandler.ts`: `test-panel-icon-splash-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelMcpHandler.ts`: `test-mcp-vsix.js`, `test-panel-mcp-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelNetworkHandler.ts`: `test-panel-network-handler-surface.js`
+- `src/controllers/flutter-panel-controller/handlers/panelPermissionHandler.ts`: `test-panel-permission-handler-surface.js`
+- `src/controllers/flutter-panel-controller/views/modals/workflowModalHtml.ts`: `test-workflow-dom.js`, `test-workflow-generator.js`
+- `src/controllers/flutter-panel-controller/views/panelHtml.ts`: `test-app-identity-dom.js`, `test-bridge-surface.js`, `test-css-fouc-diagnose.js`
+- `src/controllers/flutter-panel-controller/views/tabs/iconSplashViewHtml.ts`: `test-icon-splash-appearance-dom.js`, `test-icon-splash-artwork-fit.js`, `test-icon-splash-config-target-dom.js`
+- `src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts`: `test-theme-fouc.js`
+- `src/controllers/sidebar-controller/index.ts`: `test-css-fouc-diagnose.js`, `test-emulator-support.js`, `test-mcp-hub.ts`
+- `src/controllers/sidebar-controller/sidebarHtml.ts`: `test-css-fouc-diagnose.js`, `test-emulator-support.js`, `test-mcp-hub.ts`
+- `src/domain/agent-scaffolder/roles.ts`: `test-scaffold.ts`
+- `src/domain/android-device-manager/index.ts`: `test-emulator-support.js`
+- `src/domain/android-permission-manager/index.ts`: `test-android-permissions.js`, `test-ios-permissions.js`, `test-network-state-and-permissions.js`
+- `src/domain/android-permission-manager/permissionCatalog.ts`: `test-bridge-surface.js`, `test-non-flutter-workspace.js`, `test-permission-manager-dom.js`
+- `src/domain/app-identity-studio/index.ts`: `test-app-identity-studio.js`
+- `src/domain/app-state-wiper/index.ts`: `test-app-state-wiper.js`
+- `src/domain/asset-assistant/index.ts`: `test-asset-assistant-pubspec-bug.js`, `test-asset-modal-dom.js`, `test-asset-sort-dropdown-colors.js`
+- `src/domain/code-cleanup-assistant/index.ts`: `test-assets.js`, `test-code-cleanup-packages.js`, `test-code-cleanup-production-scope.js`
+- `src/domain/device-tools/index.ts`: `test-emulator-support.js`
+- `src/domain/icon-splash-studio/index.ts`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-config.js`, `test-icon-splash-conflict-and-reuse.js`
+- `src/domain/local-toolchain/index.ts`: `test-local-toolchain.js`
+- `src/domain/logcat/index.ts`: `test-bug-report-packager.js`
+- `src/domain/network-manager/index.ts`: `test-emulator-support.js`, `test-network-reset-defaults.js`, `test-network-state-and-permissions.js`
+- `src/domain/pub-health/index.ts`: `test-panel-html-surface.js`, `test-pub-health.js`
+- `src/domain/screen-mirror/index.ts`: `test-screen-mirror-surface.js`
+- `src/domain/storage-inspector/index.ts`: `test-panel-html-surface.js`, `test-storage-inspector.js`
+- `src/domain/workflow-generator/index.ts`: `test-mcp-vsix.js`, `test-workflow-generator.js`, `test-workflow-import.js`
+- `src/domain/workflow-generator/workflowImporter.ts`: `test-workflow-import.js`
+- `src/features/compatibility/index.ts`: `test-compat.js`, `test-compat.ts`, `test-icon-splash-appearance-dom.js`
+- `src/features/compatibility/services/compatibilityEngine.ts`: `test-compat.js`, `test-compat.ts`
+- `src/mcp/catalog.ts`: `test-icon-splash-appearance-assets.js`, `test-icon-splash-appearance-dom.js`, `test-mcp-companion.js`
+- `src/mcp/companionPackage.ts`: `test-mcp-companion.js`, `test-mcp-dom.js`, `test-mcp-hub.ts`
+- `src/mcp/configWriter.ts`: `test-mcp-hub.ts`
+- `src/mcp/prerequisites.ts`: `test-mcp-dom.js`, `test-mcp-hub.ts`
+- `src/mcp/types.ts`: `test-compat.ts`, `test-icon-splash-launcher-hydration-dom.js`, `test-icon-splash-launcher-options-dom.js`
+- `src/mcp/wizard.ts`: `test-mcp-dom.js`, `test-mcp-hub.ts`, `test-mcp-panel-button.js`
 
 ## 5. Phase 3 shape (proposed, not started)
 
