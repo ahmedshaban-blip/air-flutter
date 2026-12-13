@@ -436,6 +436,7 @@ export class FlutterPanelController extends FlutterPanelControllerCommandRegistr
     const hydrationTimeout = setTimeout(clearInitialLoading, INITIAL_HYDRATION_TIMEOUT_MS);
     try {
       await this.refreshConnectedDevices();
+      await this.attemptAutoReconnectOnStart();
       this.pushLocalhostBridgeState();
       this.publishMirroringState();
       await this.pushAppStatePackage();

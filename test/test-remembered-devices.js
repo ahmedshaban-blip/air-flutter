@@ -100,5 +100,22 @@ const store = new remembered.RememberedDeviceStore(storage, 'remembered_devices'
   assert.deepStrictEqual(store.read(), [], 'a non-array value reads as empty');
   ok('the store round-trips and treats corrupt storage as empty');
 
+  // --- the start-up attempt happens once, and its failure is a line, not a toast ---
+  const once = new remembered.OncePerStart();
+  assert.strictEqual(once.shouldRun(), true, 'the first start-up attempt runs');
+  assert.strictEqual(once.shouldRun(), false, 'a re-render does not attempt again');
+  assert.strictEqual(once.shouldRun(), false, 'a webview re-announce does not attempt again');
+  ok('the start-up reconnect is attempted once per start, however often the panel re-renders');
+
+  const successLine = remembered.autoReconnectSuccessLine('Google Pixel 7');
+  assert.strictEqual(successLine, 'Reconnected to Google Pixel 7 on start.');
+  const failureLine = remembered.autoReconnectFailureLine('Google Pixel 7', '192.168.1.77:40001', 'failed to connect to 192.168.1.77:40001 after 1000ms');
+  assert.ok(failureLine.startsWith('Could not reconnect to Google Pixel 7 at 192.168.1.77:40001 on start:'), 'the line names the phone and where it was tried');
+  assert.ok(failureLine.endsWith('Open the panel to connect it again.'), 'the line says what to do');
+  const noisy = remembered.autoReconnectFailureLine('Pixel', '10.0.0.2:5555', 'x'.repeat(400));
+  assert.ok(noisy.length < 260, 'a long error is trimmed rather than pasted whole');
+  assert.strictEqual(remembered.autoReconnectFailureLine('Pixel', '10.0.0.2:5555', ''), 'Could not reconnect to Pixel at 10.0.0.2:5555 on start. Open the panel to connect it again.');
+  ok('a failed start-up reconnect reads as one calm line with the phone, the address and what to do');
+
   console.log(`PASS: remembered devices, ${checks} checks`);
 })();

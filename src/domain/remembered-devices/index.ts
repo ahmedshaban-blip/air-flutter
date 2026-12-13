@@ -191,3 +191,36 @@ function isRememberedDevice(value: unknown): value is RememberedDevice {
     typeof row.autoReconnect === 'boolean'
   );
 }
+
+/**
+ * A start-up attempt happens once, however many times the panel re-renders or the
+ * webview re-announces itself. Keeping the guard a tiny object makes the "once"
+ * behaviour testable without a phone, a window or a network.
+ */
+export class OncePerStart {
+  private used = false;
+
+  shouldRun(): boolean {
+    if (this.used) {
+      return false;
+    }
+    this.used = true;
+    return true;
+  }
+}
+
+/** The line the panel shows when a start-up reconnect worked. */
+export function autoReconnectSuccessLine(name: string): string {
+  return `Reconnected to ${name} on start.`;
+}
+
+/**
+ * The line the panel shows when a start-up reconnect failed. It is a line in the
+ * panel, never a toast: a phone that is simply not on this network is not an error
+ * worth interrupting someone for.
+ */
+export function autoReconnectFailureLine(name: string, endpoint: string, reason: string): string {
+  const cleaned = (reason || '').trim().replace(/\s+/g, ' ');
+  const short = cleaned.length > 160 ? `${cleaned.slice(0, 157)}...` : cleaned;
+  return `Could not reconnect to ${name} at ${endpoint} on start${short ? `: ${short}` : '.'} Open the panel to connect it again.`;
+}

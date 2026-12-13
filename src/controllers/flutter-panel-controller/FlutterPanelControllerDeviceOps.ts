@@ -24,7 +24,14 @@ import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
-import { RememberedDevice, RememberedDeviceStore } from '../../domain/remembered-devices';
+import {
+  OncePerStart,
+  RememberedDeviceStore,
+  autoReconnectFailureLine,
+  autoReconnectSuccessLine,
+  pickAutoReconnect,
+  rememberedEndpoint
+} from '../../domain/remembered-devices';
 
 interface Device {
   id: string;
@@ -45,6 +52,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
   protected screenMirrorManager!: ScreenMirrorManager;
   protected screenPower = new ScreenPowerService();
   private rememberedStore?: RememberedDeviceStore;
+  private readonly autoReconnectOnce = new OncePerStart();
 
   /** Built once, against the extension's global state. */
   protected rememberedDeviceStore(): RememberedDeviceStore {
@@ -79,6 +87,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         mac: discovered?.mac,
         vendor: discovered?.vendor
       });
+      // The phone the user just connected to is the one worth trying next start.
+      await this.rememberedDeviceStore().setAutoReconnect(identity, true);
     } catch (error) {
       // Remembering is a convenience: never let it fail a connection that worked.
       console.log('Could not remember the device:', error);
@@ -418,6 +428,45 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.postStatus(`❌ Wireless connection failed: ${errorMessage}`, 'error');
       this.showErrorMessage(`Wireless connection failed: ${errorMessage}`);
+    } finally {
+      await this.refreshConnectedDevices();
+    }
+  }
+
+  /**
+   * Try the one phone the user marked for auto-reconnect, once per start. A failure is
+   * a line in the panel, never a toast. OncePerStart keeps a re-rendered panel or a
+   * webview that announces itself twice from producing a second attempt.
+   */
+  protected async attemptAutoReconnectOnStart() {
+    if (!this.autoReconnectOnce.shouldRun()) {
+      return;
+    }
+    const device = pickAutoReconnect(this.rememberedDeviceStore().read());
+    if (!device) {
+      return;
+    }
+    const endpoint = rememberedEndpoint(device);
+    if (!endpoint) {
+      this.postStatus(`No saved address for ${device.name}, so it was not reconnected.`, 'info');
+      return;
+    }
+
+    this.postStatus(`Reconnecting to ${device.name} at ${endpoint}...`, 'info');
+    try {
+      await this.deviceManager.connectNetworkDevice(endpoint);
+      this.postStatus(autoReconnectSuccessLine(device.name), 'success');
+      await this.rememberedDeviceStore().remember({
+        identity: device.identity,
+        name: device.name,
+        ip: device.ip,
+        port: device.port,
+        mac: device.mac,
+        vendor: device.vendor
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.postStatus(autoReconnectFailureLine(device.name, endpoint, reason), 'info');
     } finally {
       await this.refreshConnectedDevices();
     }
