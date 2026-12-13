@@ -27,7 +27,7 @@
     justify-content: space-between;
     gap: 20px;
     padding: 2px 0 14px;
-    border-bottom: 1px solid var(--ink);
+    border-bottom: 1px solid var(--border-hairline);
 }
 
 .is-studio-header h2 {
@@ -1008,7 +1008,7 @@
     width: min(100%, 180px);
     margin: 10px auto;
     padding: 5px;
-    border: 1px solid var(--ink-soft);
+    border: 1px solid var(--border-hairline);
     /* Device-chrome simulation: the frame's 18px corner mirrors a phone body,
        not product chrome, so it sits outside the 2–4px component rule. */
     border-radius: 18px;

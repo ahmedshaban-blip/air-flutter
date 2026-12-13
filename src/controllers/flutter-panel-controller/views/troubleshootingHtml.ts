@@ -9,6 +9,14 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
   const mediaPath = path.join(context.extensionPath, 'media');
   const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
   const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
+  // Bootstrap, bundled CSS only. The page uses its grid and alert classes and no
+  // Bootstrap JavaScript, so no script is vendored. Nothing here is fetched.
+  const iconFontCssUri = panel.webview.asWebviewUri(
+    vscode.Uri.file(path.join(mediaPath, 'vendor', 'fontawesome', 'css', 'all.min.css'))
+  );
+  const bootstrapUri = panel.webview.asWebviewUri(
+    vscode.Uri.file(path.join(mediaPath, 'vendor', 'bootstrap', 'bootstrap.min.css'))
+  );
 
   let embeddedTroubleCss = '';
   try {
@@ -42,22 +50,18 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
             body {
                 background: var(--paper, var(--vscode-editor-background, #0A1013));
                 color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
-                font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+                font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
             }
             ${embeddedTroubleCss}
         </style>
         <link rel="preload" as="style" href="${themeUri}">
         <link href="${themeUri}" rel="stylesheet">
         <link href="${componentsUri}" rel="stylesheet">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" media="print" onload="this.media='all'">
-        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+        <link href="${bootstrapUri}" rel="stylesheet">
+        <link href="${iconFontCssUri}" rel="stylesheet">
         <noscript>
-            <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-            <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-            <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+            <link href="${bootstrapUri}" rel="stylesheet">
+            <link href="${iconFontCssUri}" rel="stylesheet">
         </noscript>
     </head>
     <body>

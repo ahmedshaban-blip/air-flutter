@@ -1,0 +1,44 @@
+/* ==========================================================================
+   Quvlox Studio — bundled brand faces
+   The webviews run offline, so the brand typefaces ship as files rather than
+   being fetched from a font CDN. Every face here is under the SIL Open Font
+   License 1.1; the licence text for each family sits beside the files in
+   media/fonts/ (OFL-SpaceGrotesk.txt, OFL-PlusJakartaSans.txt,
+   OFL-JetBrainsMono.txt).
+
+   Space Grotesk and Plus Jakarta Sans are variable files, so one file covers
+   the weight range each family is used in. JetBrains Mono ships as two static
+   faces (400 for labels, 700 for metrics).
+   ========================================================================== */
+
+@font-face {
+    font-family: 'Space Grotesk';
+    src: url('../fonts/space-grotesk-var.woff2') format('woff2');
+    font-weight: 600 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('../fonts/plus-jakarta-sans-var.woff2') format('woff2');
+    font-weight: 400 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../fonts/jetbrains-mono-400.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../fonts/jetbrains-mono-700.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}

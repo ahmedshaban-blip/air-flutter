@@ -16,7 +16,7 @@
     width: min(760px, 100%);
     max-height: calc(100vh - 48px);
     overflow: auto;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--border-hairline);
     background: var(--paper);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
@@ -27,7 +27,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 16px 18px 13px;
-    border-bottom: 1px solid var(--ink);
+    border-bottom: 1px solid var(--border-hairline);
 }
 
 .is-convert-head h2 { font-size: 16px; letter-spacing: -0.01em; }
@@ -257,7 +257,7 @@
 /* "All splash options" — every flutter_native_splash key, grouped and collapsible */
 .is-splash-options {
     margin-top: 12px;
-    border-top: 1px solid var(--ink);
+    border-top: 1px solid var(--border-hairline);
     padding-top: 10px;
 }
 

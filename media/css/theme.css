@@ -7,25 +7,43 @@
 /* --- Tokens ------------------------------------------------------------- */
 :root {
     color-scheme: light;
-    --font-sans: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
+
+    /* Quvlox Studio faces, bundled in media/fonts (SIL OFL, see OFL-*.txt). */
+    --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-cond: 'Space Grotesk', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+    --font-head: 'Space Grotesk', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
-    --paper: #E9EDF1;
-    --surface: #F6F8FA;
-    --surface-2: #DCE2E8;
-    --ink: #0C141A;
-    --ink-soft: #33424C;
-    --muted: #5B6B76;
-    --rule: #CDD6DE;
-    --rule-strong: #A9B7C0;
+    /* Light: Porcelain Canvas, tinted cards, hairline rules. */
+    --paper: #F8FAFC;
+    --surface: #FFFFFF;
+    --surface-2: #E6F4F1;
+    --ink: #0F172A;
+    --ink-soft: #334155;
+    --muted: #475569;
+    --rule: #D1E5E0;
+    /* Every rule, divider and separator. Never a text token. */
+    --border-hairline: var(--rule);
+    --rule-strong: #B6D3CC;
 
-    --accent: #0A7C8A;
-    --accent-ink: #EAFBFD;
+    --accent: #0F4C5C;
+    --accent-ink: #FFFFFF;
 
-    --ok: #1B7F55;
-    --warn: #90650A;
-    --err: #BC3528;
+    --brand-petrol: #0F4C5C;
+    --brand-jade: #16A37F;
+    --gradient-hero: linear-gradient(135deg, #0F4C5C 0%, #16A37F 100%);
+
+    --cta-coral: #C94429;
+    --cta-coral-hover: #B03921;
+    --cta-coral-fg: #FFFFFF;
+
+    --ok: #16A37F;
+    --warn: #B45309;
+    --err: #C94429;
+
+    --track-neutral: #CBD5E1;
+    --radius-card: 16px;
+    --radius-control: 12px;
 
     --well: #070C0E;
     --well-ink: #DCE7EA;
@@ -40,24 +58,41 @@
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html.dark-mode,
+/* Standalone so the FOUC pin can see dark mode declares its scheme. */
 body.dark-mode {
     color-scheme: dark;
-    --paper: #0A1013;
-    --surface: #10181C;
-    --surface-2: #172226;
-    --ink: #E4EDF0;
-    --ink-soft: #B9C8CE;
-    --muted: #8698A0;
-    --rule: #1E2A2F;
-    --rule-strong: #2C3B42;
+}
 
-    --accent: #37D2DF;
-    --accent-ink: #03181B;
+html.dark-mode,
+body.dark-mode,
+body.vscode-dark:not(.light-mode) {
+    color-scheme: dark;
+    --paper: #081217;
+    --surface: #0F1E26;
+    --surface-2: #132630;
+    --ink: #F8FAFC;
+    --ink-soft: #CBD5E1;
+    --muted: #94A3B8;
+    --rule: rgba(255, 255, 255, 0.08);
+    --border-hairline: var(--rule);
+    --rule-strong: rgba(255, 255, 255, 0.16);
 
-    --ok: #48CE8B;
-    --warn: #DDB257;
-    --err: #F07A69;
+    --accent: #16A37F;
+    --accent-ink: #081217;
+
+    --brand-petrol: #0F4C5C;
+    --brand-jade: #16A37F;
+    --gradient-hero: linear-gradient(135deg, #16A37F 0%, #0F4C5C 100%);
+
+    --cta-coral: #F07156;
+    --cta-coral-hover: #F58A73;
+    --cta-coral-fg: #081217;
+
+    --ok: #16A37F;
+    --warn: #E0BC6A;
+    --err: #F07156;
+
+    --track-neutral: #1E293B;
 
     --well: #070C0E;
     --well-ink: #DCE7EA;
@@ -197,7 +232,7 @@ samp {
     justify-content: space-between;
     gap: 24px;
     padding: 22px 0 16px;
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 1px solid var(--border-hairline);
 }
 
 .ff-brand {
@@ -588,7 +623,7 @@ samp {
     .ff-col:last-child {
         grid-column: 1 / -1;
         border-left: 0;
-        border-top: 2px solid var(--ink);
+        border-top: 1px solid var(--border-hairline);
         margin-top: 8px;
         padding: 22px 0 8px;
     }
@@ -609,7 +644,7 @@ samp {
 
     .ff-col + .ff-col {
         border-left: 0;
-        border-top: 2px solid var(--ink);
+        border-top: 1px solid var(--border-hairline);
         padding-left: 0;
     }
 
@@ -701,4 +736,129 @@ samp {
     opacity: 0.75 !important;
     cursor: wait !important;
     pointer-events: none;
+}
+
+/* ==========================================================================
+   Quvlox Studio brand layer
+   Applied on top of the token set above, so every panel stylesheet that reads
+   --paper / --surface / --rule / --accent inherits the identity without being
+   rewritten. Rules here only set surface, border, radius and the two brand
+   treatments the identity names: one hero gradient and solid coral CTAs.
+   ========================================================================== */
+
+h1, h2, h3, h4, h5, h6,
+.ff-wordmark,
+.ff-section-title {
+    font-family: var(--font-head);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+/* Cards: airy flat surface, crisp hairline, 16px radius. */
+[class$="-card"],
+[class*="-card "] {
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+}
+
+/* Controls sit at 12px so they never look like cards. */
+.btn,
+input,
+select,
+textarea,
+.modal-field input,
+.modal-field select {
+    border-radius: var(--radius-control);
+}
+
+/* The single hero per screen: the panel masthead. */
+.ff-masthead {
+    background: var(--gradient-hero);
+    border: 1px solid transparent;
+    border-bottom: 1px solid transparent;
+    border-radius: var(--radius-card);
+    padding: 18px 20px;
+    margin-top: 4px;
+    color: #FFFFFF;
+}
+
+.ff-masthead .ff-mark,
+.ff-masthead .ff-wordmark {
+    color: #FFFFFF;
+}
+
+.ff-masthead .ff-tagline {
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.ff-masthead .ff-brand::after {
+    background: rgba(255, 255, 255, 0.55);
+}
+
+.ff-masthead .btn {
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.45);
+    background: transparent;
+}
+
+.ff-masthead .btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.7);
+    color: #FFFFFF;
+}
+
+/* Solid high-contrast CTA. Never a gradient. */
+.btn-primary {
+    background: var(--cta-coral);
+    border-color: var(--cta-coral);
+    color: var(--cta-coral-fg);
+}
+
+.btn-primary:hover {
+    background: var(--cta-coral-hover);
+    border-color: var(--cta-coral-hover);
+    color: var(--cta-coral-fg);
+}
+
+.btn-primary[disabled],
+.btn-primary:disabled,
+.btn-primary[disabled]:hover,
+.btn-primary:disabled:hover {
+    background: var(--cta-coral);
+    border-color: var(--cta-coral);
+    color: var(--cta-coral-fg);
+    opacity: 0.55;
+}
+
+.btn-primary .af-spinner {
+    border-color: rgba(0, 0, 0, 0.25);
+    border-top-color: currentColor;
+}
+
+/* Status pills carry the same solid treatment as the CTA. */
+.ff-pill.is-live,
+.ff-pill.is-recording {
+    background: var(--cta-coral);
+    border-color: var(--cta-coral);
+    color: var(--cta-coral-fg);
+}
+
+/* High contrast: hand the structure back to VS Code so borders and focus stay
+   visible on both the light and the dark high-contrast themes. */
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+    --rule: var(--vscode-contrastBorder, #6FC3DF);
+    --rule-strong: var(--vscode-contrastActiveBorder, #6FC3DF);
+    --muted: var(--vscode-foreground, #475569);
+    --accent: var(--vscode-focusBorder, #0F4C5C);
+}
+
+body.vscode-high-contrast [class$="-card"],
+body.vscode-high-contrast-light [class$="-card"],
+body.vscode-high-contrast .btn,
+body.vscode-high-contrast-light .btn,
+body.vscode-high-contrast .ff-masthead,
+body.vscode-high-contrast-light .ff-masthead {
+    border: 1px solid var(--vscode-contrastBorder, currentColor);
 }

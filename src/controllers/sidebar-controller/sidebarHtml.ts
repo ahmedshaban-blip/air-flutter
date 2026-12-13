@@ -16,6 +16,15 @@ export function getSidebarWebviewHtml(
     .map(port => `<button type="button" data-bridge-port="${port}">${port}</button>`)
     .join('');
 
+  // The brand faces ship in media/fonts and are declared in media/css/fonts.css.
+  // Derived from styleUri (already a webview URI for media/sidebar.css) so this
+  // builder needs no extra webview API call.
+  const fontsUri = String(styleUri).replace(/sidebar\.css$/, 'css/fonts.css');
+  const fontsLink = `<link href="${fontsUri}" rel="stylesheet">`;
+  // Bundled icons, same derivation: the sidebar makes no network request either.
+  const iconsUri = String(styleUri).replace(/sidebar\.css$/, 'vendor/fontawesome/css/all.min.css');
+  const iconsLink = `<link href="${iconsUri}" rel="stylesheet">`;
+
   let embeddedSidebarCss = '';
   if (extensionPath) {
     try {
@@ -30,7 +39,7 @@ export function getSidebarWebviewHtml(
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline' https://fonts.googleapis.com; font-src ${webview.cspSource} https://fonts.gstatic.com; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-inline';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-inline';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style id="air-flutter-sidebar-critical-styles">
         /* Anti-FOUC critical styling: match editor theme before external stylesheets resolve */
@@ -41,15 +50,13 @@ export function getSidebarWebviewHtml(
         body {
             background: var(--paper, var(--vscode-sideBar-background, #0A1013));
             color: var(--ink, var(--vscode-sideBar-foreground, #E4EDF0));
-            font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
         }
         ${embeddedSidebarCss}
     </style>
     <link href="${styleUri}" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+    ${fontsLink}
+    ${iconsLink}
     <title>Air Flutter</title>
 </head>
 <body>

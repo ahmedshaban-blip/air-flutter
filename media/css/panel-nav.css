@@ -6,7 +6,7 @@
 .ff-nav {
     position: relative;
     margin: 20px 0 20px;
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 1px solid var(--border-hairline);
 }
 
 .ff-nav-bar {
@@ -173,7 +173,12 @@
     border-bottom: 0;
     overflow-x: auto;
     white-space: nowrap;
+    /* scrollbar-width wins over the ::-webkit-scrollbar rules in theme.css, so the
+       native scrollbar would paint with the OS scheme (dark on a light panel).
+       Keeping it thin, and colouring it with the brand tokens so it reads in both
+       modes, is the fix. */
     scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
 }
 
 .ff-tab-group {
@@ -225,7 +230,10 @@
 
 .ff-tab.is-active {
     color: var(--accent);
-    border-bottom-color: var(--accent);
+    border-bottom-color: transparent;
+    /* Inset shadow rather than a border, so the 2px rule is drawn inside the
+       button's own box and can only ever sit under that label. */
+    box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .ff-tab:focus-visible {

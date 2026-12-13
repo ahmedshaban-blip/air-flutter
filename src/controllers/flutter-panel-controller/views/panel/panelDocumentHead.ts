@@ -2,7 +2,8 @@
  * The panel document head.
  *
  * Owns the anti-FOUC critical styling, the dark-mode bootstrap, the ordered local
- * stylesheets and the deferred remote font/CDN links.
+ * stylesheets. Every font and icon face it references is bundled in media/, so the
+ * document issues no network request: no Google Fonts, no CDN.
  *
  * The critical block is deliberately small: only the html/body paint rules that stop a
  * flash of unstyled content before the stylesheets arrive. Every panel stylesheet is
@@ -18,6 +19,13 @@ export function getPanelDocumentHead(
 ): string {
   const mediaPath = path.join(context.extensionPath, 'media');
 
+  // Bundled brand faces. The @font-face urls inside it resolve next to the file,
+  // in media/fonts, so the webview needs no network for typography.
+  const fontsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'fonts.css')));
+  // Font Awesome, bundled. The panel head makes no remote request of any kind.
+  const iconFontCssUri = panel.webview.asWebviewUri(
+    vscode.Uri.file(path.join(mediaPath, 'vendor', 'fontawesome', 'css', 'all.min.css'))
+  );
   const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
   const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
   const modalsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals.css')));
@@ -103,9 +111,10 @@ export function getPanelDocumentHead(
             body {
                 background: var(--paper, var(--vscode-editor-background, #0A1013));
                 color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
-                font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+                font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
             }
         </style>
+        <link href="${fontsUri}" rel="stylesheet">
         <link rel="preload" as="style" href="${themeUri}">
         <link href="${themeUri}" rel="stylesheet">
         <link href="${componentsUri}" rel="stylesheet">
@@ -135,13 +144,6 @@ export function getPanelDocumentHead(
         <link href="${panelNavCssUri}" rel="stylesheet">
         <link href="${appIdentityCssUri}" rel="stylesheet">
         <link href="${airFlutterCssUri}" rel="stylesheet">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
-        <noscript>
-            <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-            <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-        </noscript>
+        <link href="${iconFontCssUri}" rel="stylesheet">
     </head>`;
 }

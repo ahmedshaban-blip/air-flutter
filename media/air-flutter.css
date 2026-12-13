@@ -62,15 +62,17 @@
 .global-operation-indicator {
     position: fixed;
     z-index: 10000;
-    top: 14px;
-    right: 18px;
+    /* A status pill, not chrome over the hero: pinned bottom-right so it can
+       never collide with the masthead controls or spill past its 16px radius. */
+    bottom: 20px;
+    right: 20px;
     display: inline-flex;
     align-items: center;
     gap: 10px;
     max-width: min(420px, calc(100vw - 32px));
     padding: 9px 14px;
     border: 1px solid var(--accent, #0A7C8A);
-    border-radius: 8px;
+    border-radius: 999px;
     background: var(--surface, var(--vscode-editor-background, #10181C));
     color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 14px rgba(184, 51, 42, 0.22);
