@@ -479,3 +479,25 @@ neither would have been caught by a "does it contain the right ids" check.
 
 Two commits, because the first pass produced a 430-line `steps.ts` that was barely smaller than the
 file it replaced. One file per step brings the largest fragment to 200 lines.
+## 14. Wave 6: files that stay whole, and why
+
+Not every file over 300 lines has a seam in it. This section records the ones that do not, so the
+next person does not re-open the question, and so a line count is never mistaken for a reason.
+
+`media/modules/agentScaffoldModule.js` (428 lines) stays one file. It is a class with exactly two
+methods, and the first - `initAgentScaffoldModal` - is about 400 lines of wiring inside one function
+body: `ROLE_METADATA`, `setStep`, `updateCustomBuilderVisibility`, `renderPipeline` and the tools
+state are all locals in that body, and the click handlers close over them. Extracting a group would
+mean turning those locals into parameters or a state object, which is a rewrite of the code rather
+than a move of it. The brief allows splits that preserve behaviour exactly; this one could not be
+done that way.
+
+What it gets instead is a pin, `test/test-agent-scaffold-module-dom.js`, 16 checks that drive the
+real markup and the real module: the stepper forward and back, the team-mode guard refusing to
+advance below two roles and showing its error toast, the step-4 tools refresh, the location radio
+revealing the path row, browse posting to the host, and close. Before it, the only thing any test
+said about this file was that it appears in the script order. Anyone who does want to split it later
+now has something to prove the split safe against.
+
+The standard this section sets for the rest of wave 6: split where a seam exists, document where it
+does not, and never manufacture a seam to lower a line count.
