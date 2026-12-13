@@ -175,7 +175,7 @@
 
 .asset-filter-pill:hover {
     color: var(--ink);
-    border-color: var(--ink);
+    border-color: var(--border-hairline);
 }
 
 .asset-filter-pill.is-active {

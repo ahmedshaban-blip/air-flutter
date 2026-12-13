@@ -430,9 +430,11 @@ samp {
     gap: 7px;
     height: 34px;
     padding: 0 13px;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--border-hairline);
     border-radius: 1px;
-    background: transparent;
+    /* A tinted surface, not a darker border: the edge is a hairline now, so the
+       control has to read as a control from its fill. */
+    background: var(--surface-2);
     color: var(--ink);
     font-size: 12px;
     font-weight: 500;
@@ -468,13 +470,14 @@ samp {
 }
 
 .btn-quiet {
-    border-color: var(--rule-strong);
+    border-color: var(--border-hairline);
+    background: var(--surface);
     color: var(--ink-soft);
     font-weight: 400;
 }
 
 .btn-quiet:hover {
-    border-color: var(--ink);
+    border-color: var(--border-hairline);
     background: var(--ink);
     color: var(--paper);
 }

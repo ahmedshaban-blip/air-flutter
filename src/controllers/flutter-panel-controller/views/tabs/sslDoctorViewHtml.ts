@@ -50,7 +50,7 @@ export function getSslDoctorViewHtml(): string {
                         Flutter's Dart <span class="mono">HttpClient</span> bypasses system proxy settings. You must attach an <span class="mono">HttpOverrides</span> instance in your main entrypoint.
                     </p>
                     <button class="btn btn-quiet" id="sslGenerateOverridesBtn" type="button" style="margin-bottom: 10px;">
-                        <i class="fas fa-file-plus"></i> Create lib/dev_http_overrides.dart
+                        <i class="fas fa-file-circle-plus"></i> Create lib/dev_http_overrides.dart
                     </button>
                     <div class="ssl-code-preview">
                         <pre class="mono" id="sslSnippetPre">// In lib/main.dart:

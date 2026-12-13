@@ -155,7 +155,7 @@
 }
 
 .permission-chip:hover {
-    border-color: var(--fg);
+    border-color: var(--border-hairline);
     color: var(--fg);
 }
 

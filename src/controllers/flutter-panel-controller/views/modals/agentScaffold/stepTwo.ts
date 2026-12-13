@@ -176,7 +176,7 @@ export const AGENT_SCAFFOLD_STEP_TWO = `
                             <!-- Accordion 3: Rules & Verification Gate -->
                             <div class="accordion-item" data-acc="3">
                                 <button type="button" class="accordion-head">
-                                    <span><i class="fas fa-shield-check"></i> 3. Rules &amp; Verification Gate</span>
+                                    <span><i class="fas fa-shield-halved"></i> 3. Rules &amp; Verification Gate</span>
                                     <i class="fas fa-chevron-down accordion-icon"></i>
                                 </button>
                                 <div class="accordion-body">

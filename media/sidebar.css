@@ -177,9 +177,9 @@ button {
 .sf-ghost {
     height: 30px;
     padding: 0 10px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--border-hairline);
     border-radius: 1px;
-    background: transparent;
+    background: var(--surface);
     color: var(--ink-soft);
     font-size: 12px;
     cursor: pointer;
@@ -187,7 +187,7 @@ button {
 }
 
 .sf-ghost:hover {
-    border-color: var(--ink);
+    border-color: var(--border-hairline);
     background: var(--ink);
     color: var(--paper);
 }
