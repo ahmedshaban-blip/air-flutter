@@ -33,6 +33,8 @@ interface Device {
   transport: 'usb' | 'wireless' | 'emulator';
 }
 
+
+
 export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelControllerHelpers {
   protected abstract readonly _onMirroringStateChanged: vscode.EventEmitter<any>;
 
@@ -213,9 +215,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       } catch (adbError) {
         // Discovery does not need adb: mDNS and ARP still describe the network.
         // A missing adb becomes a calm line in the section, not a dead refresh.
-        adbNote = `adb was not found, so USB devices and connection state are unavailable. ${
-          adbError instanceof Error ? adbError.message : String(adbError)
-        }`.trim();
+        // Calm and actionable: what is missing, and what to do. No stack noise.
+        adbNote = 'adb was not found, so USB devices and connection state are unavailable. Install Android platform-tools or set the ADB path, then refresh.';
       }
       const discoveredDevices = await this.getDiscoverableNetworkDevices();
       this.usbDevices = deviceList
