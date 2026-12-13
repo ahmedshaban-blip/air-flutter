@@ -17,6 +17,13 @@ export function lastUsedPort() {
 export function lastUsedIdentity() {
   return 'last_used_identity'
 }
+/**
+ * The phones the user has connected to, keyed by stable identity, so they survive an
+ * address change and can be offered again tomorrow.
+ */
+export function rememberedDevices() {
+  return 'remembered_devices'
+}
 export function customADBPathKey() {
   return 'user_adb_path'
 }
