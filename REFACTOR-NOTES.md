@@ -522,3 +522,26 @@ the panel emits in order, and drives the modal - it already asserted "typing pos
 applyAppIdentity". Because it loads the panel's own script tags, adding the mixin to
 `panelScriptTags.ts` put the moved code under that test with no test edit at all. This is the
 cleanest coverage pattern in the repo and worth copying for any media module split.
+## 16. Wave 6: the modal stylesheet
+
+`media/css/modals.css` was 1356 lines: the modal dialog and form controls, the network and screen
+state lab, the agent scaffold UI, and the mirroring setup modal.
+
+| file | lines | what it holds |
+| --- | --- | --- |
+| `modals.css` | 901 | dialog, form controls, workflow import, local machine reference, proxy lab |
+| `modals-components.css` | 455 | the agent scaffold UI and the mirroring setup modal |
+
+CSS has a hazard that a source split does not: cascade order. Two rules of equal specificity are
+decided by which sheet comes later, so moving rules to a new file can change rendering without
+changing a single declaration. Two things make this split safe, and both are checkable:
+
+- The moved block is the original file's **tail**, so loading the new sheet immediately after
+  `modals.css` reproduces the original order exactly. Head and tail concatenate to the original file
+  byte for byte, and the script asserts that.
+- Each half is brace-balanced on its own, checked before writing, so no rule was cut in two.
+
+The panel head pin caught the change and refused it, which is what it is for. Before updating its
+hash I proved the difference was exactly the new `<link>`: removing that one line from the generated
+head reproduces the previous hash, `d62c7c91...`, exactly. That is the standard for touching a
+recorded hash - show that the diff is the intended one, then record it.
