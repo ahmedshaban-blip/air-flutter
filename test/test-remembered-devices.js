@@ -100,6 +100,24 @@ const store = new remembered.RememberedDeviceStore(storage, 'remembered_devices'
   assert.deepStrictEqual(store.read(), [], 'a non-array value reads as empty');
   ok('the store round-trips and treats corrupt storage as empty');
 
+  // --- the model comes from adb only, and survives later sightings ---------------
+  let modelled = [];
+  modelled = remembered.rememberDevice(modelled, { identity: 'adb-RK8X5QWSDZ-wKIZwR', name: 'RK8X5QWSDZ', ip: '5.5.5.100', port: '5555' }, T0);
+  assert.strictEqual(modelled[0].model, undefined, 'a phone we have never connected to has no model, only its mDNS name');
+  modelled = remembered.rememberDevice(modelled, { identity: 'adb-RK8X5QWSDZ-wKIZwR', ip: '5.5.5.100', port: '5555', model: 'SM A15F' }, T0 + 10);
+  assert.strictEqual(modelled[0].model, 'SM A15F', 'the model adb reported is stored');
+  modelled = remembered.rememberDevice(modelled, { identity: 'adb-RK8X5QWSDZ-wKIZwR', ip: '5.5.5.101', port: '40001' }, T0 + 20);
+  assert.strictEqual(modelled[0].model, 'SM A15F', 'a later sighting without a model does not erase it');
+  assert.strictEqual(modelled[0].ip, '5.5.5.101', 'the address still follows the newest sighting');
+  assert.strictEqual(modelled[0].name, 'RK8X5QWSDZ', 'the mDNS name is kept as the name, never replaced by a model');
+  ok('the model is stored from adb, survives an address change and is never invented or used as the name');
+
+  let vendored = [];
+  vendored = remembered.rememberDevice(vendored, { identity: 'mac:3c:5a:b4:11:22:33', name: '192.168.1.24', vendor: 'Google' }, T0);
+  assert.strictEqual(vendored[0].vendor, 'Google');
+  assert.strictEqual(vendored[0].model, undefined, 'a vendor from the OUI never becomes a model');
+  ok('a vendor from the MAC is a vendor, never a model');
+
   // --- the start-up attempt happens once, and its failure is a line, not a toast ---
   const once = new remembered.OncePerStart();
   assert.strictEqual(once.shouldRun(), true, 'the first start-up attempt runs');

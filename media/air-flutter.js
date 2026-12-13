@@ -158,7 +158,7 @@ class AirFlutterWebview {
             return;
         }
 
-        devicesList.innerHTML = noteHtml + devices.map(device => {
+        devicesList.innerHTML = devices.map(device => {
             const offline = device.status !== 'online' ? 'disabled' : '';
             const controlsActiveMirror = this.mirroringState.isMirroring && this.mirroringState.serial === device.id;
             const shouldTurnDisplayOff = controlsActiveMirror && !this.mirroringState.displayOff;
@@ -179,6 +179,7 @@ class AirFlutterWebview {
                         <button class="icon-btn icon-btn-danger${isArmed ? ' is-armed' : ''}" data-device-action="disconnect" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" title="${isArmed ? 'Click again to confirm — you will need USB to reconnect' : 'Disconnect'}" aria-label="${isArmed ? 'Confirm disconnect' : 'Disconnect'}" ${device.transport !== 'wireless' ? 'disabled' : ''}>
                             <i class="fas fa-unlink"></i>
                         </button>
+                        <button class="btn btn-quiet btn-xs" type="button" data-device-action="disconnect" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" ${device.transport !== 'wireless' ? 'disabled' : ''}>${isArmed ? 'Confirm disconnect' : 'Disconnect'}</button>
                     </div>
                 </div>
                 <div class="device-mirror">
@@ -227,7 +228,7 @@ class AirFlutterWebview {
         `).join('');
     }
 
-    updateNetworkDevicesList(devices, note) {
+    updateNetworkDevicesList(devices, note, connectedCount = 0) {
         const devicesList = document.getElementById('networkDevicesList');
         if (!devicesList) {
             return;
@@ -240,8 +241,14 @@ class AirFlutterWebview {
             : '';
 
         if (!devices || devices.length === 0) {
+            // A connected phone is deliberately not repeated here. Saying where it went
+            // matters more than the empty state looking tidy.
+            const connectedHint = connectedCount > 0
+                ? `<p class="device-hint">${connectedCount === 1 ? 'Your connected device is shown in Connected above.' : `Your ${connectedCount} connected devices are shown in Connected above.`}</p>`
+                : '';
             devicesList.innerHTML = noteHtml + `
                 <p class="empty"><i class="fas fa-wifi"></i><span>No device found on this network</span></p>
+                ${connectedHint}
                 <p class="device-hint">Nothing remembered yet. A phone you connect to is kept here for next time.</p>
             `;
             return;

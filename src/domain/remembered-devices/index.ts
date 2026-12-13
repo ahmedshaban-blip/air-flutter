@@ -21,6 +21,10 @@ export interface RememberedDevice {
   port?: string;
   mac?: string;
   vendor?: string;
+  /** The model adb reported while connected, e.g. "SM A15F". Never guessed from the OUI. */
+  model?: string;
+  /** The maker adb reported, when it did. */
+  manufacturer?: string;
   /** First time we ever saw it, so the list can stay ordered by a stable value. */
   firstConnectedAt: number;
   /** Last time we connected to it. */
@@ -39,6 +43,9 @@ export interface RememberedDeviceInput {
   port?: string;
   mac?: string;
   vendor?: string;
+  /** Only ever set from adb, never from an address or an OUI. */
+  model?: string;
+  manufacturer?: string;
 }
 
 function clean(value: string | undefined): string | undefined {
@@ -81,6 +88,8 @@ export function rememberDevice(
     port: clean(input.port) ?? existing?.port,
     mac: clean(input.mac) ?? existing?.mac,
     vendor: clean(input.vendor) ?? existing?.vendor,
+    model: clean(input.model) ?? existing?.model,
+    manufacturer: clean(input.manufacturer) ?? existing?.manufacturer,
     firstConnectedAt: existing?.firstConnectedAt ?? now,
     lastConnectedAt: now,
     autoReconnect: existing?.autoReconnect ?? false

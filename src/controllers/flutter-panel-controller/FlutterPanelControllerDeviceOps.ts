@@ -43,6 +43,12 @@ interface Device {
 
 
 
+function afTraceConn(step: string): void {
+  try {
+    require('fs').appendFileSync('/tmp/af-conn-trace.log', `${new Date().toISOString()} ${step}\n`);
+  } catch { /* tracing only */ }
+}
+
 export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelControllerHelpers {
   protected abstract readonly _onMirroringStateChanged: vscode.EventEmitter<any>;
 
@@ -68,7 +74,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
    * it, else the address we used. The address is stored as the last sighting, never
    * as the key, so tomorrow's connect survives a new lease.
    */
-  protected async rememberConnectedDevice(ip: string, port: string) {
+  protected async rememberConnectedDevice(ip: string, port: string, adbName?: string) {
     try {
       const endpoint = `${ip}:${port}`;
       const discovered: NetworkDevice | undefined = this.networkDevices.find(
@@ -79,13 +85,17 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         discovered?.identity ??
         `adb:${endpoint}`;
       const name = discovered?.name && discovered.name !== ip ? discovered.name : `${ip}:${port}`;
+      // The model adb reported is the one thing that makes a phone recognisable in a
+      // list, and it is only ever taken from adb, never guessed from an OUI.
+      const model = adbName && adbName.trim() && adbName !== ip && adbName !== `${ip}:${port}` ? adbName.trim() : undefined;
       await this.rememberedDeviceStore().remember({
         identity,
         name,
         ip,
         port,
         mac: discovered?.mac,
-        vendor: discovered?.vendor
+        vendor: discovered?.vendor,
+        model
       });
       // The phone the user just connected to is the one worth trying next start.
       await this.rememberedDeviceStore().setAutoReconnect(identity, true);
@@ -226,6 +236,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       
       // Update the UI
       if (this.currentPanel) {
+        afTraceConn(`posting updateDevices count=${this.connectedDevices.length}`);
         this.currentPanel.webview.postMessage({
           command: 'updateDevices',
           devices: this.connectedDevices
@@ -279,12 +290,29 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       this.connectedDevices = deviceList
         .filter(device => device.transport !== 'usb')
         .map(device => this.toPanelDevice(device));
+      await this.refreshRememberedModels();
       const connectedHosts = new Set(
         this.connectedDevices.map(device => device.id.split(':')[0])
       );
-      const seenOnNetwork = discoveredDevices.filter(
-        device => !connectedHosts.has(device.endpoint.split(':')[0])
-      );
+      const rememberedNow = this.rememberedDeviceStore().read();
+      const modelFor = (row: NetworkDevice): string | undefined => {
+        const match = rememberedNow.find(
+          (record) =>
+            record.identity === row.identity ||
+            (!!record.mac && record.mac === row.mac) ||
+            (!!record.ip && record.ip === row.ip)
+        );
+        return match?.model;
+      };
+      // A phone we have connected to before shows the model adb gave us, not the mDNS
+      // instance name. The address stays on the row, so two phones of the same model are
+      // still told apart.
+      const seenOnNetwork = discoveredDevices
+        .filter(device => !connectedHosts.has(device.endpoint.split(':')[0]))
+        .map(device => {
+          const model = modelFor(device);
+          return model ? { ...device, name: model } : device;
+        });
       // A phone we have connected to before is worth showing even when the network is
       // quiet right now: that is the whole point of remembering it. Rows we already
       // have from discovery win, so nothing is listed twice.
@@ -327,7 +355,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         this.currentPanel.webview.postMessage({
           command: 'updateNetworkDevices',
           devices: this.networkDevices,
-          note: adbNote
+          note: adbNote,
+          connectedCount: this.connectedDevices.length
         });
       }
 
@@ -364,7 +393,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         });
         this.currentPanel.webview.postMessage({
           command: 'updateNetworkDevices',
-          devices: this.networkDevices
+          devices: this.networkDevices,
+          connectedCount: this.connectedDevices.length
         });
         this.currentPanel.webview.postMessage({
           command: 'addStatusMessage',
@@ -372,6 +402,43 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
           type: 'warning'
         });
       }
+    }
+  }
+
+  /**
+   * Keep the remembered model in step with what adb reports for a connected phone. The
+   * model can only come from adb, so this is the only place it is ever learned.
+   */
+  protected async refreshRememberedModels() {
+    try {
+      const records = this.rememberedDeviceStore().read();
+      for (const device of this.connectedDevices) {
+        const ip = device.id.includes(':') ? device.id.split(':')[0] : undefined;
+        const record = records.find(
+          (entry) => entry.identity === device.id || (!!ip && entry.ip === ip)
+        );
+        if (!record) {
+          continue;
+        }
+        const model = device.name && device.name !== device.id && device.name !== ip ? device.name : undefined;
+        if (!model || record.model === model) {
+          continue;
+        }
+        await this.rememberedDeviceStore().remember(
+          {
+            identity: record.identity,
+            name: record.name,
+            ip: record.ip,
+            port: record.port,
+            mac: record.mac,
+            vendor: record.vendor,
+            model
+          },
+          record.lastConnectedAt
+        );
+      }
+    } catch (error) {
+      console.log('Could not refresh remembered models:', error);
     }
   }
 
@@ -508,6 +575,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       // earns a place in the remembered list.
       await this.rememberConnectedDevice(ipAddress, port);
       this.postStatus(`✅ Connected wirelessly to ${endpoint}.`, 'success');
+      afTraceConn(`connect resolved for ${endpoint}`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.postStatus(`❌ Network connection failed: ${errorMessage}`, 'error');
