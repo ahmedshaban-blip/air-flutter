@@ -451,3 +451,31 @@ It is not split, and it is not deleted. Splitting dead code is work with no beha
 and deleting a shipped module is a change the brief reserves for the user's decision. Logged here
 and reported, with the decision left open: delete it, or keep it as a catalogue for a command
 palette that was planned and never wired up.
+## 13. Wave 6: the agent scaffold modal markup
+
+`src/controllers/flutter-panel-controller/views/modals/agentScaffoldModalHtml.ts` was 454 lines: one
+template literal returned by `getAgentScaffoldModalHtml()`, named by no test.
+
+| file | lines | what it holds |
+| --- | --- | --- |
+| `agentScaffoldModalHtml.ts` | 27 | the composition: shell + five steps, in order |
+| `agentScaffold/shell.ts` | 45 | backdrop, header, stepper bar, body wrapper |
+| `agentScaffold/stepOne.ts` | 51 | target location and scope |
+| `agentScaffold/stepTwo.ts` | 200 | generation mode, role archetype, pipeline ordering, custom agent builder |
+| `agentScaffold/stepThree.ts` | 39 | target framework |
+| `agentScaffold/stepFour.ts` | 123 | per-agent tools selection |
+| `agentScaffold/stepFive.ts` | 40 | content scaffolding mode, stepper nav, closing wrappers |
+| `agentScaffold/steps.ts` | 19 | the barrel |
+
+This is the one split in the whole refactor where byte equality is the right contract, because the
+output is a string a browser parses. The fragments are the original template's own lines, cut at its
+`<!-- STEP n: -->` boundaries, and the pin compares the assembled result with the pre-split snapshot
+byte for byte - 33,699 bytes, 451 lines.
+
+That pin earned its keep twice during the split. The first assembly added one newline, because the
+original literal begins with an empty line; the second had a fragment boundary that swallowed the
+next section's comment. Both were caught by the byte comparison before anything was committed, and
+neither would have been caught by a "does it contain the right ids" check.
+
+Two commits, because the first pass produced a 430-line `steps.ts` that was barely smaller than the
+file it replaced. One file per step brings the largest fragment to 200 lines.
