@@ -249,3 +249,44 @@ name to find the `mcpHub` arm, and failed once that arm moved to the message han
 reads every `.ts` in the folder. This is the second time a single-file grep went blind during a
 split (the first was on the panel side, same night), so the rule is now: before splitting a file,
 grep `test/` for its path.
+
+## 7. Wave 5: the workflow generator
+
+`src/domain/workflow-generator/index.ts` was 1765 lines and is 896. It is the one file in this
+wave with a real behavioural pin: `test/test-workflow-generator.js`, 748 lines and 258 assertions,
+which is why it was taken before larger files that only had smoke cover. Every step below was
+verified by that suite, by `test/test-workflow-import.js` and by the shipped-VSIX checks, and each
+landed as its own commit with the full gate.
+
+| file | lines | holds |
+| --- | --- | --- |
+| `index.ts` | 896 | `generateWorkflowYaml` (the orchestrator), the small option getters, the delegates |
+| `platformWorkflows.ts` | 260 | the platform entry point, its build steps, the quality workflow, the web base-href rule |
+| `windowsPackagingSteps.ts` | 200 | Windows signing, packaging, the Inno helper and script |
+| `releaseMetadataStep.ts` | 149 | the release name, version and tag templates |
+| `diagnosticsSteps.ts` | 128 | the diagnostics setup script and the failure-reporting steps |
+| `macosSigningSteps.ts` | 125 | macOS certificate import, post-build signing, notarization |
+| `platformArtifactSteps.ts` | 120 | the per-platform artifact upload step |
+| `options.ts` | 33 | `getFlutterSdkConfig` and `getIntegerOption`, shared by the orchestrator and the steps |
+| `text.ts` | 8 | `capitalize` and `yamlSingleQuoted` |
+
+Two shapes were used and both keep the pin's view of the code honest:
+
+- A step class whose static methods are the moved bodies, with the generator keeping a private
+  static delegate of the same name, so no call site in the generator changed. `this.` inside a
+  moved body becomes the class name, which is the only textual difference.
+- A shared helper module (`text.ts`, `options.ts`) when two or more blocks needed the same helper,
+  rather than copying it into each. Its call sites in the generator use the import.
+
+What stays, and why: `generateWorkflowYaml` is the orchestrator that decides which steps run and in
+what order; it is the file's reason to exist. The small getters (`getReleaseConfig`, `getJavaVersion`,
+`getNdkVersion`, `getCmakeVersion`, `getGradleCacheProvider`, `getAndroidToolsConfig`,
+`shouldMakeLatestRelease`, `validateReleaseTemplate`, `configureCiNdkVersion`) are 5-30 lines each and
+are read by the orchestrator and by `platformWorkflows.ts`; moving them would mean a host object
+with a dozen entries and no clearer structure.
+
+One test change came out of this wave, the third of the same kind in one night: `test-mcp-vsix.js`
+read the shipped `out/domain/workflow-generator/index.js` to prove the diagnostics strings ship in
+the package, and went red when those strings moved to a sibling. It now reads every `.js` in that
+shipped folder. The rule to carry forward: before splitting a file, grep `test/` for its path **and**
+for the built path under `out/`, because a test can read the packaged copy rather than the source.
