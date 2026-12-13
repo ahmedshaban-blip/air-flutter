@@ -408,6 +408,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const result = await this.deviceManager.connectUSBDevice(deviceId);
       await this.context.globalState.update(appStateKeys.lastUsedIP(), result.ipAddress);
       await this.context.globalState.update(appStateKeys.lastUsedPort(), result.port);
+      // USB is how a phone first proves itself, so it earns a place in the list too.
+      await this.rememberConnectedDevice(result.ipAddress, result.port);
       this.postStatus(`✅ ${result.message}. You can unplug the USB cable.`, 'success');
       vscode.window.showInformationMessage(
         `${result.message}. You can unplug the USB cable now.`
