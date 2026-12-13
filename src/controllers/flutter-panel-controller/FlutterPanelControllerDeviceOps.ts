@@ -423,6 +423,31 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
     }
   }
 
+  /**
+   * Forget a remembered phone. Forgetting never drops a live connection: if the phone
+   * is connected right now, say so and leave both the connection and the entry alone.
+   */
+  protected async handleForgetDevice(deviceId: string) {
+    const remembered = this.rememberedDeviceStore().read();
+    const entry = remembered.find((device) => device.identity === deviceId);
+    if (!entry) {
+      this.postStatus('That device is not in the remembered list.', 'info');
+      return;
+    }
+
+    const live = this.connectedDevices.find(
+      (device) => device.id === entry.identity || (!!entry.ip && device.id.split(':')[0] === entry.ip)
+    );
+    if (live) {
+      this.postStatus(`${entry.name} is connected right now, so it was not forgotten. Disconnect it first if you meant to.`, 'info');
+      return;
+    }
+
+    await this.rememberedDeviceStore().forget(entry.identity);
+    this.postStatus(`Forgot ${entry.name}.`, 'info');
+    await this.refreshConnectedDevices();
+  }
+
   protected async handleConnectNetworkDevice(endpoint: string) {
     this.postStatus(`🔄 Connecting to discovered device ${endpoint}...`, 'info');
     try {

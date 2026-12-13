@@ -269,6 +269,11 @@ class AirFlutterWebview {
             const rememberedBadge = device.remembered
                 ? '<span class="ff-pill">Remembered</span>'
                 : '';
+            // Forget is offered only on a remembered row, and the host refuses to drop a
+            // live connection, so this can never cut off a phone that is working.
+            const forgetButton = device.remembered
+                ? `<button class="btn btn-quiet btn-xs" type="button" data-device-action="forget" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}">Forget</button>`
+                : '';
             return `
             <div class="device">
                 <div class="device-id">
@@ -300,7 +305,9 @@ class AirFlutterWebview {
             const endpoint = button.dataset.deviceEndpoint;
             const action = button.dataset.deviceAction;
 
-            if (action === 'connect-usb') {
+            if (action === 'forget') {
+                this.sendMessage('forgetDevice', { deviceId });
+            } else if (action === 'connect-usb') {
                 button.disabled = true;
                 button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Connecting…';
                 this.sendMessage('connectUsbDevice', { deviceId });
