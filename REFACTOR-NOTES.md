@@ -355,3 +355,25 @@ Recording the snapshot caught the same trap as the catalog pin, in two more form
 `undefined` (so `backupPath` vanished from the summary) and drops functions. Both are recorded as
 markers now. The general rule for snapshot pins in this repo: normalize what JSON cannot represent,
 or the pin silently stops covering it.
+## 10. Wave 4: the `mcpServers` adapters
+
+`src/mcp/adapters/mcpServersAdapters.ts` was 189 lines: five adapters that differ only in where
+their config file lives, plus one shared payload builder.
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `mcpServersAdapters.ts` | 17 | the barrel, re-exporting the five |
+| `adapters/servers/payload.ts` | 20 | `buildMcpServersPayload`, now exported for the adapters |
+| `adapters/servers/cursor.ts` | 30 | Cursor |
+| `adapters/servers/cline.ts` | 30 | Cline |
+| `adapters/servers/rooCode.ts` | 29 | Roo Code |
+| `adapters/servers/windsurf.ts` | 34 | Windsurf / Cascade |
+| `adapters/servers/antigravity.ts` | 66 | Anti-Gravity, with its two-scope comment intact |
+
+Each file imports only the `shared.ts` helpers its own body uses, so nothing is carried along.
+
+No new pin was needed here, and that is worth stating rather than skipping silently:
+`test-mcp-hub.ts` already pins all 22 adapters - the id set and count, `resolveTarget` for both
+scopes on every adapter, and `buildConfigPayload` for every adapter that has one, against a fixed
+server pair. That is a stronger pin than a new surface snapshot would have been, so the rule
+"pin first" was satisfied by an existing test, not waived.
