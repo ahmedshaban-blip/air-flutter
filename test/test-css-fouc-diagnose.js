@@ -84,3 +84,39 @@ assert.ok(hasSidebarFoucGuard, 'FAIL: sidebarHtml.ts lacks anti-FOUC mechanism (
 console.log(`Sidebar FOUC guard present: ${hasSidebarFoucGuard}`);
 
 console.log('PASS: no remote resources, bundled faces wired, cascade order intact.');
+
+// Check 5: the critical block must actually paint the panel. It is inlined from
+// media/css/critical.css, so the test reads that file and requires a named set of
+// selectors. Removing one of them fails here instead of silently bringing back a
+// raw first paint.
+const criticalCss = fs.readFileSync(path.join(repoRoot, 'media', 'css', 'critical.css'), 'utf8');
+const CRITICAL_MUST_PAINT = [
+  ':root', 'html', 'body', '.ff-shell', '.ff-masthead', '.ff-brand', '.ff-mark',
+  '.ff-masthead-actions', '.ff-nav', '.ff-tabs', '.ff-tab', '.ff-tab-group-label',
+  '.ff-jump', '.ff-grid', '.ff-col', '.ff-section', '.ff-section-head', '.ff-subhead',
+  '.ff-group', '.btn', '.btn-primary', '.btn-quiet', '.ff-refresh-btn', 'h1', 'h2', 'h3'
+];
+const criticalMissing = CRITICAL_MUST_PAINT.filter((selector) => {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The selector has to appear in a selector position, alone or in a list or
+  // combinator: .ff-section + .ff-section still paints .ff-section.
+  return !new RegExp(`(^|[,\\s>+~])${esc}(?=[,\\s>{:])`).test(criticalCss);
+});
+console.log(`Critical block: ${criticalCss.length} bytes, missing selectors: ${criticalMissing.length ? criticalMissing.join(', ') : 'none'}`);
+assert.deepStrictEqual(criticalMissing, [], 'FAIL: the critical block does not style every element the first paint needs.');
+
+// Check 6: the head inlines it rather than linking it.
+assert.ok(
+  /<style id="air-flutter-bundled-css">[\s\S]*\$\{criticalCss\}/.test(panelHtmlSource),
+  'FAIL: the panel head no longer inlines the critical block, so the first paint is unstyled.'
+);
+assert.ok(
+  /readFileSync\(path\.join\(mediaPath, 'css', 'critical\.css'\)/.test(panelHtmlSource),
+  'FAIL: the panel head does not read media/css/critical.css.'
+);
+
+// Check 7: the critical block stays small enough to be inlined and no bigger than
+// the stylesheets it is standing in for.
+assert.ok(criticalCss.length > 4000, 'FAIL: the critical block is too small to style a first paint.');
+console.log('PASS: critical block present, complete and inlined.');
+

@@ -11,6 +11,7 @@
  * only made the document heavier without changing what the webview paints.
  */
 import * as vscode from 'vscode';
+import * as fs from 'fs';
 import * as path from 'path';
 
 export function getPanelDocumentHead(
@@ -18,6 +19,17 @@ export function getPanelDocumentHead(
   panel: vscode.WebviewPanel
 ): string {
   const mediaPath = path.join(context.extensionPath, 'media');
+
+  // The critical block: the subset of the real stylesheets that has to be in the
+  // head so the first paint is styled while the external links are still arriving.
+  // Generated from theme/panel-nav/components by tools/build-critical-css.js, so
+  // the values here are the cascade's own and cannot disagree with it.
+  let criticalCss = '';
+  try {
+    criticalCss = fs.readFileSync(path.join(mediaPath, 'css', 'critical.css'), 'utf8');
+  } catch {
+    criticalCss = '';
+  }
 
   // Bundled brand faces. The @font-face urls inside it resolve next to the file,
   // in media/fonts, so the webview needs no network for typography.
@@ -103,16 +115,7 @@ export function getPanelDocumentHead(
             })();
         </script>
         <style id="air-flutter-bundled-css">
-            /* Anti-FOUC critical styling: match editor theme immediately */
-            html {
-                background: var(--vscode-editor-background, #0A1013);
-                color: var(--vscode-editor-foreground, #E4EDF0);
-            }
-            body {
-                background: var(--paper, var(--vscode-editor-background, #0A1013));
-                color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
-                font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-            }
+${criticalCss}
         </style>
         <link href="${fontsUri}" rel="stylesheet">
         <link rel="preload" as="style" href="${themeUri}">

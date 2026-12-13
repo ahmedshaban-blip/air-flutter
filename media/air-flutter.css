@@ -9,6 +9,9 @@
     position: fixed;
     z-index: 20000;
     inset: 0;
+    /* It is a status overlay, not a modal: it must not swallow clicks meant for
+       chrome that already works, such as the masthead theme toggle. */
+    pointer-events: none;
     display: grid;
     place-content: center;
     justify-items: center;

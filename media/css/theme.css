@@ -258,7 +258,11 @@ samp {
     width: 34px;
     height: 34px;
     flex: none;
-    color: var(--ink);
+    /* Sits on the hero gradient, so it cannot take its colour from the theme ink:
+       a dark petrol glyph on a mid-tone gradient read as a missing logo. */
+    color: #FFFFFF;
+    background: rgba(8, 18, 23, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     border-radius: 3px;
     transition: transform 180ms var(--ease);
 }

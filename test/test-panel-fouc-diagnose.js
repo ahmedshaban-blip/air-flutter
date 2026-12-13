@@ -33,15 +33,22 @@ assert.ok(styleMatch, 'FAIL: panelHtml must contain <style id="air-flutter-bundl
 const cssContent = styleMatch[1];
 console.log(`Embedded CSS size in panel <head>: ${cssContent.length} characters`);
 
-// The critical block stays small and synchronous: only the html/body paint rules that stop a
-// flash of unstyled content before the stylesheets arrive. The full bundle used to be inlined
-// here (193 KB of it), which made every panel document heavier for no visual gain: the head
-// already links every stylesheet, in cascade order, right after this block.
+// The critical block is the first-paint subset: the masthead, tab strip, layout, cards,
+// controls and type that the panel has to show before the external stylesheets arrive.
+// It is generated from the real stylesheets by tools/build-critical-css.js, so its values
+// are the cascade's own. The upper bound here is a size guard, not the old 2 KB cap that
+// let a raw first paint through: 60 KB would mean someone inlined the whole bundle again.
 assert.ok(cssContent.includes('background: var(--vscode-editor-background'),
   'Embedded CSS must still paint the html background from the editor theme');
 assert.ok(cssContent.includes('font-family'), 'Embedded CSS must still set the body font stack');
-assert.ok(cssContent.length < 2000,
-  `Embedded CSS must stay a critical block, not the whole bundle (it is ${cssContent.length} characters)`);
+assert.ok(cssContent.length > 8000,
+  `Embedded CSS must style the first paint, not just the page background (it is ${cssContent.length} characters)`);
+assert.ok(cssContent.length < 60000,
+  `Embedded CSS must stay a critical subset, not the whole bundle (it is ${cssContent.length} characters)`);
+for (const selector of ['.ff-masthead', '.ff-tabs', '.ff-col', '.btn', ':root']) {
+  assert.ok(cssContent.includes(selector),
+    `Embedded CSS must style ${selector} before the external stylesheets land`);
+}
 
 // The rules that used to be asserted here live in the linked stylesheets, so prove the head
 // still loads them, in order, before it closes.
