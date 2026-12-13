@@ -330,3 +330,28 @@ point there. Same entries, same expected detection, both still catch the breakag
 fourth instance of the same rule: grep `test/` for a file's path and for its built path under `out/`
 before splitting it, and check what the regression probes mutate as well.
 
+## 9. Wave 4: the MCP wizard
+
+`src/mcp/wizard.ts` was 720 lines: a `run()` orchestrator and twelve private step methods sharing
+`this.output` and `this.context`.
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `wizard.ts` | 76 | the file doc comment, `McpWizard` with `run()`, the `McpCategory` re-export |
+| `wizardSteps.ts` | 659 | `McpWizardSteps`: the twelve steps verbatim, the output channel, the three QuickPick item interfaces, the secret-notice key |
+
+The split uses inheritance rather than delegation: `McpWizard extends McpWizardSteps`, so every step
+keeps its name and arity and there is no forwarding stub. `run()` is unchanged and still the only
+entry point. The alternative - a sibling class plus twelve one-line delegates - would have been a
+dozen stubs that exist only to keep the pin happy, which is the pattern the brief rules out.
+
+What the pin proves: `test/test-mcp-wizard-flow.js` drives the real `run()` with scripted answers in
+a temp workspace (copilot adapter, workspace scope, pubdev-mcp, instructions skipped, gitignore
+skipped) and compares the install summary, the exact `.mcp.json` written, every prompt asked, and the
+method surface. The surface walk follows the prototype chain, which is what makes moving steps onto
+a base class allowed while losing one is not.
+
+Recording the snapshot caught the same trap as the catalog pin, in two more forms: JSON drops
+`undefined` (so `backupPath` vanished from the summary) and drops functions. Both are recorded as
+markers now. The general rule for snapshot pins in this repo: normalize what JSON cannot represent,
+or the pin silently stops covering it.
