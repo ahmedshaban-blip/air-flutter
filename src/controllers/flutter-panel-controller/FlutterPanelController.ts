@@ -5,6 +5,7 @@ import { execFile } from 'child_process';
 import { ADBBaseController } from '../adb-controller/ADBBaseController';
 import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceOps';
 import { FlutterPanelControllerCommands } from './FlutterPanelControllerCommands';
+import { FlutterPanelControllerAppStateOps } from './FlutterPanelControllerAppStateOps';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -70,7 +71,7 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends FlutterPanelControllerCommands {
+export class FlutterPanelController extends FlutterPanelControllerAppStateOps {
   protected screenRecorder = new ScreenRecorder();
   protected recordingTimer?: NodeJS.Timeout;
   protected readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
@@ -589,111 +590,4 @@ export class FlutterPanelController extends FlutterPanelControllerCommands {
     }
     return null;
   }
-
-  private async handlePlanAppIdentity(message: {
-    projectPath?: string;
-    platforms?: IdentityPlatform[];
-    appId?: string;
-    displayName?: string;
-    renameAndroidSource?: boolean;
-  }) {
-    return this.appIdentityHandler.handlePlan({
-      projectPath: message.projectPath || this.getInitialProjectPath(),
-      platforms: message.platforms || [],
-      appId: message.appId,
-      displayName: message.displayName,
-      renameAndroidSource: message.renameAndroidSource
-    });
-  }
-
-  private async handleApplyAppIdentity(message: {
-    projectPath?: string;
-    platforms?: IdentityPlatform[];
-    appId?: string;
-    displayName?: string;
-    renameAndroidSource?: boolean;
-  }) {
-    return this.appIdentityHandler.handleApply({
-      projectPath: message.projectPath || this.getInitialProjectPath(),
-      platforms: message.platforms || [],
-      appId: message.appId,
-      displayName: message.displayName,
-      renameAndroidSource: message.renameAndroidSource
-    });
-  }
-
-  // --- App State Wiper Handler Delegations ---
-  private async handleWipe(
-    operation: WipeOperation,
-    deviceId?: string,
-    packageId?: string
-  ) {
-    return this.appStateHandler.handleWipeRequest(operation, deviceId, packageId);
-  }
-
-  private async openAppStateQuickPick(deviceId?: string) {
-    await this.openFlutterPanel();
-    return this.appStateHandler.openWipeQuickPick(deviceId);
-  }
-
-  private async pickAppPackage(deviceId?: string) {
-    const serial = deviceId || this.getActiveDeviceSerial();
-    if (!serial) {
-      this.showErrorMessage('No online device connected.');
-      return;
-    }
-    const packageId = await this.appStateHandler.pickPackageId(serial);
-    if (packageId) {
-      this.currentPanel?.webview.postMessage({
-        command: 'appStatePackageSelected',
-        deviceId: serial,
-        packageId
-      });
-    } else {
-      this.currentPanel?.webview.postMessage({
-        command: 'appStateCancelled'
-      });
-    }
-  }
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
