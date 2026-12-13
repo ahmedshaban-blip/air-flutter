@@ -208,3 +208,44 @@ What the pins do not prove, stated plainly:
 - Suites chain with `&&`, so `npm run test:mcp` reporting FAIL on `test-mcp-hub` says
   nothing about `test-mcp-panel-button` or `test-mcp-loadorder`: they never ran. The sweep
   is the only place those entries are actually exercised.
+
+## 6. Wave 3 outcome: the sidebar controller
+
+`src/controllers/sidebar-controller/index.ts` was 1125 lines when wave 3 started and is 258 now.
+Five files carry the work it used to hold, each with the same shape: a runner class whose
+constructor receives the controller's services, its already-bound helpers and its cached fields
+as accessors, so the moved bodies keep reading `this.deviceTools`, `this.post` and
+`this.lastInfoJson` unchanged. The controller keeps a lazy getter per runner, so nothing is built
+until a command needs it.
+
+| file | lines | holds |
+| --- | --- | --- |
+| `index.ts` | 258 | class skeleton, four lazy getters, webview plumbing, panel handoff |
+| `sidebarControllerBase.ts` | 200 | shared state, polling, log/mirroring/wipe pushes, `post` |
+| `sidebarToolRunner.ts` | 373 | the nine one-shot tools (screenshot, wake, power, mirror, apk, text, wifi, network) |
+| `sidebarWipeTools.ts` | 230 | cache, databases, factory reset, app data, package resolution |
+| `sidebarMessageHandler.ts` | 351 | the 50-command message switch and the message shape |
+| `sidebarLocalhostBridgeTools.ts` | 90 | inspect, apply, refresh, remove, remove all |
+| `sidebarLogcatTools.ts` | 92 | start and restore the logcat stream |
+
+What the pin proves: `test/test-sidebar-controller-surface.js` records 5 public methods and 50
+commands across all 8 files in the folder. It reads the folder, not one file, so a command that
+moves between files is still counted, and a command that disappears is caught. The message
+handler move was additionally checked line by line: the 183-line `handleMessage` body compared
+against the pre-move version showed 0 differing lines, with only the `private` modifier dropped
+from its signature.
+
+What the pin does not prove: it counts commands and public methods, not what each arm does. The
+behavioural cover for the arms is the feature suites and the 107-entry sweep, and the sweep is
+where a moved arm that stopped calling its handler would show up.
+
+What was deliberately left in `index.ts`: `register`, `dispose` and `resolve`. They are public or
+pinned API, so moving them would need delegation stubs of nearly their own size, and the webview
+plumbing is the one place that legitimately has to see the panel, the timer and the message
+handler together. Splitting it would have made the file shorter without making it clearer.
+
+One test change came out of this wave: `test-mcp-hub.ts` read `sidebar-controller/index.ts` by
+name to find the `mcpHub` arm, and failed once that arm moved to the message handler file. It now
+reads every `.ts` in the folder. This is the second time a single-file grep went blind during a
+split (the first was on the panel side, same night), so the rule is now: before splitting a file,
+grep `test/` for its path.
