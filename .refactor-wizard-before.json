@@ -1,0 +1,53 @@
+{
+  "note": "Recorded from out/mcp/wizard.js at commit 3e404ec before the wizard was split. One scripted run: copilot adapter, workspace scope, pubdev-mcp, instructions skipped, prerequisites waived, gitignore skipped. Paths under the temp workspace are recorded as <workspace>.",
+  "surface": [
+    "checkPrerequisites/1",
+    "collectInstructions/1",
+    "collectParameters/1",
+    "confirmAndWrite/5",
+    "handleMissingPrerequisites/1",
+    "offerGitignoreProtection/3",
+    "pickAgents/0",
+    "pickScope/1",
+    "pickServers/0",
+    "reportSuccess/3",
+    "resolveWorkspaceRoot/1",
+    "run/0",
+    "showInstallGuideQuickPick/1"
+  ],
+  "summary": {
+    "results": [
+      {
+        "agentId": "copilot",
+        "scope": "workspace",
+        "filePath": "<workspace>/.mcp.json",
+        "format": "json",
+        "added": [
+          "mcpServers"
+        ],
+        "updated": [],
+        "backupPath": "<undefined>"
+      }
+    ],
+    "warnings": [],
+    "cancelled": false
+  },
+  "written": {
+    ".mcp.json": "{\n  \"mcpServers\": {\n    \"pubdev-mcp\": {\n      \"type\": \"stdio\",\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"devqxi/pubdev-mcp-server\"\n      ]\n    }\n  }\n}\n"
+  },
+  "prompts": {
+    "quickPick": [
+      "Air Flutter: MCP Hub — Step 1 of 6 · Choose AI Agent(s)",
+      "Air Flutter: MCP Hub — Step 2 of 6 · Choose Installation Scope",
+      "Air Flutter: MCP Hub — Step 3 of 6 · Select MCP Servers",
+      "pub.dev MCP Server — Add instructions?"
+    ],
+    "info": [
+      "Air Flutter: MCP Hub — Step 6 of 6 · Review & Write",
+      "These configs may contain secrets. Add them to .gitignore?",
+      "✅ Prepared 1 MCP server(s) across 1 integration file(s)."
+    ],
+    "warning": [],
+    "error": []
+  }
+}
