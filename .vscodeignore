@@ -23,6 +23,12 @@ DESIGN.md
 .agents/**
 docs/**
 
+# Refactor working notes and authoring docs: dev-only, never shipped
+.refactor-*
+ARCHITECTURE.md
+REFACTOR-BASELINE.md
+REFACTOR-NOTES.md
+
 # Docs assets live on GitHub; README points at raw.githubusercontent.com URLs
 screenshots/**
 
