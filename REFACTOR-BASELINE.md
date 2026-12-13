@@ -89,13 +89,13 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-launcher-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-hydration-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-state` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-appearance-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-appearance-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-convert-modal-inert` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-convert-focus-return` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-modal-focus-return` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
@@ -109,13 +109,13 @@ described below; its other four tests pass.
 | `standalone :: test-app-state-wiper` | PASS | 0s |  |
 | `standalone :: test-asset-assistant-pubspec-bug` | PASS | 0s |  |
 | `standalone :: test-asset-modal-dom` | PASS | 1s |  |
-| `standalone :: test-asset-preview-roots` | PASS | 0s |  |
+| `standalone :: test-asset-preview-roots` | PASS | 1s |  |
 | `standalone :: test-asset-sort-dropdown-colors` | PASS | 0s |  |
 | `standalone :: test-assets` | FAIL | 0s | needs the Dart SDK (`dart analyze`); not installed on this host |
 | `standalone :: test-bridge-surface` | PASS | 2s |  |
 | `standalone :: test-bug-report-packager` | PASS | 0s |  |
 | `standalone :: test-code-cleanup-packages` | PASS | 0s |  |
-| `standalone :: test-code-cleanup-production-scope` | PASS | 1s |  |
+| `standalone :: test-code-cleanup-production-scope` | PASS | 0s |  |
 | `standalone :: test-commented-code-detector` | PASS | 0s |  |
 | `standalone :: test-compat` | PASS | 0s |  |
 | `standalone :: test-css-fouc-diagnose` | PASS | 0s |  |
@@ -123,7 +123,7 @@ described below; its other four tests pass.
 | `standalone :: test-emulator-support` | PASS | 1s |  |
 | `standalone :: test-flutter-debug-overlays` | PASS | 0s |  |
 | `standalone :: test-icon-splash-artwork-fit` | PASS | 1s |  |
-| `standalone :: test-icon-splash-module-surface` | PASS | 0s |  |
+| `standalone :: test-icon-splash-module-surface` | PASS | 1s |  |
 | `standalone :: test-icon-splash-studio-surface` | PASS | 0s |  |
 | `standalone :: test-icon-splash-view-surface` | PASS | 0s |  |
 | `standalone :: test-ios-permissions` | PASS | 0s |  |
@@ -141,7 +141,7 @@ described below; its other four tests pass.
 | `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
 | `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
 | `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
-| `standalone :: test-panel-html-surface` | PASS | 0s |  |
+| `standalone :: test-panel-html-surface` | PASS | 1s |  |
 | `standalone :: test-panel-nav` | PASS | 2s |  |
 | `standalone :: test-panel-refresh-button` | PASS | 2s |  |
 | `standalone :: test-permission-manager-dom` | PASS | 1s |  |
@@ -153,7 +153,7 @@ described below; its other four tests pass.
 | `standalone :: test-sidebar-tool-filter` | PASS | 1s |  |
 | `standalone :: test-storage-inspector` | PASS | 0s |  |
 | `standalone :: test-theme-fouc` | PASS | 0s |  |
-| `standalone :: test-workflow-import` | PASS | 0s |  |
+| `standalone :: test-workflow-import` | PASS | 1s |  |
 | `standalone :: test-panel-code-cleanup-handler-surface` | PASS | 0s |  |
 | `standalone :: test-panel-icon-splash-handler-surface` | PASS | 0s |  |
 | `standalone :: test-panel-mcp-handler-surface` | PASS | 0s |  |
