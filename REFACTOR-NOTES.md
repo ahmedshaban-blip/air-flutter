@@ -377,3 +377,34 @@ No new pin was needed here, and that is worth stating rather than skipping silen
 scopes on every adapter, and `buildConfigPayload` for every adapter that has one, against a fixed
 server pair. That is a stronger pin than a new surface snapshot would have been, so the rule
 "pin first" was satisfied by an existing test, not waived.
+## 11. Wave 4: the MCP Hub modal
+
+`media/modules/mcpHubModule.js` was 1066 lines: 43 methods mixed onto the webview class, covering
+the modal shell, the agent/server pickers, the config review, the prerequisite check and the
+companion-package flow.
+
+First slice taken: the companion flow.
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `mcpHubModule.js` | 915 | everything else, unchanged |
+| `mcpHubCompanionModule.js` | 163 | `renderCompanionBanner`, `requestCompanionStatus`, `onCompanionStatus`, `openCompanionGuide`, `closeCompanionGuide`, `installCompanionPackage`, `saveCompanionGuideFile`, `onCompanionDone` |
+
+The new file is a second mixin (`window.AirFlutterMcpCompanionModule`) on the same webview class, so
+the methods keep their names and their `this.` call sites. Wiring is two lines: a script tag in
+`panelScriptTags.ts` and a `mixinModule` call in `air-flutter.js`. No stubs, no forwarding.
+
+Two test changes came with it, and they are the interesting part:
+
+- `test-mcp-dom.js` loads modules by an explicit list and mixes `window.AirFlutterMcpModule` only.
+  Both now include the companion module, so the DOM suite still drives the companion flow through
+  the real mixin path. Without that, the suite would have failed loudly - which it did, on the first
+  run, with `this.renderCompanionBanner is not a function`.
+- `test-mcp-hub.ts` read `mcpHubModule.js` alone for the commands the modal sends, the stepper class
+  it uses and the companion command strings. Those checks now read every `media/modules/mcpHub*.js`,
+  because the strings they look for moved with the code.
+
+Remaining in this file: the config review block (`collectConfig`, `validateConfig`, `renderReview`)
+and the wizard stepper plus prerequisite check (`goToStep`, `next`, `prev`, `updateFoot`,
+`checkPrerequisites`, `showPrerequisiteResult`, `submit`, `onWriteDone`) are the next two slices,
+~250 lines together. Each needs the same three-line wiring and the same two test-list edits.
