@@ -235,22 +235,43 @@ class AirFlutterWebview {
 
         if (!devices || devices.length === 0) {
             devicesList.innerHTML = `
-                <p class="empty"><i class="fas fa-wifi"></i><span>No device answered on port 5555</span></p>
+                <p class="empty"><i class="fas fa-wifi"></i><span>No device found on this network</span></p>
             `;
             return;
         }
 
-        devicesList.innerHTML = devices.map(device => `
+        const stateLabel = (state) => {
+            if (state === 'device') { return 'authorised'; }
+            if (state === 'unauthorized') { return 'not authorised'; }
+            if (state === 'offline') { return 'offline'; }
+            return 'adb state unknown';
+        };
+
+        devicesList.innerHTML = devices.map(device => {
+            const address = device.ip
+                ? device.ip + (device.port ? ':' + device.port : '')
+                : device.endpoint;
+            const facts = [];
+            if (device.vendor) { facts.push(this.escapeHtml(device.vendor)); }
+            if (device.mac) { facts.push(this.escapeHtml(device.mac)); }
+            if (device.adbState) { facts.push(stateLabel(device.adbState)); }
+            if (device.portOpen) { facts.push('5555 open'); }
+            const badge = device.lastConnected
+                ? '<span class="ff-pill ff-pill-accent">Last used</span>'
+                : '';
+            return `
             <div class="device">
                 <div class="device-id">
-                    <h4>${this.escapeHtml(device.name)}</h4>
-                    <span class="mono">${this.escapeHtml(device.endpoint)}</span>
+                    <h4>${this.escapeHtml(device.name)}${badge}</h4>
+                    <span class="mono">${this.escapeHtml(address)}</span>
+                    ${facts.length ? `<span class="device-facts">${facts.join(' \u00b7 ')}</span>` : ''}
                 </div>
                 <button class="btn btn-primary btn-block" data-device-action="connect-network" data-device-endpoint="${this.escapeHtml(device.endpoint)}">
                     <i class="fas fa-link"></i> Connect
                 </button>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     bindDeviceActions(containerId) {

@@ -1,3 +1,5 @@
+import { discoverDevices } from '../device-discovery/discoveryService';
+import { DiscoveredDevice } from '../device-discovery';
 import { execFile } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
@@ -28,6 +30,28 @@ export class AndroidDeviceManager {
   public async listDevices(): Promise<AndroidDevice[]> {
     const { stdout } = await this.runADB(['devices', '-l'])
     return this.parseDevices(stdout)
+  }
+
+  /**
+   * The rich list: every device we can see, with the port adb is actually on,
+   * MAC, vendor, adb state and whether it is the last one used. Falls back to
+   * the legacy shape for anything that cannot supply the new fields.
+   */
+  public async discoverNetworkDevicesDetailed(): Promise<{ devices: DiscoveredDevice[]; notes: string[] }> {
+    return discoverDevices({
+      runAdb: (args, timeoutMs) => this.runADB(args, timeoutMs),
+      runHost: (command, args) => this.runHostCommand(command, args),
+      isPortOpen: (host, port) => this.isTCPPortOpen(host, port),
+      scanLocalAddresses: async () => {
+        try {
+          const found = await findLocalDevices();
+          return found.map(device => device.ip).filter(ip => this.isValidIPv4(ip));
+        } catch {
+          return [];
+        }
+      },
+      lastConnectedIdentity: this.storage.get<string>(globalStateKeys.lastUsedIdentity())
+    });
   }
 
   public async discoverNetworkDevices(): Promise<NetworkDevice[]> {
@@ -160,6 +184,11 @@ export class AndroidDeviceManager {
         lastError ? ` (${lastError.message})` : ''
       }`
     )
+  }
+
+  /** Runs a host tool such as `arp -a` or `ip neigh`; rejects if it is absent. */
+  private async runHostCommand(command: string, args: string[]): Promise<CommandResult> {
+    return this.execute(command, args, 5000)
   }
 
   private async runADB(args: string[], timeout = 15000): Promise<CommandResult> {

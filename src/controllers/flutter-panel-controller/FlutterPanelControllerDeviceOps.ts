@@ -282,6 +282,32 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
 
   protected async getDiscoverableNetworkDevices(): Promise<NetworkDevice[]> {
     try {
+      // The detailed list first: it knows the port adb is actually on, the MAC
+      // and vendor, the adb state and which device was used last.
+      const detailed = await this.deviceManager.discoverNetworkDevicesDetailed();
+      if (detailed.notes.length > 0) {
+        this.postStatus(`⚠️ ${detailed.notes.join(' ')}`, 'warning');
+      }
+      return detailed.devices.map((device) => ({
+        id: device.identity,
+        identity: device.identity,
+        name: device.name,
+        endpoint: device.endpoint,
+        ip: device.ip,
+        port: device.port,
+        mac: device.mac,
+        vendor: device.vendor,
+        portOpen: device.portOpen,
+        adbState: device.adbState,
+        lastConnected: device.lastConnected
+      }));
+    } catch (error) {
+      return await this.legacyDiscoverNetworkDevices(error);
+    }
+  }
+
+  private async legacyDiscoverNetworkDevices(error: unknown): Promise<NetworkDevice[]> {
+    try {
       return await this.deviceManager.discoverNetworkDevices();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);

@@ -70,6 +70,19 @@
     overflow-wrap: anywhere;
 }
 
+.device-id .device-facts {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 10.5px;
+    letter-spacing: 0.01em;
+}
+
+.device-id h4 .ff-pill {
+    margin-left: 8px;
+    vertical-align: middle;
+}
+
 .device-id .mono {
     display: block;
     font-size: 10.5px;

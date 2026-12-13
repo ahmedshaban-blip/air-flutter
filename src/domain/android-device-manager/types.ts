@@ -18,6 +18,16 @@ export interface NetworkDevice {
   id: string;
   name: string;
   endpoint: string;
+  /** Stable identity: mDNS service name, else adb serial, else ip:port. */
+  identity?: string;
+  ip?: string;
+  port?: string;
+  mac?: string;
+  vendor?: string;
+  /** Whether the legacy fixed port answered. Not the same as adb reachable. */
+  portOpen?: boolean;
+  adbState?: 'device' | 'unauthorized' | 'offline' | 'unknown';
+  lastConnected?: boolean;
 }
 
 export interface CommandResult {
