@@ -23,6 +23,17 @@ const targets = {
 
 let failures = 0;
 
+/**
+ * Which probes to run. Each probe re-runs the whole mcp suite, so the full file needs about two
+ * minutes; a caller with a shorter budget can select probes, e.g. PROBES=9,10. Skipped probes are
+ * reported as skipped rather than counted as passes, so a partial run can never read as a full one.
+ */
+const onlyProbes = process.env.PROBES
+  ? new Set(process.env.PROBES.split(',').map((n) => Number(n.trim())))
+  : null;
+let probeIndex = 0;
+let skipped = 0;
+
 function runSuite() {
   try {
     execSync('npm run test:mcp', { cwd: repoRoot, stdio: 'pipe' });
@@ -33,6 +44,12 @@ function runSuite() {
 }
 
 function withInjection(file, transform, label) {
+  probeIndex++;
+  if (onlyProbes && !onlyProbes.has(probeIndex)) {
+    skipped++;
+    console.log(`  ⏭️  ${label}: skipped (probe ${probeIndex} not selected)`);
+    return;
+  }
   const original = fs.readFileSync(file, 'utf8');
   const mutated = transform(original);
 
@@ -146,4 +163,8 @@ if (failures > 0) {
   console.error(`❌ ${failures} probe(s) failed — the suite has blind spots.`);
   process.exit(1);
 }
-console.log(`🎉 All 10 regression probes confirmed the suite catches real breakage.`);
+if (skipped > 0) {
+  console.log(`✅ ${10 - skipped} of 10 probes ran and all confirmed the suite catches real breakage (${skipped} skipped by PROBES).`);
+} else {
+  console.log(`🎉 All 10 regression probes confirmed the suite catches real breakage.`);
+}
