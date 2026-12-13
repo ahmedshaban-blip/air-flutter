@@ -37,7 +37,9 @@ export class DeviceParser {
       }
     }
 
-    const model = metadata.get('model')?.replace(/_/g, ' ');
+    // Verbatim, as adb reports it. No underscore, hyphen or space rewriting: the row
+    // shows the phone's own model string, so a user can match it against the device.
+    const model = metadata.get('model');
     const transport: AndroidDeviceTransport = id.startsWith('emulator-')
       ? 'emulator'
       : id.includes(':')

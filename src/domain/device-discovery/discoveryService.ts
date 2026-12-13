@@ -99,7 +99,8 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
       adb.push({
         serial,
         state,
-        model: meta.get('model')?.replace(/_/g, ' '),
+        // Verbatim: the model string is the phone's own, never reformatted.
+        model: meta.get('model'),
         manufacturer: meta.get('device') ? undefined : undefined
       });
     }

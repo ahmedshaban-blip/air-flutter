@@ -82,7 +82,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const name = discovered?.name && discovered.name !== ip ? discovered.name : `${ip}:${port}`;
       // The model adb reported is the one thing that makes a phone recognisable in a
       // list, and it is only ever taken from adb, never guessed from an OUI.
-      const model = adbName && adbName.trim() && adbName !== ip && adbName !== `${ip}:${port}` ? adbName.trim() : undefined;
+      const model = adbName && adbName.trim() && adbName !== ip && adbName !== `${ip}:${port}` ? adbName : undefined;
       await this.rememberedDeviceStore().remember({
         identity,
         name,

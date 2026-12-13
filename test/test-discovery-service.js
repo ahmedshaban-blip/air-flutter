@@ -27,7 +27,7 @@ const devices = 'List of devices attached\n192.168.1.24:37143\tdevice product:pa
   assert.strictEqual(result.devices.length, 1, 'one device');
   const d = result.devices[0];
   assert.strictEqual(d.port, '37143', 'the mDNS port survives the whole pipeline');
-  assert.strictEqual(d.name, 'Pixel 7', 'the model from adb devices -l wins');
+  assert.strictEqual(d.name, 'Pixel_7', 'the model from adb devices -l wins');
   assert.strictEqual(d.vendor, 'Google');
   assert.strictEqual(d.adbState, 'device');
   assert.strictEqual(d.lastConnected, true);
