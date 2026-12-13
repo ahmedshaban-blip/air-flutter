@@ -20,6 +20,51 @@ assert.strictEqual(services[0].ip, '192.168.1.24');
 assert.strictEqual(services[1].port, '41001');
 ok('mDNS parse keeps the advertised port and ignores unrelated services');
 
+// --- every adb service type counts, including the legacy one -------------------
+// This is the exact shape Ahmed's phone advertises: the legacy plain type on 5555.
+const legacyOut = [
+  'List of discovered mdns services',
+  'adb-RK8X5QWSDZ-wKIZwR _adb._tcp 5.5.5.100:5555'
+].join('\n');
+const legacy = discovery.parseMdnsServices(legacyOut);
+assert.strictEqual(legacy.length, 1, 'the legacy _adb._tcp service is a device, not noise');
+assert.strictEqual(legacy[0].serviceName, 'adb-RK8X5QWSDZ-wKIZwR', 'the instance name is the identity');
+assert.strictEqual(legacy[0].ip, '5.5.5.100');
+assert.strictEqual(legacy[0].port, '5555', 'the legacy service carries the fixed port');
+ok('the legacy _adb._tcp service is listed, with its fixed port');
+
+const unknownOut = [
+  'List of discovered mdns services',
+  'adb-UNKNOWN-1 _adb-tls-connect-something._tcp 192.168.1.60:39001',
+  'adb-TRAILING-1 _adb._tcp. 192.168.1.61:5555',
+  'printer-1 _ipp._tcp 192.168.1.62:631'
+].join('\n');
+const unknown = discovery.parseMdnsServices(unknownOut);
+assert.strictEqual(unknown.length, 2, 'an unknown adb type and a trailing dot are both accepted, a printer is not');
+assert.deepStrictEqual(unknown.map((service) => service.port), ['39001', '5555']);
+ok('an unknown adb-prefixed type and a trailing dot both count, and a printer does not');
+
+const bothOut = [
+  'List of discovered mdns services',
+  'adb-RK8X5QWSDZ-wKIZwR _adb._tcp 5.5.5.100:5555',
+  'adb-RK8X5QWSDZ-wKIZwR _adb-tls-connect._tcp 5.5.5.100:37143'
+].join('\n');
+const both = discovery.parseMdnsServices(bothOut);
+assert.strictEqual(both.length, 1, 'one phone, one service entry');
+assert.strictEqual(both[0].port, '37143', 'the TLS connect port wins over the fixed one');
+ok('a phone advertising both services is one row, on the TLS port');
+
+const bothMerged = discovery.mergeDiscoveredDevices({
+  mdns: both,
+  adb: [],
+  arp: new Map(),
+  hostnames: new Map(),
+  lastConnectedIdentity: undefined
+});
+assert.strictEqual(bothMerged.length, 1, 'the merge keeps one row for a phone seen under two service types');
+assert.strictEqual(bothMerged[0].identity, 'adb-RK8X5QWSDZ-wKIZwR', 'mDNS identity first');
+ok('the merge keeps one row per phone when it is advertised under two service types');
+
 // --- ARP parsing across platforms ----------------------------------------------
 const arpLinux = [
   '? (192.168.1.24) at 3c:5a:b4:11:22:33 [ether] on wlan0',

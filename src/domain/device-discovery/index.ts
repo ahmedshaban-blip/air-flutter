@@ -54,10 +54,30 @@ export function isIPv4(value: string): boolean {
 /**
  * `adb mdns services` output. Lines look like:
  *   adb-44021FDH2004K5-abcdef _adb-tls-connect._tcp 192.168.1.24:37143
- * The port is the point of this parser: on Android 11+ it is random per session.
+ *   adb-RK8X5QWSDZ-wKIZwR _adb._tcp 5.5.5.100:5555
+ *
+ * adb emits more than one service type, and which one a phone uses depends on the
+ * Android version and on how wireless debugging was switched on. Android 11+ advertises
+ * `_adb-tls-connect._tcp` with a random port; older builds, and some vendor ROMs, advertise
+ * the legacy `_adb._tcp` on the fixed 5555. Both are real devices, so the rule here is
+ * "anything adb-shaped", not a list of the types we happened to see first: an adb-prefixed
+ * type we do not know is still a device, never silently dropped.
  */
+const ADB_SERVICE_TYPE = /^_adb(?:[.-]|$)/i;
+
+/** A TLS connect service is the most useful: it carries the port adb is really on. */
+function mdnsTypeRank(type: string): number {
+  if (type === '_adb-tls-connect._tcp') {
+    return 3;
+  }
+  if (type === '_adb._tcp') {
+    return 2;
+  }
+  return 1;
+}
+
 export function parseMdnsServices(output: string): MdnsService[] {
-  const services = new Map<string, MdnsService>();
+  const byServiceName = new Map<string, { service: MdnsService; rank: number }>();
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || /^List of discovered/i.test(line)) {
@@ -67,8 +87,10 @@ export function parseMdnsServices(output: string): MdnsService[] {
     if (parts.length < 3) {
       continue;
     }
-    const [serviceName, type, endpoint] = parts;
-    if (!/_adb-tls-(connect|pairing)\._tcp/i.test(type)) {
+    const [serviceName, rawType, endpoint] = parts;
+    // adb prints the type with a trailing dot on some platforms.
+    const type = rawType.toLowerCase().replace(/\.+$/, '');
+    if (!ADB_SERVICE_TYPE.test(type)) {
       continue;
     }
     const separator = endpoint.lastIndexOf(':');
@@ -80,9 +102,15 @@ export function parseMdnsServices(output: string): MdnsService[] {
     if (!isIPv4(ip) || !/^\d+$/.test(port)) {
       continue;
     }
-    services.set(endpoint, { serviceName, ip, port, endpoint });
+    // The same phone can advertise both the legacy and the TLS service. That is one
+    // device, and the row should carry the port adb is actually listening on.
+    const rank = mdnsTypeRank(type);
+    const existing = byServiceName.get(serviceName);
+    if (!existing || rank > existing.rank) {
+      byServiceName.set(serviceName, { service: { serviceName, ip, port, endpoint }, rank });
+    }
   }
-  return Array.from(services.values());
+  return Array.from(byServiceName.values()).map((entry) => entry.service);
 }
 
 /** `arp -a` on macOS/Linux and on Windows, plus `ip neigh` on Linux. */
