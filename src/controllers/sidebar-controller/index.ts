@@ -16,6 +16,7 @@ import {
 import { SidebarToolRunner } from './sidebarToolRunner'
 import { SidebarWipeTools } from './sidebarWipeTools'
 import { SidebarLocalhostBridgeTools } from './sidebarLocalhostBridgeTools'
+import { SidebarLogcatTools } from './sidebarLogcatTools'
 
 interface SidebarMessage {
   command?: string
@@ -43,6 +44,23 @@ interface SidebarMessage {
  */
 export class SidebarController extends SidebarControllerBase {
   private toolRunner?: SidebarToolRunner
+
+  private logcatRunner?: SidebarLogcatTools
+
+  /** The logcat start/restore pair lives in its own file. */
+  private get logcatTools(): SidebarLogcatTools {
+    if (!this.logcatRunner) {
+      this.logcatRunner = new SidebarLogcatTools({
+        deviceTools: this.deviceTools,
+        logcat: this.logcat,
+        post: message => this.post(message),
+        pushLogState: () => this.pushLogState(),
+        getPriority: () => this.priority,
+        setPriority: value => { this.priority = value }
+      })
+    }
+    return this.logcatRunner
+  }
 
   private bridgeRunner?: SidebarLocalhostBridgeTools
 
@@ -180,7 +198,7 @@ export class SidebarController extends SidebarControllerBase {
     })
 
     void this.pollDeviceInfo(true)
-    void this.restoreLogcat()
+    void this.logcatTools.restoreLogcat()
   }
 
   // --- message handling ----------------------------------------------------
@@ -224,7 +242,7 @@ export class SidebarController extends SidebarControllerBase {
         await this.pollDeviceInfo(true)
         break
       case 'startLogcat':
-        await this.startLogcat(message.priority)
+        await this.logcatTools.startLogcat(message.priority)
         break
       case 'stopLogcat':
         this.logcat.stop()
@@ -233,7 +251,7 @@ export class SidebarController extends SidebarControllerBase {
       case 'setPriority':
         // Restart in place so the new priority takes effect immediately.
         if (this.logcat.isRunning) {
-          await this.startLogcat(message.priority)
+          await this.logcatTools.startLogcat(message.priority)
         } else {
           this.priority = message.priority === 'verbose' ? 'verbose' : DEFAULT_LOG_PRIORITY
           this.pushLogState()
@@ -407,55 +425,7 @@ export class SidebarController extends SidebarControllerBase {
 
   // --- logcat --------------------------------------------------------------
 
-  private async startLogcat(priority?: LogPriority): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: 'No online phone found. Connect one and try again.'
-      })
-      return
-    }
 
-    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-    if (!workspaceRoot) {
-      this.post({ command: 'toolResult', ok: false, message: 'Open a folder to save the log.' })
-      return
-    }
-
-    const resolved: LogPriority = priority === 'verbose' ? 'verbose' : DEFAULT_LOG_PRIORITY
-      this.priority = resolved
-
-    this.post({ command: 'toolResult', ok: true, message: '' })
-    this.post({ command: 'logStatus', running: true, serial, file: undefined, priority: resolved })
-
-    const file = await this.logcat.start(
-      serial,
-      workspaceRoot,
-      {
-        onLine: line => this.post({ command: 'logLines', lines: [line] }),
-        onEnd: reason => {
-          // An empty reason means the user asked to stop: stay quiet.
-          this.post({
-            command: 'logStatus',
-            running: false,
-            serial,
-            priority: resolved,
-            message: reason || undefined
-          })
-        }
-      },
-      resolved
-    )
-
-    this.post({ command: 'logStatus', running: true, serial, file, priority: resolved })
-  }
-
-  private async restoreLogcat(): Promise<void> {
-    await this.logcat.loadPersistedTail()
-    this.pushLogState()
-  }
 
   /** Sends the package the Wiper will target, auto-detecting it when unset. */
 
