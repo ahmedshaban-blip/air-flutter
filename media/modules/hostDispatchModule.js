@@ -20,7 +20,7 @@ window.AirFlutterHostDispatchModule = {
                     this.updateUsbDevicesList(message.devices);
                     break;
                 case 'updateNetworkDevices':
-                    this.updateNetworkDevicesList(message.devices);
+                    this.updateNetworkDevicesList(message.devices, message.note);
                     break;
                 case 'addStatusMessage':
                     this.addStatusMessage(message.message, message.type);

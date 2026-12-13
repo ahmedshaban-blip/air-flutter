@@ -158,7 +158,7 @@ class AirFlutterWebview {
             return;
         }
 
-        devicesList.innerHTML = devices.map(device => {
+        devicesList.innerHTML = noteHtml + devices.map(device => {
             const offline = device.status !== 'online' ? 'disabled' : '';
             const controlsActiveMirror = this.mirroringState.isMirroring && this.mirroringState.serial === device.id;
             const shouldTurnDisplayOff = controlsActiveMirror && !this.mirroringState.displayOff;
@@ -227,14 +227,20 @@ class AirFlutterWebview {
         `).join('');
     }
 
-    updateNetworkDevicesList(devices) {
+    updateNetworkDevicesList(devices, note) {
         const devicesList = document.getElementById('networkDevicesList');
         if (!devicesList) {
             return;
         }
 
+        // A missing tool is a note in the section, never a dead refresh.
+        const noteHtml = note
+            ? `<p class="device-note"><i class="fas fa-circle-info"></i><span>${this.escapeHtml(note)}</span>
+                 <button class="btn btn-quiet btn-xs" type="button" data-device-action="setup-guide">Setup guide</button></p>`
+            : '';
+
         if (!devices || devices.length === 0) {
-            devicesList.innerHTML = `
+            devicesList.innerHTML = noteHtml + `
                 <p class="empty"><i class="fas fa-wifi"></i><span>No device found on this network</span></p>
             `;
             return;
@@ -340,6 +346,10 @@ class AirFlutterWebview {
                 button.disabled = true;
                 button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Connecting…';
                 this.sendMessage('connectNetworkDevice', { endpoint });
+            } else if (action === 'setup-guide') {
+                if (typeof window.showTroubleshootingGuide === 'function') {
+                    window.showTroubleshootingGuide();
+                }
             }
         });
     }

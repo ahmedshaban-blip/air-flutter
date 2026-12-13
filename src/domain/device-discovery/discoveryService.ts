@@ -39,6 +39,12 @@ export interface DiscoveryResult {
 
 const LEGACY_PORT = 5555;
 
+/**
+ * Discovery is bounded: the panel's first paint waits for it, so a slow network
+ * must degrade to fewer rows rather than to a spinner that never clears.
+ */
+const MAX_PROBE_ADDRESSES = 64;
+
 export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryResult> {
   const notes: string[] = [];
 
@@ -110,7 +116,7 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
     }
   }
   try {
-    for (const ip of await deps.scanLocalAddresses()) {
+    for (const ip of await withTimeout(deps.scanLocalAddresses().catch(() => []), 2500, [])) {
       if (isIPv4(ip)) {
         candidates.add(ip);
       }
@@ -119,8 +125,15 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
     // A missing scan only narrows the fallback, it does not break the list.
   }
   const sweep: Array<{ ip: string; port: string }> = [];
+  const probeTargets = Array.from(candidates).slice(0, MAX_PROBE_ADDRESSES);
+  if (candidates.size > MAX_PROBE_ADDRESSES) {
+    notes.push(`Probed the first ${MAX_PROBE_ADDRESSES} addresses on the legacy port only.`);
+  }
   const probeResults = await Promise.all(
-    Array.from(candidates).map(async (ip) => ({ ip, open: await deps.isPortOpen(ip, LEGACY_PORT).catch(() => false) }))
+    probeTargets.map(async (ip) => ({
+      ip,
+      open: await withTimeout(deps.isPortOpen(ip, LEGACY_PORT).catch(() => false), 1500, false)
+    }))
   );
   for (const result of probeResults) {
     if (result.open) {
@@ -138,6 +151,10 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
   });
 
   return { devices, notes };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 }
 
 function messageOf(error: unknown): string {

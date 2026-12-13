@@ -70,6 +70,25 @@
     overflow-wrap: anywhere;
 }
 
+.device-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    background: var(--surface-2);
+    color: var(--ink-soft);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.device-note .btn-xs {
+    margin-left: auto;
+}
+
 .device-id .device-facts {
     display: block;
     margin-top: 2px;

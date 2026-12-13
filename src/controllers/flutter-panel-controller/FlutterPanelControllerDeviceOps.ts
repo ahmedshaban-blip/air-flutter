@@ -205,8 +205,18 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
   protected async refreshConnectedDevices() {
     console.log('🔄 FlutterPanelController: refreshConnectedDevices called')
 
+    let adbNote = '';
     try {
-      const deviceList = await this.deviceManager.listDevices();
+      let deviceList: Awaited<ReturnType<typeof this.deviceManager.listDevices>> = [];
+      try {
+        deviceList = await this.deviceManager.listDevices();
+      } catch (adbError) {
+        // Discovery does not need adb: mDNS and ARP still describe the network.
+        // A missing adb becomes a calm line in the section, not a dead refresh.
+        adbNote = `adb was not found, so USB devices and connection state are unavailable. ${
+          adbError instanceof Error ? adbError.message : String(adbError)
+        }`.trim();
+      }
       const discoveredDevices = await this.getDiscoverableNetworkDevices();
       this.usbDevices = deviceList
         .filter(device => device.transport === 'usb')
@@ -238,14 +248,21 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         });
         this.currentPanel.webview.postMessage({
           command: 'updateNetworkDevices',
-          devices: this.networkDevices
+          devices: this.networkDevices,
+          note: adbNote
         });
       }
 
       const onlineDeviceIds = deviceList
         .filter(device => device.state === 'device')
         .map(device => device.id);
-      await this.localhostBridge.refresh(onlineDeviceIds);
+      // The bridge needs adb too, but its state message is what the panel's first
+      // paint waits for: push it whatever happens, or the loading gate never clears.
+      try {
+        await this.localhostBridge.refresh(onlineDeviceIds);
+      } catch (bridgeError) {
+        console.log('Localhost bridge refresh skipped:', bridgeError);
+      }
       this.pushLocalhostBridgeState();
       
       console.log('✅ FlutterPanelController: Device list refreshed successfully');
