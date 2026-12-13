@@ -37,7 +37,7 @@ const EXPECTED_SCRIPT_ORDER = [
 ];
 
 const EXPECTED_LOCAL_CSS_ORDER = [
-  'theme.css', 'components.css', 'modals.css', 'stepper.css', 'compat.css',
+  'theme.css', 'components.css', 'modals.css', 'modals-components.css', 'stepper.css', 'compat.css',
   'signing-key.css', 'asset-assistant.css', 'code-cleanup.css', 'permission-manager.css',
   'app-state.css', 'deep-link-studio.css', 'localhost-bridge.css', 'mcp-hub.css',
   'storage-inspector.css', 'debug-overlays.css', 'mock-gps.css', 'apk-size.css',
@@ -48,7 +48,7 @@ const EXPECTED_LOCAL_CSS_ORDER = [
 // sha256 over the sorted id list, one id per line. 855 ids, one duplicate.
 const EXPECTED_ID_COUNT = 855;
 const EXPECTED_ID_HASH = 'c0ebd759ba104fb8e410a3fc29b98071db5942e3ac43f95b7d403fbb3cfa2d03';
-const EXPECTED_HEAD_HASH = 'd62c7c914fa959f97042e8d1a0192478f9793ef6d2a6da4d5083b2f62c5d1665';
+const EXPECTED_HEAD_HASH = '3baea0becaaca8007fec1fff21b3dbdcd1eb4eccfd708d83f38f381707f85f7f';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.
 const Module = require('module');

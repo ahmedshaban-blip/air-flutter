@@ -18,6 +18,8 @@ export function getPanelDocumentHead(
   const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
   const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
   const modalsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals.css')));
+  // Loaded immediately after modals.css so the moved rules keep their place in the cascade.
+  const modalsComponentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals-components.css')));
   const stepperUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'stepper.css')));
   const compatUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'compat.css')));
   const signingKeyCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'signing-key.css')));
@@ -118,6 +120,7 @@ export function getPanelDocumentHead(
         <link href="${themeUri}" rel="stylesheet">
         <link href="${componentsUri}" rel="stylesheet">
         <link href="${modalsUri}" rel="stylesheet">
+        <link rel="stylesheet" href="${modalsComponentsUri}">
         <link href="${stepperUri}" rel="stylesheet">
         <link href="${compatUri}" rel="stylesheet">
         <link href="${signingKeyCssUri}" rel="stylesheet">
