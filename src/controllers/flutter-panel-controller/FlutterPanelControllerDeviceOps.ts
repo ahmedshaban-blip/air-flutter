@@ -43,11 +43,6 @@ interface Device {
 
 
 
-function afTraceConn(step: string): void {
-  try {
-    require('fs').appendFileSync('/tmp/af-conn-trace.log', `${new Date().toISOString()} ${step}\n`);
-  } catch { /* tracing only */ }
-}
 
 export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelControllerHelpers {
   protected abstract readonly _onMirroringStateChanged: vscode.EventEmitter<any>;
@@ -236,7 +231,6 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       
       // Update the UI
       if (this.currentPanel) {
-        afTraceConn(`posting updateDevices count=${this.connectedDevices.length}`);
         this.currentPanel.webview.postMessage({
           command: 'updateDevices',
           devices: this.connectedDevices
@@ -575,7 +569,6 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       // earns a place in the remembered list.
       await this.rememberConnectedDevice(ipAddress, port);
       this.postStatus(`✅ Connected wirelessly to ${endpoint}.`, 'success');
-      afTraceConn(`connect resolved for ${endpoint}`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.postStatus(`❌ Network connection failed: ${errorMessage}`, 'error');
