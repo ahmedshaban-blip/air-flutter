@@ -72,44 +72,72 @@ No product code was touched, so no pixel, resource or generated file changed.
   `getElementById` reaches only the first. Pinned as-is by
   `test-icon-splash-view-surface.js`; not fixed here because fixing it changes the DOM.
 
-## 3. Splits skipped
+## 3. Splits skipped, then authorized and completed
 
-- **`media/modules/iconSplashModule.js` stops at 557 lines on purpose.** After sixteen
-  splits it holds `initIconSplash` (a single 472-line method that wires every control in
-  the icon and splash studio), `renderIconStudio` (its render counterpart),
-  `generateDensityIcons` and the `ICON_APPEARANCES` constant. What is left is the studio's
-  lifecycle, not a bundle of concerns, so the file is finished: 557 lines, 89% below its
-  5212-line baseline, with thirteen stage modules under `media/modules/iconSplash/`
-  (icon conversion, splash options, icon transforms and appearance, splash preview, dark
-  mode, icon inspection, icon source, splash transform and bake, icon preview drawing,
-  gradient editor, icon export, record hydration, splash studio, icon paint, studio apply,
-  splash source). Breaking `initIconSplash` up would mean rewriting one method body into
-  named bind groups rather than moving a contiguous block: still behaviour-preserving in
-  principle, but a different class of change that needs its own approval, and the Definition
-  of Done allows a documented skip. If it is ever done, do it group by group with the same
-  gate.
+Three splits were recorded here as skipped during waves 2 and 3, because each would have
+changed a method body rather than moved a contiguous block. The user authorized all three on
+the night of 12-13 December. All three are done, each method group through the full gate. What
+the pins now prove, and what they do not, is written out below so nobody reads more into them
+than is there.
 
-- **`src/domain/icon-splash-studio/index.ts` stops at 321 lines on purpose.** After six
-  splits it holds only the orchestration that has to see the whole operation at once:
-  `applyIconStudio`, `prepareSplashStudio` and `validateConvertedIcon`. Everything they call
-  now lives in sibling files - types.ts 490, config-writers.ts 529, native-writers.ts 342,
-  discovery.ts 288, state.ts 204, backups.ts 131, constants.ts 28 - reachable through the
-  chain Service -> Backups -> Native -> Config -> State -> Base. The public class and every
-  method name are unchanged, which is what the domain surface pin checks. Splitting the
-  orchestration further would mean rewriting one method body into call sequences, the same
-  class of change that was declined for `initIconSplash`.
+### `media/modules/iconSplashModule.js`: 5212 -> 193 lines
 
-- **`FlutterPanelController.ts` stops at 1204 lines on purpose.** After three splits it keeps
-  the webview lifecycle and `openFlutterPanel`, a 674-line method whose body is the 169-case
-  message dispatch, plus the small command registration around it. The three bases under it
-  hold the focused concerns: FlutterPanelControllerDelegates 231 (38 handler delegates and the
-  23 handler fields), FlutterPanelControllerHelpers 374 (localhost bridge, flutter CLI
-  wrappers, status reporting, recording) and FlutterPanelControllerDeviceOps 713 (connect,
-  disconnect, refresh, mirroring). The dispatch stays because splitting it means turning the
-  switch into a routing table and moving each case body into a named method - a method-body
-  rewrite rather than a block move, on the one path every webview command goes through. It is
-  left for the user to decide, with `test/test-panel-controller-surface.js` pinning all 169
-  command labels so a future split can prove nothing was dropped.
+`initIconSplash` went from 472 lines to 119 in four named bind groups, one commit each. The
+four bind methods then moved out into `media/modules/iconSplash/iconSplashBindModule.js`
+(`AirFlutterIconSplashBindModule`, 382 lines). The module keeps the studio lifecycle:
+`initIconSplash`, `renderIconStudio`, `generateDensityIcons` and `ICON_APPEARANCES`. Seventeen
+stage modules sit under `media/modules/iconSplash/`.
+
+What the pins prove: the icon-splash module surface pin records 224 methods across 18 files
+and fails on any method it does not record. Regenerating that list from the code in one pass,
+with no hand edits, matches the recorded list exactly in both directions: nothing in the code
+is unrecorded, nothing recorded is missing.
+
+What the move needed: the bind module had to be registered in three places in the same commit -
+`views/panel/panelScriptTags.ts` (uri plus script tag), the `media/air-flutter.js` mixin list,
+and `EXPECTED_SCRIPT_ORDER` in `test/test-panel-html-surface.js`. Nineteen test harnesses also
+load the icon-splash modules by name and mix them in; six of them used a differently named
+`mixin` helper and were missed on the first pass, which the suite caught.
+
+### `src/domain/icon-splash-studio/index.ts`: 2182 -> 17 lines
+
+`applyIconStudio`, `prepareSplashStudio` and `launcherIconsOptionsFor` moved to
+`src/domain/icon-splash-studio/apply.ts` (315 lines) as `IconSplashStudioApply`. The index keeps
+the re-exports. The chain is Service -> Apply -> Backups -> Native -> Config -> State -> Base.
+One supporting change: `ReusableIconPaths` is now exported from `native-writers.ts`.
+
+What the pins prove: the domain surface pin records 31 exported names, 66 service members and
+9 files; every exported name and every service member the baseline had still resolves.
+
+### The dispatch: `FlutterPanelController.ts` 2361 -> 819 lines
+
+The message switch went from 160 cases in one block to 26 grouped dispatchers, one method group
+per commit, each with the full gate. The last step moved those 26 methods into
+`FlutterPanelControllerDispatch.ts` (971 lines): a class that takes the handler instances and
+the controller's own bound methods under their current names, so every arm still reads
+`this.mcpHandler.handleX(...)` and the pin reads the same text it read before the move.
+
+Ten labels stay in the main switch because they are the panel's own lifecycle or the localhost
+bridge: `panelReady`, `selectTab`, `installApk`, `sendText`, `toggleScreenRecording`,
+`disconnectDevice`, the four localhost bridge commands, and `showTroubleshootingGuide`. The
+separate nine-case command-registration switch was never part of this work.
+
+What the pins prove: `test/test-panel-dispatch-table.js` reads every `FlutterPanelController*.ts`
+and, for each label in the baseline table, proves it is routed exactly once, to the same handler,
+with the baseline relative order kept inside its switch block. It prints 160 labels routed, 160
+in 27 switch blocks, 0 in the table. `test/test-panel-controller-surface.js` still pins all 169
+command labels.
+
+What the pins do not prove, stated plainly:
+
+- Order is compared inside each switch block, not across blocks. Moving a group into its own
+  dispatcher keeps that group's internal order, which is what fall-through depends on; the
+  relative order of two different groups is not pinned.
+- A switch in the same file family that routes none of the baseline labels is reported on every
+  run but not asserted. Today that is `FlutterPanelControllerHelpers.ts` with `backToPanel` and
+  `testConnection`, a separate router outside this split's scope.
+- The dispatch pin proves routing, not that a handler still does what it did. That is what the
+  feature suites and the full sweep are for.
 
 ## 4. Follow-ups
 
