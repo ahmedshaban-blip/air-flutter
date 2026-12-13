@@ -28,7 +28,7 @@ const EXPECTED_SCRIPT_ORDER = [
   'recorderModule.js', 'agentScaffoldModule.js', 'compatAuditView.js', 'compatConfigView.js',
   'compatDoctorModule.js', 'signingKeyModule.js', 'assetAssistantModule.js',
   'codeCleanupModule.js', 'permissionManagerModule.js', 'appStateModule.js',
-  'deepLinkStudioModule.js', 'localhostBridgeModule.js', 'mcpHubModule.js', 'mcpHubCompanionModule.js',
+  'deepLinkStudioModule.js', 'localhostBridgeModule.js', 'mcpHubModule.js', 'mcpHubCompanionModule.js', 'mcpHubWizardModule.js',
   'mirrorSetupModule.js', 'storageInspectorModule.js', 'debugOverlaysModule.js',
   'mockGpsModule.js', 'apkSizeModule.js', 'pubHealthModule.js', 'buildRunnerModule.js',
   'splashPreviewModule.js', 'splashOptionsModule.js', 'splashDarkModeModule.js', 'iconStudioTransformModule.js', 'iconInspectionModule.js', 'iconSourceModule.js', 'iconSplashTransformModule.js', 'iconPreviewModule.js', 'iconGradientModule.js', 'iconExportModule.js', 'iconRecordModule.js', 'splashStudioModule.js', 'iconPaintModule.js', 'iconApplyModule.js', 'splashSourceModule.js', 'iconConversionModule.js', 'iconSplashBindModule.js', 'iconSplashModule.js', 'deviceEnvironmentModule.js', 'localizationModule.js',
