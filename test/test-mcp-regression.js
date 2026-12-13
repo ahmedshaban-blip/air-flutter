@@ -16,6 +16,10 @@ const repoRoot = path.join(__dirname, '..');
 const targets = {
   companion: path.join(repoRoot, 'src', 'mcp', 'companionPackage.ts'),
   catalog: path.join(repoRoot, 'src', 'mcp', 'catalog.ts'),
+  // The catalog table is one file per category since the 2026-12-13 split. Probes 4 and 5 break
+  // entries that live in the Device & QA file now, so they mutate it there - same text, same
+  // entry, same expected detection.
+  catalogDeviceQa: path.join(repoRoot, 'src', 'mcp', 'catalog', 'deviceQa.ts'),
   modal: path.join(repoRoot, 'media', 'modules', 'mcpHubModule.js'),
   webview: path.join(repoRoot, 'media', 'air-flutter.js'),
   panelHtml: path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts')
@@ -102,14 +106,14 @@ withInjection(
 
 console.log('[4] Strip the -y flag from a mobile server');
 withInjection(
-  targets.catalog,
+  targets.catalogDeviceQa,
   (s) => s.replace("args: ['-y', '@mobilenext/mobile-mcp@latest'],", "args: ['@mobilenext/mobile-mcp@latest'],"),
   'a missing -y must be caught'
 );
 
 console.log('[5] Rename the companion package');
 withInjection(
-  targets.catalog,
+  targets.catalogDeviceQa,
   (s) => s.replace("packageName: 'marionette_flutter',", "packageName: 'marionette_flutter_WRONG',"),
   'a wrong pub package name must be caught'
 );
