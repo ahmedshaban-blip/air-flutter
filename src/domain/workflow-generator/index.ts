@@ -83,6 +83,7 @@ import { ReleaseMetadataStep } from './releaseMetadataStep'
 import { PlatformArtifactSteps } from './platformArtifactSteps'
 import { DiagnosticsSteps } from './diagnosticsSteps'
 import { capitalize, yamlSingleQuoted } from './text'
+import { getFlutterSdkConfig, getIntegerOption } from './options'
 
 export class WorkflowGenerator {
   private static readonly defaultNdkVersion = '27.3.13750724'
@@ -124,11 +125,11 @@ export class WorkflowGenerator {
     }
 
     const javaVer = this.getJavaVersion(options.javaVersion)
-    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const flutterSdk = getFlutterSdkConfig(options.flutterVersion)
     const androidTools = this.getAndroidToolsConfig(options)
     const mode = options.buildMode || 'release'
-    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
-    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const timeoutMinutes = getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
 
     let buildSteps = ''
     let artifactSteps = ''
@@ -358,9 +359,9 @@ ${failureDiagnosticsSteps}
     }
 
     const mode = options.buildMode || 'release'
-    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
-    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
-    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const timeoutMinutes = getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = getFlutterSdkConfig(options.flutterVersion)
     const flutterCache = options.flutterCache !== false
 
     const flavors: Record<Exclude<WorkflowPlatform, 'android' | 'quality'>, {
@@ -562,9 +563,9 @@ ${signSteps}`
   }
 
   private static generateQualityWorkflow(options: WorkflowOptions, triggerBlock: string): string {
-    const timeoutMinutes = this.getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
-    const retentionDays = this.getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
-    const flutterSdk = this.getFlutterSdkConfig(options.flutterVersion)
+    const timeoutMinutes = getIntegerOption(options.timeoutMinutes, 60, 1, 360, 'Timeout minutes')
+    const retentionDays = getIntegerOption(options.retentionDays, 14, 1, undefined, 'Retention days')
+    const flutterSdk = getFlutterSdkConfig(options.flutterVersion)
     const flutterCache = options.flutterCache !== false
 
     const analyzeFlags = [
@@ -793,9 +794,9 @@ ${commands}
   private static generateGradleMemoryStep(options: WorkflowOptions): string {
     if (!options.limitGradleMemory) return ''
 
-    const heapMb = this.getIntegerOption(options.gradleHeapMb, 2048, 512, 6144, 'Gradle heap')
-    const metaspaceMb = this.getIntegerOption(options.gradleMetaspaceMb, 512, 256, 2048, 'Gradle Metaspace')
-    const workers = this.getIntegerOption(options.gradleWorkers, 2, 1, 4, 'Gradle workers')
+    const heapMb = getIntegerOption(options.gradleHeapMb, 2048, 512, 6144, 'Gradle heap')
+    const metaspaceMb = getIntegerOption(options.gradleMetaspaceMb, 512, 256, 2048, 'Gradle Metaspace')
+    const workers = getIntegerOption(options.gradleWorkers, 2, 1, 4, 'Gradle workers')
     const parallel = options.disableGradleParallel !== false ? 'false' : 'true'
     const daemon = options.disableGradleDaemon !== false ? 'false' : 'true'
 
@@ -841,22 +842,6 @@ ${commands}
     return javaVersion
   }
 
-  private static getFlutterSdkConfig(value?: string): {
-    label: string
-    key: 'channel' | 'flutter-version'
-    value: string
-  } {
-    const raw = (value || 'stable').trim()
-    const channels = ['stable', 'beta', 'dev', 'master']
-    const channel = channels.find(candidate => candidate === raw.toLowerCase())
-    if (channel) {
-      return { label: channel, key: 'channel', value: channel }
-    }
-    if (!/^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(raw)) {
-      throw new Error('Flutter version must be a release tag such as 3.24.0, or a channel: stable, beta, dev, or master.')
-    }
-    return { label: raw, key: 'flutter-version', value: raw }
-  }
 
   private static getNdkVersion(value?: string): string {
     const ndkVersion = value || this.defaultNdkVersion
@@ -948,20 +933,6 @@ ${commands}
     }
   }
 
-  private static getIntegerOption(
-    value: number | undefined,
-    fallback: number,
-    min: number,
-    max: number | undefined,
-    label: string
-  ): number {
-    const resolvedValue = value ?? fallback
-    if (!Number.isInteger(resolvedValue) || resolvedValue < min || (max !== undefined && resolvedValue > max)) {
-      const range = max === undefined ? `at least ${min}` : `between ${min} and ${max}`
-      throw new Error(`${label} must be an integer ${range}.`)
-    }
-    return resolvedValue
-  }
 
   public static generateSecretsGuide(): string {
     return `# 🔐 GitHub Secrets Setup Guide for Android App Signing
