@@ -2,12 +2,15 @@
  * The panel document head.
  *
  * Owns the anti-FOUC critical styling, the dark-mode bootstrap, the ordered local
- * stylesheets and the deferred remote font/CDN links. Extracted verbatim from
- * panelHtml.ts; the generated document must stay byte-identical.
+ * stylesheets and the deferred remote font/CDN links.
+ *
+ * The critical block is deliberately small: only the html/body paint rules that stop a
+ * flash of unstyled content before the stylesheets arrive. Every panel stylesheet is
+ * loaded by the <link> tags below, in cascade order, so inlining the whole bundle here
+ * only made the document heavier without changing what the webview paints.
  */
 import * as vscode from 'vscode';
 import * as path from 'path';
-import * as fs from 'fs';
 
 export function getPanelDocumentHead(
   context: vscode.ExtensionContext,
@@ -76,22 +79,6 @@ export function getPanelDocumentHead(
     'app-identity.css'
   ];
 
-  let embeddedPanelCss = '';
-  for (const fileName of panelCssFiles) {
-    try {
-      const fullPath = path.join(mediaPath, 'css', fileName);
-      if (fs.existsSync(fullPath)) {
-        embeddedPanelCss += `/* --- ${fileName} --- */\n` + fs.readFileSync(fullPath, 'utf8') + '\n';
-      }
-    } catch {}
-  }
-  try {
-    const airCssPath = path.join(mediaPath, 'air-flutter.css');
-    if (fs.existsSync(airCssPath)) {
-      embeddedPanelCss += `/* --- air-flutter.css --- */\n` + fs.readFileSync(airCssPath, 'utf8') + '\n';
-    }
-  } catch {}
-
   return `<!DOCTYPE html>
     <html lang="en">
     <head>
@@ -118,7 +105,6 @@ export function getPanelDocumentHead(
                 color: var(--ink, var(--vscode-editor-foreground, #E4EDF0));
                 font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
             }
-            ${embeddedPanelCss}
         </style>
         <link rel="preload" as="style" href="${themeUri}">
         <link href="${themeUri}" rel="stylesheet">

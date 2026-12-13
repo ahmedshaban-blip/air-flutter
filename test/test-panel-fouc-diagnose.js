@@ -33,13 +33,26 @@ assert.ok(styleMatch, 'FAIL: panelHtml must contain <style id="air-flutter-bundl
 const cssContent = styleMatch[1];
 console.log(`Embedded CSS size in panel <head>: ${cssContent.length} characters`);
 
-// Check critical layout & component rules exist synchronously in <head> <style>
-assert.ok(cssContent.includes('.ff-shell'), 'Embedded CSS must contain .ff-shell');
-assert.ok(cssContent.includes('.ff-masthead'), 'Embedded CSS must contain .ff-masthead');
-assert.ok(cssContent.includes('.ff-tab'), 'Embedded CSS must contain .ff-tab');
-assert.ok(cssContent.includes('.btn-quiet'), 'Embedded CSS must contain .btn-quiet');
-assert.ok(cssContent.includes('.ff-grid'), 'Embedded CSS must contain .ff-grid');
-assert.ok(cssContent.includes('.devices-list'), 'Embedded CSS must contain .devices-list');
+// The critical block stays small and synchronous: only the html/body paint rules that stop a
+// flash of unstyled content before the stylesheets arrive. The full bundle used to be inlined
+// here (193 KB of it), which made every panel document heavier for no visual gain: the head
+// already links every stylesheet, in cascade order, right after this block.
+assert.ok(cssContent.includes('background: var(--vscode-editor-background'),
+  'Embedded CSS must still paint the html background from the editor theme');
+assert.ok(cssContent.includes('font-family'), 'Embedded CSS must still set the body font stack');
+assert.ok(cssContent.length < 2000,
+  `Embedded CSS must stay a critical block, not the whole bundle (it is ${cssContent.length} characters)`);
+
+// The rules that used to be asserted here live in the linked stylesheets, so prove the head
+// still loads them, in order, before it closes.
+const headHtml = panelHtml.slice(0, panelHtml.indexOf('</head>'));
+const linkedFiles = [...headHtml.matchAll(/<link[^>]+href="[^"]*\/media\/(css\/[^"]+|air-flutter\.css)"/g)].map(m => m[1]);
+for (const required of ['css/theme.css', 'css/components.css', 'css/modals.css', 'air-flutter.css']) {
+  assert.ok(linkedFiles.includes(required), `Panel head must link ${required} (it carries rules this document needs)`);
+}
+assert.ok(linkedFiles.indexOf('css/theme.css') < linkedFiles.indexOf('css/components.css'),
+  'theme.css must still be linked before components.css, so the tokens are defined first');
+console.log(`Panel stylesheets linked from the head: ${linkedFiles.length}`);
 
 // 2. Test Sidebar Webview Content
 const sidebarMock = { cspSource: 'vscode-webview-resource:' };
