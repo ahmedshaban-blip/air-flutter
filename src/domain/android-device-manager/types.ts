@@ -28,6 +28,8 @@ export interface NetworkDevice {
   portOpen?: boolean;
   adbState?: 'device' | 'unauthorized' | 'offline' | 'unknown';
   lastConnected?: boolean;
+  /** Listed from the remembered list rather than seen on the network just now. */
+  remembered?: boolean;
 }
 
 export interface CommandResult {

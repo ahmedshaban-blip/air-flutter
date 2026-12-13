@@ -24,6 +24,7 @@ import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
+import { RememberedDevice, RememberedDeviceStore } from '../../domain/remembered-devices';
 
 interface Device {
   id: string;
@@ -43,6 +44,46 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
   protected deviceTools!: DeviceToolsService;
   protected screenMirrorManager!: ScreenMirrorManager;
   protected screenPower = new ScreenPowerService();
+  private rememberedStore?: RememberedDeviceStore;
+
+  /** Built once, against the extension's global state. */
+  protected rememberedDeviceStore(): RememberedDeviceStore {
+    if (!this.rememberedStore) {
+      this.rememberedStore = new RememberedDeviceStore(this.context.globalState, appStateKeys.rememberedDevices());
+    }
+    return this.rememberedStore;
+  }
+
+  /**
+   * Record a device we just connected to, under the most stable identity we can find
+   * for it: its MAC when the network told us, else the mDNS identity discovery gave
+   * it, else the address we used. The address is stored as the last sighting, never
+   * as the key, so tomorrow's connect survives a new lease.
+   */
+  protected async rememberConnectedDevice(ip: string, port: string) {
+    try {
+      const endpoint = `${ip}:${port}`;
+      const discovered: NetworkDevice | undefined = this.networkDevices.find(
+        (device) => device.endpoint === endpoint || (device.ip === ip && device.port === port)
+      );
+      const identity =
+        (discovered?.mac ? `mac:${discovered.mac}` : undefined) ??
+        discovered?.identity ??
+        `adb:${endpoint}`;
+      const name = discovered?.name && discovered.name !== ip ? discovered.name : `${ip}:${port}`;
+      await this.rememberedDeviceStore().remember({
+        identity,
+        name,
+        ip,
+        port,
+        mac: discovered?.mac,
+        vendor: discovered?.vendor
+      });
+    } catch (error) {
+      // Remembering is a convenience: never let it fail a connection that worked.
+      console.log('Could not remember the device:', error);
+    }
+  }
 
   protected async handleConnectDevice(ip: string, port: string) {
     console.log(`🔗 FlutterPanelController: handleConnectDevice called for ${ip}:${port}`)
@@ -93,6 +134,9 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
             });
           }
           
+          // A connection that worked is what makes a device worth remembering.
+          await this.rememberConnectedDevice(ip, port);
+
           // Show success message
           vscode.window.showInformationMessage(result);
           
@@ -228,9 +272,32 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const connectedHosts = new Set(
         this.connectedDevices.map(device => device.id.split(':')[0])
       );
-      this.networkDevices = discoveredDevices.filter(
+      const seenOnNetwork = discoveredDevices.filter(
         device => !connectedHosts.has(device.endpoint.split(':')[0])
       );
+      // A phone we have connected to before is worth showing even when the network is
+      // quiet right now: that is the whole point of remembering it. Rows we already
+      // have from discovery win, so nothing is listed twice.
+      const seenIdentities = new Set(seenOnNetwork.map((device) => device.identity));
+      const seenAddresses = new Set(seenOnNetwork.map((device) => device.ip).filter(Boolean));
+      const rememberedRows: NetworkDevice[] = this.rememberedDeviceStore()
+        .read()
+        .filter((device) => !seenIdentities.has(device.identity))
+        .filter((device) => !device.mac || !seenOnNetwork.some((seen) => seen.mac === device.mac))
+        .filter((device) => !device.ip || !seenAddresses.has(device.ip))
+        .filter((device) => !device.ip || !connectedHosts.has(device.ip))
+        .map((device) => ({
+          id: device.identity,
+          identity: device.identity,
+          name: device.name,
+          endpoint: device.ip ? `${device.ip}:${device.port ?? '5555'}` : '',
+          ip: device.ip,
+          port: device.port,
+          mac: device.mac,
+          vendor: device.vendor,
+          remembered: true
+        }));
+      this.networkDevices = [...seenOnNetwork, ...rememberedRows];
 
       console.log(
         `📱 FlutterPanelController: Found ${this.usbDevices.length} USB and ${this.connectedDevices.length} connected devices`
