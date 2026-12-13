@@ -60,8 +60,8 @@ described below; its other four tests pass.
 | Test | Result | Time | Note |
 |---|---|---|---|
 | `script: test:mcp :: test-mcp-hub` | PASS | 0s | POSIX-only failure: asserts path.isAbsolute() on a Windows fixture path |
-| `script: test:mcp :: test/test-mcp-companion` | PASS | 0s |  |
-| `script: test:mcp :: test/test-mcp-dom` | PASS | 1s |  |
+| `script: test:mcp :: test/test-mcp-companion` | PASS | 1s |  |
+| `script: test:mcp :: test/test-mcp-dom` | PASS | 0s |  |
 | `script: test:mcp :: test/test-mcp-panel-button` | PASS | 3s |  |
 | `script: test:mcp :: test/test-mcp-loadorder` | PASS | 4s |  |
 | `script: test:workflow :: test/test-workflow-generator` | PASS | 0s |  |
@@ -77,19 +77,19 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-preview-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-preview-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-dark-studio` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-launcher-geometry` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-transform-splash` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-visible-window` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 1s |  |
-| `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-corners-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-stop-drag` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-current-assets-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-options-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-launcher-hydration-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-state` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-appearance-dom` | PASS | 1s |  |
+| `script: test:icon-splash :: test/test-icon-splash-appearance-dom` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-appearance-assets` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-config` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-pubspec` | PASS | 0s |  |
@@ -99,7 +99,7 @@ described below; its other four tests pass.
 | `script: test:icon-splash :: test/test-icon-splash-config-target-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-icon-splash-conflict-and-reuse` | PASS | 0s |  |
 | `script: test:icon-splash :: test/test-icon-splash-platform-targets` | PASS | 0s |  |
-| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 2s |  |
+| `script: test:icon-splash :: test/test-icon-splash-platform-availability-dom` | PASS | 1s |  |
 | `script: test:icon-splash :: test/test-panel-tabs-click` | PASS | 2s |  |
 | `script: test:icon-splash :: test/test-icon-splash-studio-surface` | PASS | 0s |  |
 | `script: test:vsix :: test/test-mcp-vsix` | PASS | 0s |  |
@@ -137,10 +137,10 @@ described below; its other four tests pass.
 | `standalone :: test-network-reset-defaults` | PASS | 1s |  |
 | `standalone :: test-network-state-and-permissions` | PASS | 1s |  |
 | `standalone :: test-new-tools-dom` | PASS | 1s |  |
-| `standalone :: test-new-tools-suite` | PASS | 1s |  |
-| `standalone :: test-non-flutter-workspace` | PASS | 0s |  |
-| `standalone :: test-offline-mode-toggle` | PASS | 1s |  |
-| `standalone :: test-panel-fouc-diagnose` | PASS | 1s |  |
+| `standalone :: test-new-tools-suite` | PASS | 0s |  |
+| `standalone :: test-non-flutter-workspace` | PASS | 1s |  |
+| `standalone :: test-offline-mode-toggle` | PASS | 0s |  |
+| `standalone :: test-panel-fouc-diagnose` | PASS | 2s |  |
 | `standalone :: test-panel-html-surface` | PASS | 0s |  |
 | `standalone :: test-panel-nav` | PASS | 2s |  |
 | `standalone :: test-panel-refresh-button` | PASS | 2s |  |
