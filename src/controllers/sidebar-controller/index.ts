@@ -13,6 +13,7 @@ import {
   normalizeMirrorPerformanceProfile,
   MirroringState
 } from '../../domain/mirror-profile'
+import { SidebarToolRunner } from './sidebarToolRunner'
 
 interface SidebarMessage {
   command?: string
@@ -39,6 +40,26 @@ interface SidebarMessage {
  * extension host; the webview only renders and forwards intents.
  */
 export class SidebarController extends SidebarControllerBase {
+  private toolRunner?: SidebarToolRunner
+
+  /** The one-shot tools live in their own file; the host passes the controller's own members. */
+  private get tools(): SidebarToolRunner {
+    if (!this.toolRunner) {
+      this.toolRunner = new SidebarToolRunner({
+        deviceManager: this.deviceManager,
+        deviceTools: this.deviceTools,
+        post: message => this.post(message),
+        pollDeviceInfo: force => this.pollDeviceInfo(force),
+        checkDeviceOfflineState: serial => this.checkDeviceOfflineState(serial),
+        updateMirroringState: state => this.updateMirroringState(state),
+        getLastInfoJson: () => this.lastInfoJson,
+        setLastInfoJson: value => { this.lastInfoJson = value },
+        getLastSimStateJson: () => this.lastSimStateJson,
+        setLastSimStateJson: value => { this.lastSimStateJson = value }
+      })
+    }
+    return this.toolRunner
+  }
 
   register(): vscode.Disposable {
     const provider = vscode.window.registerWebviewViewProvider(
@@ -190,22 +211,22 @@ export class SidebarController extends SidebarControllerBase {
         }
         break
       case 'screenshot':
-        await this.runScreenshot()
+        await this.tools.runScreenshot()
         break
       case 'wakeScreen':
-        await this.runWakeScreen()
+        await this.tools.runWakeScreen()
         break
       case 'toggleScreenPower':
-        await this.runToggleScreenPower()
+        await this.tools.runToggleScreenPower()
         break
       case 'startMirror':
-        await this.runMirror(message.mode, message.audioRoute, message.performanceProfile)
+        await this.tools.runMirror(message.mode, message.audioRoute, message.performanceProfile)
         break
       case 'fixWifi':
-        await this.runFixWifi()
+        await this.tools.runFixWifi()
         break
       case 'resetNetworkDefaults':
-        await this.runResetNetworkDefaults()
+        await this.tools.runResetNetworkDefaults()
         break
       case 'mirror':
         await vscode.commands.executeCommand('airFlutter.startScreenMirroring')
@@ -220,13 +241,13 @@ export class SidebarController extends SidebarControllerBase {
         await vscode.commands.executeCommand('airFlutter.mirrorWirelessDisplay')
         break
       case 'stopMirror':
-        await this.runStopMirror()
+        await this.tools.runStopMirror()
         break
       case 'installApk':
-        await this.runInstallApk()
+        await this.tools.runInstallApk()
         break
       case 'sendText':
-        await this.runSendText()
+        await this.tools.runSendText()
         break
       case 'workflow':
         await vscode.commands.executeCommand('airFlutter.generateWorkflow')
@@ -628,319 +649,14 @@ export class SidebarController extends SidebarControllerBase {
 
   // --- developer tools -----------------------------------------------------
 
-  private async runScreenshot(): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
-      return
-    }
 
-    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-    if (!workspaceRoot) {
-      this.post({ command: 'toolResult', ok: false, message: 'Open a folder to save the image.' })
-      return
-    }
 
-    this.post({ command: 'toolBusy', tool: 'screenshot', busy: true })
-    try {
-      const stamp = new Date()
-        .toISOString()
-        .replace(/[:.]/g, '-')
-        .replace('T', '_')
-        .slice(0, 19)
-      const safeSerial = serial.replace(/[^A-Za-z0-9]/g, '-')
-      const destination = path.join(
-        workspaceRoot,
-        '.air-flutter',
-        'screenshots',
-        `${safeSerial}_${stamp}.png`
-      )
 
-      await this.deviceTools.captureScreenshot(serial, destination)
-      this.post({
-        command: 'toolResult',
-        ok: true,
-        message: 'Screenshot saved.',
-        path: destination
-      })
 
-      const relative = path.relative(workspaceRoot, destination)
-      const selection = await vscode.window.showInformationMessage(
-        `Screenshot saved to ${relative}`,
-        'Open',
-        'Reveal'
-      )
-      if (selection === 'Open') {
-        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(destination))
-      } else if (selection === 'Reveal') {
-        await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(destination))
-      }
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Screenshot failed: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'screenshot', busy: false })
-    }
-  }
 
-  private async runWakeScreen(): Promise<void> {
-    this.post({ command: 'toolBusy', tool: 'wake', busy: true })
-    try {
-      const serial = await vscode.commands.executeCommand<string>('airFlutter.wakeScreen')
-      this.post({
-        command: 'toolResult',
-        ok: true,
-        message: `Screen woken for ${serial}.`
-      })
-      this.lastInfoJson = ''
-      await this.pollDeviceInfo(true)
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Could not wake the screen: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'wake', busy: false })
-    }
-  }
 
-  private async runToggleScreenPower(): Promise<void> {
-    this.post({ command: 'toolBusy', tool: 'wake', busy: true })
-    try {
-      const state = await vscode.commands.executeCommand<MirroringState>('airFlutter.toggleScreenPower')
-      this.updateMirroringState(state)
-      this.lastInfoJson = ''
-      await this.pollDeviceInfo(true)
-      this.post({
-        command: 'toolResult',
-        ok: true,
-        message: state.displayOff ? 'Phone display turned off.' : 'Phone display woken.'
-      })
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Could not change display power: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'wake', busy: false })
-    }
-  }
 
-  private async runMirror(
-    mode?: string,
-    audioRoute?: string,
-    performanceProfile?: string
-  ): Promise<void> {
-    if (!isMirrorAudioRoute(audioRoute) || !isMirrorPerformanceProfile(performanceProfile)) {
-      throw new Error('Choose a valid audio route and mirroring profile.')
-    }
-    let command: string
-    if (mode === 'keyboard') {
-      command = 'airFlutter.mirrorWithKeyboard'
-    } else if (mode === 'standard') {
-      command = 'airFlutter.startScreenMirroring'
-    } else {
-      throw new Error('Unknown mirroring mode.')
-    }
-    await vscode.commands.executeCommand(command, {
-      audioRoute,
-      performanceProfile: normalizeMirrorPerformanceProfile(performanceProfile)
-    })
-    this.post({ command: 'toolResult', ok: true, message: 'Mirroring session launched.' })
-  }
 
-  private async runStopMirror(): Promise<void> {
-    this.post({ command: 'toolBusy', tool: 'stopMirror', busy: true })
-    try {
-      await vscode.commands.executeCommand('airFlutter.stopScreenMirroring')
-      this.post({ command: 'toolResult', ok: true, message: 'Screen mirroring stopped.' })
-      this.lastInfoJson = ''
-      await this.pollDeviceInfo(true)
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Could not stop mirror: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'stopMirror', busy: false })
-    }
-  }
-
-  private async runInstallApk(): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
-      return
-    }
-
-    const files = await vscode.window.showOpenDialog({
-      canSelectMany: false,
-      canSelectFiles: true,
-      canSelectFolders: false,
-      openLabel: 'Install APK to device',
-      filters: { 'Android Package': ['apk'] }
-    })
-
-    if (!files || !files[0]) {
-      return
-    }
-
-    const apkPath = files[0].fsPath
-    const apkName = path.basename(apkPath)
-
-    this.post({ command: 'toolBusy', tool: 'installApk', busy: true })
-    this.post({ command: 'toolResult', ok: true, message: `Installing ${apkName}…` })
-
-    try {
-      await this.deviceTools.installApk(serial, apkPath)
-      this.post({ command: 'toolResult', ok: true, message: `Installed ${apkName} successfully!` })
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Install failed: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'installApk', busy: false })
-    }
-  }
-
-  private async runSendText(): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
-      return
-    }
-
-    const clipboardText = await vscode.env.clipboard.readText()
-    const input = await vscode.window.showInputBox({
-      prompt: 'Enter text to send to active field on phone (or press Enter to send clipboard)',
-      value: clipboardText || '',
-      placeHolder: 'Text to send to phone'
-    })
-
-    if (input === undefined) {
-      return
-    }
-
-    const textToSend = input || clipboardText
-    if (!textToSend) {
-      this.post({ command: 'toolResult', ok: false, message: 'No text provided.' })
-      return
-    }
-
-    this.post({ command: 'toolBusy', tool: 'sendText', busy: true })
-    try {
-      await this.deviceTools.sendText(serial, textToSend)
-      this.post({ command: 'toolResult', ok: true, message: 'Text sent to phone input.' })
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Failed to send text: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'sendText', busy: false })
-    }
-  }
-
-  private async runFixWifi(): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
-      return
-    }
-
-    if (isEmulatorSerial(serial)) {
-      // Restoring wireless ADB is meaningless on an AVD; the tool is hidden for
-      // emulators, so this is defence in depth for a stale/duplicated click.
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: 'Fix Wi-Fi restores wireless ADB and does not apply to an emulator.'
-      })
-      return
-    }
-
-    const confirm = await vscode.window.showWarningMessage(
-      `Re-heal wireless access on ${serial}? The phone reboots and drops off the network for about a minute.`,
-      { modal: true },
-      'Reboot and re-heal'
-    )
-    if (confirm !== 'Reboot and re-heal') {
-      return
-    }
-
-    this.post({ command: 'toolBusy', tool: 'wifi', busy: true })
-    try {
-      const endpoint = await this.deviceTools.healWifi(serial, message =>
-        this.post({ command: 'toolProgress', tool: 'wifi', message })
-      )
-      this.post({
-        command: 'toolResult',
-        ok: true,
-        message: `Wireless access restored on ${endpoint}.`,
-        path: endpoint
-      })
-      await vscode.commands.executeCommand('airFlutter.openFlutterPanel')
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Wi-Fi heal failed: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'wifi', busy: false })
-    }
-  }
-
-  /**
-   * Restore the device's network to its own defaults from the sidebar. Uses the
-   * same shared implementation as the Network & Screen State Lab so both surfaces
-   * can never drift. Targets the active serial, phone or emulator.
-   */
-  private async runResetNetworkDefaults(): Promise<void> {
-    const serial = await this.deviceTools.listConnectedSerial()
-    if (!serial) {
-      this.post({ command: 'toolResult', ok: false, message: 'No online phone found.' })
-      return
-    }
-
-    this.post({ command: 'toolBusy', tool: 'restoreNetwork', busy: true })
-    try {
-      const adb = await this.deviceManager.getADBExecutable()
-      const { failedSteps } = await NetworkManager.restoreDefaults(adb, serial)
-
-      // Re-read immediately so the sidebar reflects the restored state.
-      this.lastSimStateJson = ''
-      await this.checkDeviceOfflineState(serial)
-
-      if (failedSteps.length === 0) {
-        this.post({ command: 'toolResult', ok: true, message: 'Network restored to defaults.' })
-      } else {
-        const detail = Array.from(new Set(failedSteps)).join(', ')
-        this.post({
-          command: 'toolResult',
-          ok: false,
-          message: `Partly restored — check: ${detail}`
-        })
-      }
-    } catch (error) {
-      this.post({
-        command: 'toolResult',
-        ok: false,
-        message: `Restore failed: ${error instanceof Error ? error.message : String(error)}`
-      })
-    } finally {
-      this.post({ command: 'toolBusy', tool: 'restoreNetwork', busy: false })
-    }
-  }
 
   // --- webview plumbing ----------------------------------------------------
 
