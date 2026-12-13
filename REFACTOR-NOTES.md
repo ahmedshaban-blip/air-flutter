@@ -408,3 +408,20 @@ Remaining in this file: the config review block (`collectConfig`, `validateConfi
 and the wizard stepper plus prerequisite check (`goToStep`, `next`, `prev`, `updateFoot`,
 `checkPrerequisites`, `showPrerequisiteResult`, `submit`, `onWriteDone`) are the next two slices,
 ~250 lines together. Each needs the same three-line wiring and the same two test-list edits.
+
+Second slice, same session:
+
+| file | lines | what moved |
+| --- | --- | --- |
+| `mcpHubModule.js` | 612 | the modal shell, the pickers, the renderers, and the shared helpers `sendMessage`, `showToast`, `escape` |
+| `mcpHubCompanionModule.js` | 163 | the companion flow |
+| `mcpHubWizardModule.js` | 314 | `collectConfig`, `validateConfig`, `renderReview`, `goToStep`, `next`, `prev`, `updateFoot`, `checkPrerequisites`, `showPrerequisiteResult`, `submit`, `onWriteDone` |
+
+`sendMessage`, `showToast` and `escape` stay in the core file on purpose: they are the modal's
+shared utilities, not part of any one flow, and every mixin uses them through `this`.
+
+The whole modal is now three mixin modules and one wiring point each. Total 1066 -> 1089 across
+three files, which is the honest number: a split adds import headers and class wrappers, it does not
+shrink the code. What it buys is that no single file carries three unrelated flows.
+
+Wave 4 is complete: catalog, wizard, adapters, modal.
