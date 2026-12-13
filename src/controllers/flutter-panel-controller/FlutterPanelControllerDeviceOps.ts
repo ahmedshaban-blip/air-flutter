@@ -428,6 +428,9 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const [ipAddress, port] = endpoint.split(':');
       await this.context.globalState.update(appStateKeys.lastUsedIP(), ipAddress);
       await this.context.globalState.update(appStateKeys.lastUsedPort(), port);
+      // This is the Connect button on a discovered row, so it is the moment a phone
+      // earns a place in the remembered list.
+      await this.rememberConnectedDevice(ipAddress, port);
       this.postStatus(`✅ Connected wirelessly to ${endpoint}.`, 'success');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
