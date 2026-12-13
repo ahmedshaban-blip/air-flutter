@@ -6,6 +6,7 @@ import { ADBBaseController } from '../adb-controller/ADBBaseController';
 import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceOps';
 import { FlutterPanelControllerCommands } from './FlutterPanelControllerCommands';
 import { FlutterPanelControllerAppStateOps } from './FlutterPanelControllerAppStateOps';
+import { FlutterPanelControllerPaths } from './FlutterPanelControllerPaths';
 import { ADBConnection } from '../../domain/adb-wrapper';
 import * as appStateKeys from '../../config/global-state-keys';
 import { ConsoleInterface } from '../../domain/console/console-interface';
@@ -71,7 +72,7 @@ interface Device {
 
 // FlutterCommand interface removed - using direct command mapping
 
-export class FlutterPanelController extends FlutterPanelControllerAppStateOps {
+export class FlutterPanelController extends FlutterPanelControllerPaths {
   protected screenRecorder = new ScreenRecorder();
   protected recordingTimer?: NodeJS.Timeout;
   protected readonly _onRecordingStateChanged = new vscode.EventEmitter<{ isRecording: boolean; duration: number }>();
@@ -555,39 +556,4 @@ export class FlutterPanelController extends FlutterPanelControllerAppStateOps {
     return getPanelWebviewContent(this.context, panel, this.extensionVersion);
   }
 
-  protected getInitialProjectPath(): string {
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-    if (workspaceFolders && workspaceFolders.length > 0) {
-      for (const folder of workspaceFolders) {
-        if (fs.existsSync(path.join(folder.uri.fsPath, 'pubspec.yaml'))) {
-          return folder.uri.fsPath;
-        }
-      }
-      for (const folder of workspaceFolders) {
-        const nested = this.findNestedFlutterProject(folder.uri.fsPath, 3);
-        if (nested) {
-          return nested;
-        }
-      }
-      return workspaceFolders[0].uri.fsPath;
-    }
-    return '';
-  }
-
-  private findNestedFlutterProject(dir: string, depth = 3): string | null {
-    if (depth < 0 || !fs.existsSync(dir)) return null;
-    if (fs.existsSync(path.join(dir, 'pubspec.yaml'))) return dir;
-    try {
-      const entries = fs.readdirSync(dir, { withFileTypes: true });
-      for (const e of entries) {
-        if (e.isDirectory() && !['.git', 'node_modules', 'build', '.dart_tool', '.vscode', 'ios', 'android', 'windows', 'linux', 'macos', 'web'].includes(e.name)) {
-          const sub = this.findNestedFlutterProject(path.join(dir, e.name), depth - 1);
-          if (sub) return sub;
-        }
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
 }
