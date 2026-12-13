@@ -809,6 +809,11 @@ window.airFlutterApp = airFlutter;
 
 airFlutter.sendMessage('panelReady', {});
 
+// Hydration can post the device lists before these listeners exist, and a dropped
+// message leaves the panel showing its static markup until the user hits Refresh.
+// Ask again now that the handlers are attached.
+airFlutter.refreshDevices();
+
 // Refresh when the panel regains focus.
 window.addEventListener('focus', () => {
     setTimeout(() => {
