@@ -267,7 +267,7 @@ export abstract class FlutterPanelControllerHelpers extends FlutterPanelControll
 
   protected async buildAAB() {
     console.log('📦 FlutterPanelController: buildAAB called')
-    await this.handleFlutterCommand('buildAppBundle');
+    await this.handleFlutterCommand('buildAAB');
   }
 
   protected async buildAABDirect() {
