@@ -42,14 +42,11 @@ export class AndroidDeviceManager {
       runAdb: (args, timeoutMs) => this.runADB(args, timeoutMs),
       runHost: (command, args) => this.runHostCommand(command, args),
       isPortOpen: (host, port) => this.isTCPPortOpen(host, port),
-      scanLocalAddresses: async () => {
-        try {
-          const found = await findLocalDevices();
-          return found.map(device => device.ip).filter(ip => this.isValidIPv4(ip));
-        } catch {
-          return [];
-        }
-      },
+      // No subnet sweep. findLocalDevices() opens a TCP socket to every address in
+      // the interface's subnet at once: 254 on a home /24, 65,533 on a /16, which
+      // floods the extension host and aborts VS Code. mDNS and the ARP table are the
+      // sources; discovery never fans out across the network.
+      scanLocalAddresses: async () => [],
       lastConnectedIdentity: this.storage.get<string>(globalStateKeys.lastUsedIdentity())
     });
   }

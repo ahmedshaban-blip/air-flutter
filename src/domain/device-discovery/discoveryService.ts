@@ -107,44 +107,13 @@ export async function discoverDevices(deps: DiscoveryDeps): Promise<DiscoveryRes
     notes.push(`adb not usable: ${messageOf(error)}`);
   }
 
-  // 4. The legacy fixed port, only as a fallback signal. Candidates are the
-  //    addresses we can already see plus whatever a local scan returns.
-  const candidates = new Set<string>();
-  for (const ip of arp.keys()) {
-    if (isIPv4(ip)) {
-      candidates.add(ip);
-    }
-  }
-  try {
-    for (const ip of await withTimeout(deps.scanLocalAddresses().catch(() => []), 2500, [])) {
-      if (isIPv4(ip)) {
-        candidates.add(ip);
-      }
-    }
-  } catch {
-    // A missing scan only narrows the fallback, it does not break the list.
-  }
-  const sweep: Array<{ ip: string; port: string }> = [];
-  const probeTargets = Array.from(candidates).slice(0, MAX_PROBE_ADDRESSES);
-  if (candidates.size > MAX_PROBE_ADDRESSES) {
-    notes.push(`Probed the first ${MAX_PROBE_ADDRESSES} addresses on the legacy port only.`);
-  }
-  const probeResults = await Promise.all(
-    probeTargets.map(async (ip) => ({
-      ip,
-      open: await withTimeout(deps.isPortOpen(ip, LEGACY_PORT).catch(() => false), 1500, false)
-    }))
-  );
-  for (const result of probeResults) {
-    if (result.open) {
-      sweep.push({ ip: result.ip, port: String(LEGACY_PORT) });
-    }
-  }
-
+  // 4. The legacy fixed port is not probed. A port sweep means a socket per address
+  //    on the subnet, which is unbounded on anything wider than a /24 and has taken
+  //    the extension host down. mDNS carries the real port; ARP carries the hosts.
   const devices = mergeDiscoveredDevices({
     mdns,
     adb,
-    sweep,
+    sweep: [],
     arp,
     hostnames: new Map(),
     lastConnectedIdentity: deps.lastConnectedIdentity
