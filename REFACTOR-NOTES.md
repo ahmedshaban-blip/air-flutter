@@ -545,3 +545,20 @@ The panel head pin caught the change and refused it, which is what it is for. Be
 hash I proved the difference was exactly the new `<link>`: removing that one line from the generated
 head reproduces the previous hash, `d62c7c91...`, exactly. That is the standard for touching a
 recorded hash - show that the diff is the intended one, then record it.
+
+### The wiring mistake this split exposed
+
+`modals-components.css` was committed wired into the panel's `<link>` tags but **not** into
+`panelCssFiles`, the list the panel also concatenates into `<style id="air-flutter-bundled-css">`.
+That matters more than it sounds: the DOM suites (`test-app-identity-dom.js`, `test-mcp-dom.js`)
+strip every `<link rel="stylesheet">` before running, so the bundle is the only stylesheet path they
+exercise. The moved rules were present for a real browser through the link and absent from every DOM
+test, and no test noticed because none of them asserts a computed style from that block.
+
+Both split stylesheets are now in the bundle list as well as the link list, each immediately after
+its parent file. The general rule, added to the gate checklist: when a CSS file is split, wire the
+new file into **both** load paths, and confirm by reading the generated bundle, not just the head.
+
+`media/css/icon-splash.css` then split the same way: 1527 -> 1060, with the 467-line tail in
+`icon-splash-assets.css`. Tail split again, so the cascade order is unchanged, and the head-and-tail
+concatenation is byte-identical to the original file.
