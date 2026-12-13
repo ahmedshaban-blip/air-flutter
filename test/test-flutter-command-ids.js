@@ -129,11 +129,12 @@ function makeController() {
   console.log(`  ✅ executing the switch for all ${callSites.size} forwarded ids never hits "Unknown command"`);
 
   // the id Build App Bundle forwards must build an app bundle, not an apk
+  // (the build-mode flag comes from airFlutter.defaultBuildMode, unset here, so --debug)
   calls.tasks.length = 0;
   await makeController().handleFlutterCommand('buildAAB');
   assert.strictEqual(calls.tasks.length, 1, 'buildAAB must start exactly one task');
-  assert.strictEqual(calls.tasks[0].command, 'flutter build appbundle',
-    `buildAAB must run "flutter build appbundle", not "${calls.tasks[0].command}"`);
+  assert.strictEqual(calls.tasks[0].command, 'flutter build appbundle --debug',
+    `buildAAB must run "flutter build appbundle --debug", not "${calls.tasks[0].command}"`);
   console.log(`  ✅ buildAAB starts: ${calls.tasks[0].command}`);
 
   // and every other id that runs a CLI command still runs the right one
@@ -143,8 +144,8 @@ function makeController() {
     upgradePackages: 'flutter pub upgrade',
     cleanProject: 'flutter clean',
     runApp: 'flutter run',
-    buildAPK: 'flutter build apk',
-    buildAAB: 'flutter build appbundle'
+    buildAPK: 'flutter build apk --debug',
+    buildAAB: 'flutter build appbundle --debug'
   };
   for (const [id, command] of Object.entries(expected)) {
     calls.tasks.length = 0;

@@ -7,6 +7,7 @@
  * (including the dispatch wiring in the constructor) keeps working unchanged.
  */
 
+import * as vscode from 'vscode';
 import { FlutterPanelControllerDeviceOps } from './FlutterPanelControllerDeviceOps';
 import { runVisibleTask } from '../../infra/vscode/run-visible-task';
 
@@ -41,11 +42,11 @@ export abstract class FlutterPanelControllerCommands extends FlutterPanelControl
           commandName = 'Run Flutter App';
           break;
         case 'buildAPK':
-          commandToExecute = 'flutter build apk';
+          commandToExecute = `flutter build apk ${this.defaultBuildModeFlag()}`;
           commandName = 'Build APK';
           break;
         case 'buildAAB':
-          commandToExecute = 'flutter build appbundle';
+          commandToExecute = `flutter build appbundle ${this.defaultBuildModeFlag()}`;
           commandName = 'Build AAB';
           break;
         case 'installApk':
@@ -108,6 +109,19 @@ export abstract class FlutterPanelControllerCommands extends FlutterPanelControl
         });
       }
     }
+  }
+
+  /**
+   * The build-mode flag the panel's Build APK and Build App Bundle run with, taken from
+   * airFlutter.defaultBuildMode. This is the path the registered airFlutter.buildAPK and
+   * airFlutter.buildAppBundle commands reach; the setting is declared with a default of "debug",
+   * and an unset or invalid value falls back to it rather than emitting a flag flutter rejects.
+   */
+  protected defaultBuildModeFlag(): string {
+    const modes = ['debug', 'profile', 'release'];
+    const configured = vscode.workspace.getConfiguration('airFlutter').get<string>('defaultBuildMode');
+    const mode = configured && modes.includes(configured) ? configured : 'debug';
+    return `--${mode}`;
   }
 
   protected shouldTrackOperation(command: unknown): command is string {

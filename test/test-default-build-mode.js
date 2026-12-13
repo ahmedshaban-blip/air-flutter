@@ -1,41 +1,55 @@
 /**
- * Default build mode - pins that airFlutter.defaultBuildMode drives the build-mode quick pick.
+ * Default build mode - pins that airFlutter.defaultBuildMode reaches the command a user actually
+ * runs, on the panel path that is registered.
  *
- * The setting is declared in package.json with a default of "debug" and, before this test, was
- * read nowhere: selectBuildMode always opened the picker with the same three plain strings and no
- * pre-selection. The test drives the compiled controller with a fake `vscode` module, so it proves
- * the real method's behaviour rather than the shape of its source:
+ * The first version of this test drove FlutterCommandsController.selectBuildMode, which reads the
+ * setting correctly but sits in a controller whose onInit registers no commands at all: it is dead
+ * code. A test that passes against dead code proves nothing, so this one drives the registered
+ * path end to end:
  *
- *   1. a configured mode is the item the picker opens on, and is what the picker returns;
- *   2. an unset value falls back to the declared default, "debug";
- *   3. an invalid value falls back the same way instead of breaking the picker;
- *   4. the three mode labels the build commands forward are unchanged.
+ *   airFlutter.buildAPK / airFlutter.buildAppBundle  (registered in
+ *   FlutterPanelControllerCommandRegistration.ts) -> buildAPK()/buildAAB() -> handleFlutterCommand
+ *   -> runVisibleTask('Build APK', 'flutter build apk --<mode>')
+ *
+ * It asserts on the command string that would be executed, and it also pins that the registration
+ * still points at those handlers, so the path cannot quietly go dead again.
  */
 const assert = require('assert');
+const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 
 const repoRoot = process.cwd();
+const controllerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller');
 
-// --- fake vscode -------------------------------------------------------------------------
-const state = { configured: undefined, picked: null, offered: null, placeholder: null };
+// --- the registered path is the panel controller's, not the dead flutter-controller's ---------
+const registration = fs.readFileSync(path.join(controllerDir, 'FlutterPanelControllerCommandRegistration.ts'), 'utf8');
+assert.ok(/registerCommand\('airFlutter\.buildAPK',[^\n]*this\.buildAPK\(\)/.test(registration),
+  'airFlutter.buildAPK must still be registered and must still call this.buildAPK()');
+assert.ok(/registerCommand\('airFlutter\.buildAppBundle',[^\n]*this\.buildAAB\(\)/.test(registration),
+  'airFlutter.buildAppBundle must still be registered and must still call this.buildAAB()');
+
+const deadController = fs.readFileSync(path.join(repoRoot, 'src', 'controllers', 'flutter-controller', 'index.ts'), 'utf8');
+const deadRegistrations = [...deadController.matchAll(/registerCommand\(/g)].length;
+assert.strictEqual(deadRegistrations, 0,
+  'FlutterCommandsController is expected to register nothing; if it starts registering commands, this test and the panel path need reviewing');
+
+console.log('🧪 Testing airFlutter.defaultBuildMode on the registered build path...');
+console.log('  ✅ airFlutter.buildAPK and airFlutter.buildAppBundle are registered against the panel handlers');
+
+// --- fake vscode, and a controller instance carrying the panel handlers ----------------------
+const state = { configured: undefined, tasks: [], errors: [] };
 
 const fakeVscode = {
   window: {
-    showQuickPick: async (items, options) => {
-      state.offered = items;
-      state.placeholder = options && options.placeHolder;
-      if (state.picked === null) return undefined;
-      if (typeof state.picked === 'number') return items[state.picked];
-      return items.find((item) => (item.label || item) === state.picked);
-    },
-    showInformationMessage: () => undefined,
-    showErrorMessage: () => undefined,
-    showWarningMessage: () => undefined,
-    createTerminal: () => ({ show: () => {}, sendText: () => {} }),
-    withProgress: async (_options, task) => task({ report: () => {} })
+    withProgress: async (_options, task) => task({ report: () => {} }),
+    showErrorMessage: (message) => { state.errors.push(message); return Promise.resolve(undefined); },
+    showInformationMessage: () => Promise.resolve(undefined),
+    showWarningMessage: () => Promise.resolve(undefined),
+    createTerminal: () => ({ show: () => {}, sendText: () => {} })
   },
   workspace: {
+    workspaceFolders: undefined,
     getConfiguration: (section) => ({
       get: (key) => {
         assert.strictEqual(section, 'airFlutter', 'the setting is read from the airFlutter section');
@@ -54,75 +68,78 @@ const fakeVscode = {
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'vscode') return fakeVscode;
+  if (/run-visible-task$/.test(request)) {
+    return { runVisibleTask: async (title, command, cwd) => { state.tasks.push({ title, command, cwd }); } };
+  }
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const { FlutterCommandsController } = require(path.join(repoRoot, 'out', 'controllers', 'flutter-controller', 'index.js'));
+const { FlutterPanelControllerCommands } = require(path.join(repoRoot, 'out', 'controllers', 'flutter-panel-controller', 'FlutterPanelControllerCommands.js'));
 
-// --- helpers ----------------------------------------------------------------------------
-const MODES = ['debug', 'profile', 'release'];
-
-async function pickWith(configured, pick) {
-  state.configured = configured;
-  state.picked = pick;
-  state.offered = null;
-  const controller = new FlutterCommandsController({ subscriptions: [] });
-  const mode = await controller.selectBuildMode();
-  return { mode, offered: state.offered, placeholder: state.placeholder };
+function makeController() {
+  const controller = Object.create(FlutterPanelControllerCommands.prototype);
+  controller.currentPanel = { webview: { postMessage: () => {} } };
+  controller.extensionVersion = 'test';
+  controller.showErrorMessage = (message) => state.errors.push(message);
+  controller.showSuccessMessage = () => {};
+  controller.getInitialProjectPath = () => repoRoot;
+  controller.installApkToDevice = async () => {};
+  controller.sendTextToDevice = async () => {};
+  return controller;
 }
 
-console.log('🧪 Testing airFlutter.defaultBuildMode in the build-mode picker...');
+async function run(id, configured) {
+  state.configured = configured;
+  state.tasks.length = 0;
+  state.errors.length = 0;
+  await makeController().handleFlutterCommand(id);
+  assert.deepStrictEqual(state.errors, [], `handleFlutterCommand('${id}') reported an error: ${state.errors.join(' | ')}`);
+  assert.strictEqual(state.tasks.length, 1, `handleFlutterCommand('${id}') must start exactly one task`);
+  return state.tasks[0].command;
+}
 
 (async () => {
-  let checks = 0;
+  const cases = [
+    ['buildAPK', 'flutter build apk'],
+    ['buildAAB', 'flutter build appbundle']
+  ];
 
-  // 1. a configured mode is offered first, labelled default, and is what the picker returns
-  for (const configured of MODES) {
-    const { mode, offered, placeholder } = await pickWith(configured, 0);
-    assert.deepStrictEqual(offered.map((item) => item.label), [configured, ...MODES.filter((m) => m !== configured)],
-      `configured "${configured}" must be offered first, the other two after it`);
-    assert.strictEqual(offered[0].description, 'default', 'the pre-selected item is labelled default');
-    assert.strictEqual(offered.slice(1).filter((item) => item.description).length, 0,
-      'only the default carries the label');
-    assert.strictEqual(mode, configured, `picking the pre-selected item returns "${configured}"`);
-    assert.strictEqual(placeholder, 'Select build mode', 'the placeholder is unchanged');
-    checks += 1;
-    console.log(`  ✅ defaultBuildMode="${configured}": offered first, labelled default, returns "${mode}"`);
+  // 1. every configured mode reaches the command, for both builds
+  for (const [id, base] of cases) {
+    for (const mode of ['debug', 'profile', 'release']) {
+      const command = await run(id, mode);
+      assert.strictEqual(command, `${base} --${mode}`,
+        `with defaultBuildMode="${mode}", ${id} must run "${base} --${mode}", not "${command}"`);
+    }
+    console.log(`  ✅ ${id}: debug, profile and release all reach the command`);
   }
 
   // 2. an unset value falls back to the declared default
-  const unset = await pickWith(undefined, 0);
-  assert.strictEqual(unset.offered[0].label, 'debug', 'unset falls back to the declared default, debug');
-  assert.strictEqual(unset.mode, 'debug', 'and picking it builds in debug');
-  checks += 1;
+  for (const [id, base] of cases) {
+    assert.strictEqual(await run(id, undefined), `${base} --debug`,
+      `${id} must fall back to the declared default, debug`);
+  }
   console.log('  ✅ unset falls back to the declared default "debug"');
 
-  // 3. an invalid value falls back the same way instead of breaking the picker
-  for (const invalid of ['banana', '', 'Release', 'release ', null]) {
-    const result = await pickWith(invalid, 0);
-    assert.deepStrictEqual(result.offered.map((item) => item.label), MODES,
-      `invalid value ${JSON.stringify(invalid)} must still offer the three modes in order`);
-    assert.strictEqual(result.offered[0].label, 'debug', `invalid value ${JSON.stringify(invalid)} falls back to debug`);
-    assert.strictEqual(result.mode, 'debug', 'and the picker still returns a usable mode');
-    checks += 1;
+  // 3. invalid values fall back the same way, and never emit a flag flutter would reject
+  for (const invalid of ['banana', '', 'Release', 'release ', 'fast', null]) {
+    for (const [id, base] of cases) {
+      assert.strictEqual(await run(id, invalid), `${base} --debug`,
+        `${id} must fall back to debug for ${JSON.stringify(invalid)}`);
+    }
   }
-  console.log('  ✅ invalid or empty values fall back to "debug" and the picker still works');
+  console.log('  ✅ invalid or empty values fall back to "debug"');
 
-  // 4. cancelling still returns nothing, so buildAPK/buildAppBundle abort as before
-  const cancelled = await pickWith('release', null);
-  assert.strictEqual(cancelled.mode, undefined, 'cancelling the picker returns undefined');
-  checks += 1;
-  console.log('  ✅ cancelling the picker still returns undefined');
+  // 4. the flag is always one of the three flutter accepts
+  for (const [id] of cases) {
+    const command = await run(id, 'release');
+    const flag = command.split(' ').pop();
+    assert.ok(['--debug', '--profile', '--release'].includes(flag), `unexpected flag ${flag}`);
+  }
+  console.log('  ✅ the emitted flag is always one flutter accepts');
 
-  // 5. the labels the build commands forward are unchanged
-  const { offered } = await pickWith('release', 0);
-  assert.deepStrictEqual(offered.map((item) => item.label).sort(), [...MODES].sort(),
-    'the picker offers exactly debug, profile and release');
-  checks += 1;
-  console.log('  ✅ the three build-mode labels are unchanged');
-
-  console.log(`\n✅ default build mode pinned (${checks} checks)`);
   Module._load = originalLoad;
+  console.log('\n✅ default build mode pinned on the registered path');
 })().catch((error) => {
   console.error('❌ default build mode test failed');
   console.error(error);
