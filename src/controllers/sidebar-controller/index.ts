@@ -17,23 +17,8 @@ import { SidebarToolRunner } from './sidebarToolRunner'
 import { SidebarWipeTools } from './sidebarWipeTools'
 import { SidebarLocalhostBridgeTools } from './sidebarLocalhostBridgeTools'
 import { SidebarLogcatTools } from './sidebarLogcatTools'
+import { SidebarMessageHandler, SidebarMessage } from './sidebarMessageHandler'
 
-interface SidebarMessage {
-  command?: string
-  id?: string
-  url?: string
-  serial?: string
-  filter?: string
-  query?: string
-  text?: string
-  priority?: LogPriority
-  operation?: WipeOperation
-  packageId?: string
-  port?: number
-  mode?: string
-  audioRoute?: string
-  performanceProfile?: string
-}
 
 /**
  * The sidebar view under the Air Flutter activity-bar icon.
@@ -44,6 +29,44 @@ interface SidebarMessage {
  */
 export class SidebarController extends SidebarControllerBase {
   private toolRunner?: SidebarToolRunner
+
+  private messageRunner?: SidebarMessageHandler
+
+  /** The 50-command switch lives in its own file; this passes the controller's own members in. */
+  private get messages(): SidebarMessageHandler {
+    if (!this.messageRunner) {
+      this.messageRunner = new SidebarMessageHandler({
+        post: message => this.post(message),
+        pollDeviceInfo: force => this.pollDeviceInfo(force),
+        pushLogState: () => this.pushLogState(),
+        pushLocalhostBridgeState: () => this.pushLocalhostBridgeState(),
+        pushWipeState: () => this.pushWipeState(),
+        updateMirroringState: state => this.updateMirroringState(state),
+        updateOfflineState: isOffline => this.updateOfflineState(isOffline),
+        refreshLocalhostBridge: () => this.refreshLocalhostBridge(),
+        openCompatDoctorInPanel: () => this.openCompatDoctorInPanel(),
+        getTools: () => this.tools,
+        getWipeTools: () => this.wipeTools,
+        getLogcatTools: () => this.logcatTools,
+        getBridgeTools: () => this.bridgeTools,
+        logcat: this.logcat,
+        getView: () => this.view,
+        getLastInfoJson: () => this.lastInfoJson,
+        setLastInfoJson: value => { this.lastInfoJson = value },
+        getLastMirroringState: () => this.lastMirroringState,
+        setLastMirroringState: value => { this.lastMirroringState = value },
+        getLastOfflineState: () => this.lastOfflineState,
+        setLastOfflineState: value => { this.lastOfflineState = value },
+        getLastRecordingState: () => this.lastRecordingState,
+        setLastRecordingState: value => { this.lastRecordingState = value },
+        getLastWipePackage: () => this.lastWipePackage,
+        setLastWipePackage: value => { this.lastWipePackage = value },
+        getPriority: () => this.priority,
+        setPriority: value => { this.priority = value }
+      })
+    }
+    return this.messageRunner
+  }
 
   private logcatRunner?: SidebarLogcatTools
 
@@ -181,7 +204,7 @@ export class SidebarController extends SidebarControllerBase {
         this.post({ command: 'sidebarOperation', loading: true, operation: message.command })
       }
       try {
-        await this.handleMessage(message)
+        await this.messages.handleMessage(message)
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error)
         this.post({ command: 'toolResult', ok: false, message: text })
@@ -212,189 +235,6 @@ export class SidebarController extends SidebarControllerBase {
     ].includes(command)
   }
 
-  private async handleMessage(message: SidebarMessage): Promise<void> {
-    switch (message.command) {
-      case 'run':
-        if (message.id) {
-          await vscode.commands.executeCommand(message.id)
-        }
-        break
-      case 'open':
-        if (message.url) {
-          await vscode.env.openExternal(vscode.Uri.parse(message.url))
-        }
-        break
-      case 'ready':
-        await this.pollDeviceInfo(true)
-        this.pushLogState()
-        this.pushWipeState()
-        this.pushLocalhostBridgeState()
-        this.view?.webview.postMessage({
-          command: 'recordingState',
-          isRecording: this.lastRecordingState.isRecording,
-          duration: this.lastRecordingState.duration
-        })
-        this.updateMirroringState(this.lastMirroringState)
-        this.updateOfflineState(this.lastOfflineState)
-        break
-      case 'refreshInfo':
-        this.lastInfoJson = ''
-        await this.pollDeviceInfo(true)
-        break
-      case 'startLogcat':
-        await this.logcatTools.startLogcat(message.priority)
-        break
-      case 'stopLogcat':
-        this.logcat.stop()
-        this.pushLogState()
-        break
-      case 'setPriority':
-        // Restart in place so the new priority takes effect immediately.
-        if (this.logcat.isRunning) {
-          await this.logcatTools.startLogcat(message.priority)
-        } else {
-          this.priority = message.priority === 'verbose' ? 'verbose' : DEFAULT_LOG_PRIORITY
-          this.pushLogState()
-        }
-        break
-      case 'applyFilter':
-      case 'clearLog':
-        // Filtering and clearing are view concerns; the host just acknowledges.
-        break
-      case 'copyLog':
-        await vscode.env.clipboard.writeText(message.text ?? '')
-        this.post({ command: 'toolResult', ok: true, message: 'Log copied to clipboard.' })
-        break
-      case 'openLogFile':
-        if (this.logcat.logFilePath) {
-          const document = await vscode.workspace.openTextDocument(this.logcat.logFilePath)
-          await vscode.window.showTextDocument(document, { preview: false })
-        }
-        break
-      case 'screenshot':
-        await this.tools.runScreenshot()
-        break
-      case 'wakeScreen':
-        await this.tools.runWakeScreen()
-        break
-      case 'toggleScreenPower':
-        await this.tools.runToggleScreenPower()
-        break
-      case 'startMirror':
-        await this.tools.runMirror(message.mode, message.audioRoute, message.performanceProfile)
-        break
-      case 'fixWifi':
-        await this.tools.runFixWifi()
-        break
-      case 'resetNetworkDefaults':
-        await this.tools.runResetNetworkDefaults()
-        break
-      case 'mirror':
-        await vscode.commands.executeCommand('airFlutter.startScreenMirroring')
-        break
-      case 'mirrorOff':
-        await vscode.commands.executeCommand('airFlutter.mirrorWithScreenOff')
-        break
-      case 'mirrorKeys':
-        await vscode.commands.executeCommand('airFlutter.mirrorWithKeyboard')
-        break
-      case 'mirrorVirtual':
-        await vscode.commands.executeCommand('airFlutter.mirrorWirelessDisplay')
-        break
-      case 'stopMirror':
-        await this.tools.runStopMirror()
-        break
-      case 'installApk':
-        await this.tools.runInstallApk()
-        break
-      case 'sendText':
-        await this.tools.runSendText()
-        break
-      case 'workflow':
-        await vscode.commands.executeCommand('airFlutter.generateWorkflow')
-        break
-      case 'signingKey':
-        await vscode.commands.executeCommand('airFlutter.openSigningKeyModal')
-        break
-      case 'record':
-        await vscode.commands.executeCommand('airFlutter.toggleScreenRecording')
-        break
-      case 'flavors':
-        await vscode.commands.executeCommand('airFlutter.openFlavorsModal')
-        break
-      case 'proxy':
-        await vscode.commands.executeCommand('airFlutter.openProxyModal')
-        break
-      case 'toggleOffline':
-        await vscode.commands.executeCommand('airFlutter.toggleOfflineMode')
-        break
-      case 'toggleSlowNetwork':
-        await vscode.commands.executeCommand('airFlutter.toggleSlowNetwork')
-        break
-      case 'agentEngine':
-        await vscode.commands.executeCommand('airFlutter.openAgentScaffoldingModal')
-        break
-      case 'mcpHub':
-        await vscode.commands.executeCommand('airFlutter.openMcpHub')
-        break
-      case 'compatDoctor':
-        await this.openCompatDoctorInPanel()
-        break
-      case 'mockGps':
-        await vscode.commands.executeCommand('airFlutter.openMockGpsModal')
-        break
-      case 'toggleDebugPaint':
-        await vscode.commands.executeCommand('airFlutter.toggleDebugPaint')
-        break
-      case 'togglePerfOverlay':
-        await vscode.commands.executeCommand('airFlutter.togglePerformanceOverlay')
-        break
-      case 'toggleSlowMotion':
-        await vscode.commands.executeCommand('airFlutter.toggleSlowAnimations')
-        break
-      case 'toggleRepaintRainbow':
-        await vscode.commands.executeCommand('airFlutter.toggleRepaintRainbow')
-        break
-      case 'debugOverlaysModal':
-        await vscode.commands.executeCommand('airFlutter.openDebugOverlaysModal')
-        break
-      case 'inspectStorage':
-        await vscode.commands.executeCommand('airFlutter.openStorageInspectorModal', this.lastWipePackage)
-        break
-      case 'apkSize':
-        await vscode.commands.executeCommand('airFlutter.openApkSizeModal')
-        break
-      case 'pubHealth':
-        await vscode.commands.executeCommand('airFlutter.openPubHealthModal')
-        break
-      case 'pushTester':
-        await vscode.commands.executeCommand('airFlutter.openFlutterPanel')
-        break
-      case 'wipeApp':
-        await this.wipeTools.runWipe(
-          (message.operation as WipeOperation) || 'cache',
-          message.packageId
-        )
-        break
-      case 'pickWipePackage':
-        await this.wipeTools.runPickWipePackage()
-        break
-      case 'applyLocalhostBridge':
-        await this.bridgeTools.runLocalhostBridge('apply', message.port)
-        break
-      case 'refreshLocalhostBridge':
-        await this.refreshLocalhostBridge()
-        break
-      case 'removeLocalhostBridge':
-        await this.bridgeTools.runLocalhostBridge('remove', message.port)
-        break
-      case 'removeAllLocalhostBridges':
-        await this.bridgeTools.runLocalhostBridge('removeAll')
-        break
-      default:
-        break
-    }
-  }
 
   // --- Deep storage & cache wiper ------------------------------------------
 

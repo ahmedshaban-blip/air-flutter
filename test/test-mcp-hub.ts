@@ -1072,6 +1072,19 @@ function readWebviewSources(): string {
  * in its sibling dispatcher file, so a check that reads only the main file goes blind the moment an
  * arm moves.
  */
+/**
+ * Every .ts file in the sidebar controller folder, concatenated. The 50-command switch moved into
+ * its own file during wave 3, so a check that reads only index.ts goes blind to the arms.
+ */
+function readSidebarControllerSources(): string {
+  const dir = path.join(repoRoot, 'src', 'controllers', 'sidebar-controller');
+  return fs.readdirSync(dir)
+    .filter((name) => name.endsWith('.ts'))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))
+    .join('\n');
+}
+
 function readPanelControllerSources(): string {
   const controllerDir = path.join(repoRoot, 'src', 'controllers', 'flutter-panel-controller');
   return fs.readdirSync(controllerDir)
@@ -1112,7 +1125,7 @@ check('sidebar exposes an MCP Hub tool button wired to the command', () => {
   assert.ok(sidebarJs.includes("['toolMcpHub', 'mcpHub']"), 'button must be wired to the mcpHub command');
   assert.ok(sidebarJs.includes('mcpHub:'), 'a busy label must exist for the tool');
 
-  const sidebarController = readRepoFile(path.join('src', 'controllers', 'sidebar-controller', 'index.ts'));
+  const sidebarController = readSidebarControllerSources();
   assert.ok(sidebarController.includes("case 'mcpHub'"), 'sidebar controller must handle the mcpHub message');
   assert.ok(
     sidebarController.includes("airFlutter.openMcpHub"),
