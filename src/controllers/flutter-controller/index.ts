@@ -155,14 +155,18 @@ export class FlutterCommandsController extends ADBBaseController {
 
   // Helper methods
   private async selectBuildMode(): Promise<string | undefined> {
-    const buildMode = await vscode.window.showQuickPick(
-      ['debug', 'profile', 'release'],
-      {
-        placeHolder: 'Select build mode',
-        canPickMany: false
-      }
-    )
-    return buildMode
+    const buildModes = ['debug', 'profile', 'release']
+    const configured = vscode.workspace.getConfiguration('airFlutter').get<string>('defaultBuildMode')
+    const defaultMode = configured && buildModes.includes(configured) ? configured : 'debug'
+    const items = [
+      { label: defaultMode, description: 'default' },
+      ...buildModes.filter(mode => mode !== defaultMode).map(mode => ({ label: mode }))
+    ]
+    const picked = await vscode.window.showQuickPick(items, {
+      placeHolder: 'Select build mode',
+      canPickMany: false
+    })
+    return picked?.label
   }
 
   private async showProgress(message: string, task: () => Promise<void>) {
