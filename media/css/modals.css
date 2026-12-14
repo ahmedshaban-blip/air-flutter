@@ -135,11 +135,14 @@
 
 .path-picker-row {
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: 8px;
 }
 
 .path-picker-row input {
-    flex: 1;
+    flex: 1 1 140px;
+    min-width: 0;
 }
 
 .modal-options-grid {

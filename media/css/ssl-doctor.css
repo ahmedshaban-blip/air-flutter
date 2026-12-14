@@ -51,7 +51,24 @@
 .ssl-check-item {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: 8px;
+}
+
+/* A network-security-config path is longer than a 300px card: wrap it. */
+.ssl-check-item code,
+.ssl-checklist code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ssl-proxy-col {
+    min-width: 0;
+}
+
+.ssl-label {
+    overflow-wrap: anywhere;
 }
 
 .status-icon-ok {

@@ -207,9 +207,15 @@ samp {
 .ff-section-head {
     display: flex;
     align-items: baseline;
+    flex-wrap: wrap;
     justify-content: space-between;
+    min-width: 0;
     gap: 12px;
     margin-bottom: 14px;
+}
+
+.ff-section-head > * {
+    min-width: 0;
 }
 .ff-section-head h2 {
     font-family: var(--font-cond);
