@@ -697,8 +697,68 @@ async function asyncWiringChecks() {
   });
 }
 
+async function asyncPlatformOverrideChecks() {
+  await okAsync('two platforms take their own id and name in one apply, and the third is untouched', async () => {
+    const root = mkProject();
+    const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+    const plistPath = path.join(root, 'ios', 'Runner', 'Info.plist');
+    const linuxPath = path.join(root, 'linux', 'runner', 'my_application.cc');
+    const before = {
+      manifest: fs.readFileSync(manifestPath, 'utf8'),
+      plist: fs.readFileSync(plistPath, 'utf8'),
+      linux: fs.readFileSync(linuxPath, 'utf8')
+    };
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android', 'ios', 'linux'],
+      platformOverrides: {
+        android: { appId: 'com.acme.android', displayName: 'Acme Android' },
+        ios: { appId: 'com.acme.ios', displayName: 'Acme iOS' }
+      }
+    });
+    assert.deepStrictEqual(result.errors, []);
+    const manifest = fs.readFileSync(manifestPath, 'utf8');
+    const plist = fs.readFileSync(plistPath, 'utf8');
+    assert.ok(manifest.includes('com.acme.android') || fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8').includes('com.acme.android'), 'android did not take its own id');
+    assert.ok(manifest.includes('Acme Android'), 'android did not take its own name');
+    assert.ok(plist.includes('Acme iOS'), 'ios did not take its own name');
+    assert.ok(fs.readFileSync(path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8').includes('com.acme.ios'), 'ios did not take its own id');
+    assert.strictEqual(fs.readFileSync(linuxPath, 'utf8'), before.linux, 'the platform with no override was changed');
+    assert.ok(!fs.readFileSync(linuxPath, 'utf8').includes('com.acme.android'), 'the android id leaked into linux');
+  });
+
+  await okAsync('an empty per-platform field falls back to the shared value', async () => {
+    const root = mkProject();
+    await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android', 'ios'],
+      appId: 'com.acme.shared',
+      platformOverrides: { android: { displayName: 'Acme Android' } }
+    });
+    const gradle = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
+    assert.ok(gradle.includes('com.acme.shared'), 'the shared id did not reach android');
+    const pbx = fs.readFileSync(path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    assert.ok(pbx.includes('com.acme.shared'), 'the shared id did not reach ios');
+    const manifest = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    assert.ok(manifest.includes('Acme Android'), 'the android name override was not written');
+  });
+
+  await okAsync('an invalid per-platform id is refused and names the platform', async () => {
+    const root = mkProject();
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android', 'ios'],
+      appId: 'com.acme.shared',
+      platformOverrides: { ios: { appId: 'com.acme_ios' } }
+    });
+    assert.strictEqual(result.applied.length, 0, 'something was written despite the invalid ios id');
+    assert.ok(result.errors.some(e => e.startsWith('ios:')), JSON.stringify(result.errors));
+  });
+}
+
 asyncChecks()
   .then(asyncWiringChecks)
+  .then(asyncPlatformOverrideChecks)
   .then(() => {
     console.log(`\n✅ App Identity Studio: ${passed} checks passed`);
   })

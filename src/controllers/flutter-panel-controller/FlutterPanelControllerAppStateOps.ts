@@ -17,6 +17,7 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
     platforms?: IdentityPlatform[];
     appId?: string;
     displayName?: string;
+    platformOverrides?: Partial<Record<IdentityPlatform, { appId?: string; displayName?: string }>>;
     renameAndroidSource?: boolean;
     variants?: VariantIdentityRequest[];
   }) {
@@ -25,6 +26,7 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
       platforms: message.platforms || [],
       appId: message.appId,
       displayName: message.displayName,
+      platformOverrides: message.platformOverrides,
       variants: message.variants,
       renameAndroidSource: message.renameAndroidSource
     });
@@ -35,6 +37,7 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
     platforms?: IdentityPlatform[];
     appId?: string;
     displayName?: string;
+    platformOverrides?: Partial<Record<IdentityPlatform, { appId?: string; displayName?: string }>>;
     renameAndroidSource?: boolean;
     variants?: VariantIdentityRequest[];
   }) {
@@ -43,6 +46,7 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
       platforms: message.platforms || [],
       appId: message.appId,
       displayName: message.displayName,
+      platformOverrides: message.platformOverrides,
       variants: message.variants,
       renameAndroidSource: message.renameAndroidSource
     });

@@ -453,3 +453,62 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Per-platform overrides: one row per selected platform, optional fields. */
+.app-identity-platform-overrides {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    margin-top: 10px;
+}
+
+.app-identity-overrides-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 10px;
+    font-family: var(--font-cond);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+
+.app-identity-overrides-hint {
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--muted);
+}
+
+.app-identity-override {
+    display: grid;
+    grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+}
+
+.app-identity-override-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+
+.app-identity-override input {
+    min-width: 0;
+    width: 100%;
+    font-size: 11px;
+}
+
+.app-identity-override input.is-invalid {
+    border-color: var(--danger, #c2410c);
+}

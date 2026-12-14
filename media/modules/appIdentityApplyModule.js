@@ -17,6 +17,7 @@
                 platforms: Array.from(this.identitySelected),
                 appId,
                 displayName,
+                platformOverrides: this.collectPlatformOverrides ? this.collectPlatformOverrides() : undefined,
                 variants: (() => {
                 const out = [];
                 document.querySelectorAll('#appIdentityVariantList .app-identity-variant').forEach(row => {
@@ -40,6 +41,7 @@
 
             const changed = (edits || []).filter(e => !e.noop);
             if (count) count.textContent = String(changed.length);
+            if (this.syncPlatformOverrides) this.syncPlatformOverrides(edits);
 
             if (summary) {
                 if (!changed.length) {
@@ -117,13 +119,15 @@
                 applyBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Applying…';
             }
 
-            this.identityRequest = { appId, displayName, variants };
+            const platformOverrides = this.collectPlatformOverrides();
+            this.identityRequest = { appId, displayName, variants, platformOverrides };
             const renameAndroidSource = Boolean(document.getElementById('appIdentityRenameSource')?.checked);
             this.sendMessage('applyAppIdentity', {
                 projectPath: document.getElementById('appIdentityProjectPathInput')?.value?.trim(),
                 platforms: Array.from(this.identitySelected),
                 appId,
                 displayName,
+                platformOverrides,
                 variants,
                 renameAndroidSource
             });

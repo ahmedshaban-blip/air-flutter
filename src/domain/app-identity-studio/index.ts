@@ -95,6 +95,11 @@ export interface ApplyIdentityRequest {
   appId?: string;
   /** When set, every selected platform's display name is rewritten to this. */
   displayName?: string;
+  /**
+   * A platform's own id and name, which override the shared pair for that
+   * platform only. An empty or missing field falls back to the shared value.
+   */
+  platformOverrides?: Partial<Record<IdentityPlatform, { appId?: string; displayName?: string }>>;
   /** Android only: also rename Kotlin/Java source package folders. */
   renameAndroidSource?: boolean;
   /**
@@ -541,10 +546,22 @@ export class AppIdentityStudio {
       edits.push({ platform, relativePath: rel, kind, before, after, noop: before === after });
     };
 
+    // A platform may carry its own id and name; an empty field falls back to the
+    // shared value, and if that is empty too the platform is left as it is.
+    const overrides = request.platformOverrides || {};
+    const forPlatform = (platform: IdentityPlatform) => {
+      const own = overrides[platform] || {};
+      return {
+        appId: own.appId || request.appId,
+        displayName: own.displayName || request.displayName
+      };
+    };
+
     if (selected.has('android')) {
+    const effAndroid = forPlatform('android');
       const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
-      if (gradleRel && request.appId) {
-        push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractBaseApplicationId(c) || '') || '', request.appId);
+      if (gradleRel && effAndroid.appId) {
+        push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractBaseApplicationId(c) || '') || '', effAndroid.appId);
       }
       const manifestRel = 'android/app/src/main/AndroidManifest.xml';
       const stringsRel = 'android/app/src/main/res/values/strings.xml';
@@ -552,16 +569,16 @@ export class AppIdentityStudio {
       if (fs.existsSync(path.join(projectPath, manifestRel))) {
         const manifest = AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || '';
         const currentPackage = AppIdentityStudio.readXmlAttribute(manifest, 'package') || '';
-        if (request.appId && currentPackage) {
-          push('android', manifestRel, 'appId', currentPackage, request.appId);
+        if (effAndroid.appId && currentPackage) {
+          push('android', manifestRel, 'appId', currentPackage, effAndroid.appId);
         }
         // A label that points at @string/app_name belongs to the resource, and a
         // flavor overrides it with resValue. Writing a literal here would kill
         // every per-flavor name, so the resource is the only thing that moves.
         const wantsVariantLabel = (request.variants || []).some(v => v.platform === 'android' && v.displayName);
         const labelNow = AppIdentityStudio.extractAndroidLabel(manifest) || '';
-        if (request.displayName && !AppIdentityStudio.androidLabelIsResourceRef(manifest)) {
-          push('android', manifestRel, 'displayName', labelNow, request.displayName);
+        if (effAndroid.displayName && !AppIdentityStudio.androidLabelIsResourceRef(manifest)) {
+          push('android', manifestRel, 'displayName', labelNow, effAndroid.displayName);
         }
         // A per-flavor name only reaches the launcher when the manifest reads
         // the string resource. Repoint a plain literal, never a reference the
@@ -577,7 +594,7 @@ export class AppIdentityStudio {
             ? AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || ''
             : '';
           if (!existingAppName) {
-            push('android', stringsRel, 'labelReference', '', request.displayName || labelNow);
+            push('android', stringsRel, 'labelReference', '', effAndroid.displayName || labelNow);
             seededAppName = true;
           }
         }
@@ -588,25 +605,26 @@ export class AppIdentityStudio {
         ? AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || ''
         : '';
       const usesStringRef = /android:label\s*=\s*["']@string\/app_name["']/.test(manifestContent);
-      if (request.displayName && !seededAppName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
+      if (effAndroid.displayName && !seededAppName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
         if (fs.existsSync(path.join(projectPath, stringsRel))) {
-          push('android', stringsRel, 'displayName', AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '', request.displayName);
+          push('android', stringsRel, 'displayName', AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '', effAndroid.displayName);
         }
       }
     }
 
     if (selected.has('ios')) {
+    const effIos = forPlatform('ios');
       const pbxRel = 'ios/Runner.xcodeproj/project.pbxproj';
-      if (fs.existsSync(path.join(projectPath, pbxRel)) && request.appId) {
-        push('ios', pbxRel, 'appId', AppIdentityStudio.readRel(projectPath, pbxRel, AppIdentityStudio.extractBundleId) || '', request.appId);
+      if (fs.existsSync(path.join(projectPath, pbxRel)) && effIos.appId) {
+        push('ios', pbxRel, 'appId', AppIdentityStudio.readRel(projectPath, pbxRel, AppIdentityStudio.extractBundleId) || '', effIos.appId);
       }
       const plistRel = 'ios/Runner/Info.plist';
       const wantsIosVariantLabel = (request.variants || []).some(v => v.platform === 'ios' && v.displayName);
-      if (fs.existsSync(path.join(projectPath, plistRel)) && (request.displayName || wantsIosVariantLabel)) {
+      if (fs.existsSync(path.join(projectPath, plistRel)) && (effIos.displayName || wantsIosVariantLabel)) {
         const plist = AppIdentityStudio.readRel(projectPath, plistRel, c => c) || '';
         const before = AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || '';
-        if (request.displayName) {
-          push('ios', plistRel, 'displayName', before, request.displayName);
+        if (effIos.displayName) {
+          push('ios', plistRel, 'displayName', before, effIos.displayName);
         }
         // A per-configuration name reaches the app only when the plist reads
         // $(APP_DISPLAY_NAME). Repoint a plain literal, and give every other
@@ -616,34 +634,35 @@ export class AppIdentityStudio {
         if (wantsIosVariantLabel && before && !before.includes('$(') && !before.includes('${')) {
           push('ios', plistRel, 'labelReference', before, '$(APP_DISPLAY_NAME)');
           if (fs.existsSync(path.join(projectPath, pbxRel))) {
-            push('ios', pbxRel, 'labelReference', '', request.displayName || before);
+            push('ios', pbxRel, 'labelReference', '', effIos.displayName || before);
           }
         }
       }
     }
 
     if (selected.has('macos')) {
+      const effMacos = forPlatform('macos');
       const xcconfigRel = 'macos/Runner/Configs/AppInfo.xcconfig';
       if (fs.existsSync(path.join(projectPath, xcconfigRel))) {
         const content = AppIdentityStudio.readRel(projectPath, xcconfigRel, c => c) || '';
-        if (request.appId) {
-          push('macos', xcconfigRel, 'appId', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_BUNDLE_IDENTIFIER') || '', request.appId);
+        if (effMacos.appId) {
+          push('macos', xcconfigRel, 'appId', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_BUNDLE_IDENTIFIER') || '', effMacos.appId);
         }
-        if (request.displayName) {
-          push('macos', xcconfigRel, 'displayName', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_NAME') || '', request.displayName);
+        if (effMacos.displayName) {
+          push('macos', xcconfigRel, 'displayName', AppIdentityStudio.extractXcconfigValue(content, 'PRODUCT_NAME') || '', effMacos.displayName);
         }
       }
       // The macOS test target keeps its identifier in the pbxproj, not the
       // xcconfig, and must follow the app id (`<id>.RunnerTests`).
       const macPbxRel = 'macos/Runner.xcodeproj/project.pbxproj';
-      if (fs.existsSync(path.join(projectPath, macPbxRel)) && request.appId) {
+      if (fs.existsSync(path.join(projectPath, macPbxRel)) && effMacos.appId) {
         const pbx = AppIdentityStudio.readRel(projectPath, macPbxRel, c => c) || '';
         const before = AppIdentityStudio.extractTestBundleId(pbx) || '';
         if (before) {
           // This file holds only the test target, and setBundleId keeps that
           // target's suffix. The plan has to name the same value the apply will
           // write, or the file reads as "still to change" after a clean apply.
-          const after = /\.RunnerTests\s*$/.test(before) ? `${request.appId}.RunnerTests` : request.appId;
+          const after = /\.RunnerTests\s*$/.test(before) ? `${effMacos.appId}.RunnerTests` : effMacos.appId;
           push('macos', macPbxRel, 'appId', before, after);
         }
       }
@@ -692,41 +711,44 @@ export class AppIdentityStudio {
       }
     }
 
-    if (selected.has('windows') && (request.displayName || request.appId)) {
+    const effWindows = forPlatform('windows');
+    if (selected.has('windows') && (effWindows.displayName || effWindows.appId)) {
       const rcRel = 'windows/runner/Runner.rc';
       if (fs.existsSync(path.join(projectPath, rcRel))) {
-        if (request.appId) {
-          push('windows', rcRel, 'appId', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'CompanyName') || '') || '', request.appId);
+        if (effWindows.appId) {
+          push('windows', rcRel, 'appId', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'CompanyName') || '') || '', effWindows.appId);
         }
-        if (request.displayName) {
-          push('windows', rcRel, 'displayName', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'ProductName') || '') || '', request.displayName);
+        if (effWindows.displayName) {
+          push('windows', rcRel, 'displayName', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'ProductName') || '') || '', effWindows.displayName);
         }
       }
       const cppRel = 'windows/runner/main.cpp';
-      if (request.displayName && fs.existsSync(path.join(projectPath, cppRel))) {
-        push('windows', cppRel, 'displayName', AppIdentityStudio.readRel(projectPath, cppRel, c => AppIdentityStudio.extractCppWindowTitle(c) || '') || '', request.displayName);
+      if (effWindows.displayName && fs.existsSync(path.join(projectPath, cppRel))) {
+        push('windows', cppRel, 'displayName', AppIdentityStudio.readRel(projectPath, cppRel, c => AppIdentityStudio.extractCppWindowTitle(c) || '') || '', effWindows.displayName);
       }
     }
 
+    const effLinux = forPlatform('linux');
     if (selected.has('linux')) {
       const cmakeRel = 'linux/CMakeLists.txt';
-      if (fs.existsSync(path.join(projectPath, cmakeRel)) && request.appId) {
-        push('linux', cmakeRel, 'appId', AppIdentityStudio.readRel(projectPath, cmakeRel, c => AppIdentityStudio.extractLinuxApplicationId(c) || '') || '', request.appId);
+      if (fs.existsSync(path.join(projectPath, cmakeRel)) && effLinux.appId) {
+        push('linux', cmakeRel, 'appId', AppIdentityStudio.readRel(projectPath, cmakeRel, c => AppIdentityStudio.extractLinuxApplicationId(c) || '') || '', effLinux.appId);
       }
       const ccRel = 'linux/runner/my_application.cc';
-      if (fs.existsSync(path.join(projectPath, ccRel)) && request.displayName) {
-        push('linux', ccRel, 'displayName', AppIdentityStudio.readRel(projectPath, ccRel, c => AppIdentityStudio.extractGtkWindowTitle(c) || '') || '', request.displayName);
+      if (fs.existsSync(path.join(projectPath, ccRel)) && effLinux.displayName) {
+        push('linux', ccRel, 'displayName', AppIdentityStudio.readRel(projectPath, ccRel, c => AppIdentityStudio.extractGtkWindowTitle(c) || '') || '', effLinux.displayName);
       }
     }
 
-    if (selected.has('web') && request.displayName) {
+    const effWeb = forPlatform('web');
+    if (selected.has('web') && effWeb.displayName) {
       const manifestRel = 'web/manifest.json';
       if (fs.existsSync(path.join(projectPath, manifestRel))) {
-        push('web', manifestRel, 'displayName', AppIdentityStudio.readRel(projectPath, manifestRel, c => AppIdentityStudio.extractJsonString(c, 'short_name') || AppIdentityStudio.extractJsonString(c, 'name') || '') || '', request.displayName);
+        push('web', manifestRel, 'displayName', AppIdentityStudio.readRel(projectPath, manifestRel, c => AppIdentityStudio.extractJsonString(c, 'short_name') || AppIdentityStudio.extractJsonString(c, 'name') || '') || '', effWeb.displayName);
       }
       const htmlRel = 'web/index.html';
       if (fs.existsSync(path.join(projectPath, htmlRel))) {
-        push('web', htmlRel, 'displayName', AppIdentityStudio.readRel(projectPath, htmlRel, c => AppIdentityStudio.extractHtmlTitle(c) || '') || '', request.displayName);
+        push('web', htmlRel, 'displayName', AppIdentityStudio.readRel(projectPath, htmlRel, c => AppIdentityStudio.extractHtmlTitle(c) || '') || '', effWeb.displayName);
       }
     }
 
@@ -742,15 +764,22 @@ export class AppIdentityStudio {
       result.errors.push('Selected folder is not a Flutter project (pubspec.yaml missing).');
       return result;
     }
-    if (request.appId && !AppIdentityStudio.isValidBundleIdForPlatforms(request.appId, request.platforms)) {
-      result.errors.push(AppIdentityStudio.describeBundleIdProblem(request.appId, request.platforms) || 'Invalid application id.');
-      return result;
-    }
-    if (request.displayName) {
-      const check = AppIdentityStudio.validateDisplayName(request.displayName);
-      if (!check.valid) {
-        result.errors.push(check.error || 'Invalid display name.');
+    // Each platform writes the id it will actually use: its own when it has one,
+    // the shared value otherwise. Validate that value, not just the shared pair.
+    for (const platform of request.platforms) {
+      const own = (request.platformOverrides || {})[platform] || {};
+      const appId = own.appId || request.appId;
+      const displayName = own.displayName || request.displayName;
+      if (appId && !AppIdentityStudio.isValidBundleIdForPlatforms(appId, [platform])) {
+        result.errors.push(`${platform}: ${AppIdentityStudio.describeBundleIdProblem(appId, [platform]) || 'Invalid application id.'}`);
         return result;
+      }
+      if (displayName) {
+        const check = AppIdentityStudio.validateDisplayName(displayName);
+        if (!check.valid) {
+          result.errors.push(`${platform}: ${check.error || 'Invalid display name.'}`);
+          return result;
+        }
       }
     }
 

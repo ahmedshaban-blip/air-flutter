@@ -165,6 +165,92 @@
             });
 
             this.renderVariantList();
+            this.renderPlatformOverrides();
+        }
+
+        /**
+         * One row per selected platform, for a value that should differ from the
+         * shared pair. Empty means "use the shared value", and the placeholder
+         * shows the value that will actually be written for that platform.
+         */
+        renderPlatformOverrides() {
+            const list = document.getElementById('appIdentityPlatformList');
+            if (!list || !list.parentElement) return;
+            let box = document.getElementById('appIdentityPlatformOverrides');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'appIdentityPlatformOverrides';
+                box.className = 'app-identity-platform-overrides';
+                list.parentElement.insertBefore(box, list.nextSibling);
+            }
+            const sharedId = (document.getElementById('appIdentityAppIdInput')?.value || '').trim();
+            const sharedName = (document.getElementById('appIdentityNameInput')?.value || '').trim();
+            const selected = (this.identityPlatforms || []).filter(p => this.identitySelected.has(p.platform));
+            if (!selected.length) {
+                box.innerHTML = '';
+                return;
+            }
+            const previous = this.collectPlatformOverrides();
+            box.innerHTML = `
+                <div class="app-identity-overrides-head">
+                    <span>Per platform (optional)</span>
+                    <span class="app-identity-overrides-hint">Empty uses the shared value</span>
+                </div>` + selected.map(p => {
+                const label = PLATFORM_LABELS[p.platform] || p.platform;
+                const kept = previous[p.platform] || {};
+                return `
+                    <div class="app-identity-override" data-platform="${p.platform}">
+                        <span class="app-identity-override-name">${label}</span>
+                        <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
+                               value="${this.escapeHtml(kept.appId || '')}"
+                               placeholder="${this.escapeHtml(sharedId || p.currentAppId || 'shared app id')}"
+                               aria-label="${label} app id" />
+                        <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
+                               value="${this.escapeHtml(kept.displayName || '')}"
+                               placeholder="${this.escapeHtml(sharedName || p.currentDisplayName || 'shared display name')}"
+                               aria-label="${label} display name" />
+                    </div>`;
+            }).join('');
+            box.querySelectorAll('input').forEach(input => {
+                input.addEventListener('input', () => {
+                    this.renderValidation();
+                    this.requestPlan();
+                });
+            });
+        }
+
+        /** The per-platform values the user actually typed. */
+        collectPlatformOverrides() {
+            const out = {};
+            document.querySelectorAll('#appIdentityPlatformOverrides .app-identity-override').forEach(row => {
+                const platform = row.dataset.platform;
+                const appId = (row.querySelector('input[data-field="appId"]')?.value || '').trim();
+                const displayName = (row.querySelector('input[data-field="displayName"]')?.value || '').trim();
+                if (!appId && !displayName) return;
+                out[platform] = { appId: appId || undefined, displayName: displayName || undefined };
+            });
+            return out;
+        }
+
+        /** Shows, per platform, the value the current plan will actually write. */
+        syncPlatformOverrides(edits) {
+            const box = document.getElementById('appIdentityPlatformOverrides');
+            if (!box) return;
+            const byPlatform = {};
+            (edits || []).filter(e => !e.noop).forEach(edit => {
+                byPlatform[edit.platform] = byPlatform[edit.platform] || {};
+                if (edit.kind === 'appId') byPlatform[edit.platform].appId = edit.after;
+                if (edit.kind === 'displayName' && !byPlatform[edit.platform].displayName) {
+                    byPlatform[edit.platform].displayName = edit.after;
+                }
+            });
+            box.querySelectorAll('.app-identity-override').forEach(row => {
+                const eff = byPlatform[row.dataset.platform] || {};
+                const idInput = row.querySelector('input[data-field="appId"]');
+                const nameInput = row.querySelector('input[data-field="displayName"]');
+                if (idInput && !idInput.value) idInput.placeholder = eff.appId || 'unchanged';
+                if (nameInput && !nameInput.value) nameInput.placeholder = eff.displayName || 'unchanged';
+            });
         }
 
         /**
@@ -250,6 +336,24 @@
                 const nameProblem = this.describeName(name);
                 if (nameProblem) { messages.push(nameProblem); invalid = true; }
             }
+
+            document.querySelectorAll('#appIdentityPlatformOverrides .app-identity-override').forEach(row => {
+                const ownIdInput = row.querySelector('input[data-field="appId"]');
+                const ownNameInput = row.querySelector('input[data-field="displayName"]');
+                const ownId = (ownIdInput?.value || '').trim();
+                const ownName = (ownNameInput?.value || '').trim();
+                const label = PLATFORM_LABELS[row.dataset.platform] || row.dataset.platform;
+                if (ownId) {
+                    const problem = this.describeBundleId(ownId);
+                    if (problem) { messages.push(`${label}: ${problem}`); invalid = true; }
+                }
+                if (ownName) {
+                    const nameProblem = this.describeName(ownName);
+                    if (nameProblem) { messages.push(`${label}: ${nameProblem}`); invalid = true; }
+                }
+                if (ownIdInput) ownIdInput.classList.toggle('is-invalid', Boolean(ownId && this.describeBundleId(ownId)));
+                if (ownNameInput) ownNameInput.classList.toggle('is-invalid', Boolean(ownName && this.describeName(ownName)));
+            });
 
             if (appIdInput) appIdInput.classList.toggle('is-invalid', Boolean(appId && this.describeBundleId(appId)));
             if (nameInput) nameInput.classList.toggle('is-invalid', Boolean(name && this.describeName(name)));
