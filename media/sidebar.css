@@ -706,6 +706,7 @@ body.vscode-high-contrast .sf-card {
 
 .sf-bridge-presets button {
     height: var(--control-h-sm);
+    border-radius: var(--radius-control);
 }
 
 .sf-bridge-presets button:hover {

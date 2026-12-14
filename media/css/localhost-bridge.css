@@ -19,7 +19,7 @@
 .localhost-bridge-field select,
 .localhost-custom-row input {
     width: 100%;
-    height: var(--control-h);
+    height: var(--control-h-sm);
     border: 1px solid var(--rule-strong);
     border-radius: var(--radius-control);
     background: var(--paper);
@@ -39,7 +39,7 @@
 .localhost-presets button {
     height: var(--control-h-sm);
     border: 1px solid var(--rule-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--ink-soft);
     font-family: var(--font-mono);
@@ -57,6 +57,13 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 7px;
     margin-top: 7px;
+}
+
+.localhost-custom-row .btn,
+.localhost-custom-row button {
+    height: var(--control-h-sm);
+    padding: 0 14px;
+    font-size: var(--control-font-sm);
 }
 
 .localhost-active-head {
