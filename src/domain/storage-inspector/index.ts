@@ -303,12 +303,29 @@ export class StorageInspectorService {
     return tables.filter(t => !t.startsWith('android_metadata') && !t.startsWith('sqlite_sequence'));
   }
 
+  /**
+   * True when a statement only reads. The panel itself only ever sends a
+   * SELECT, but the domain refuses anything else unless the caller asks for
+   * writes explicitly, so a future UI or a crafted message cannot drop a table
+   * by accident.
+   */
+  public static isReadOnlyQuery(query: string): boolean {
+    const trimmed = query.trim().replace(/;+$/, '');
+    if (!trimmed) return false;
+    if (/;/.test(trimmed)) return false;
+    return /^(select|pragma|explain|with)\b/i.test(trimmed);
+  }
+
   public async querySqliteTable(
     serial: string,
     packageId: string,
     dbName: string,
-    query: string
+    query: string,
+    allowWrite = false
   ): Promise<SqliteQueryResult> {
+    if (!allowWrite && !StorageInspectorService.isReadOnlyQuery(query)) {
+      throw new Error('Only SELECT and PRAGMA statements run here. Writes are not allowed from this panel.');
+    }
     const adb = await this.getADBExecutable();
     const cleanPkg = packageId.trim();
     const cleanDb = dbName.replace(/[^a-zA-Z0-9_.-]/g, '');

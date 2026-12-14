@@ -57,8 +57,10 @@ const EXPECTED_LOCAL_CSS_ORDER = [
 // The net rise is 7 because the same commit removed the ids of the old,
 // detached size row. Those elements are the preview blocks this panel now keys
 // on: the block that takes focus, its readout and the hint row under it.
-const EXPECTED_ID_COUNT = 877;
-const EXPECTED_ID_HASH = '02ae4b3131da1b111e9a2d54c7a785fffbd7b53d741c3458b38f480584561884';
+// 878: the APK size report gained #apkDeltaLine (what changed since the last build).
+const EXPECTED_ID_COUNT = 878;
+// Re-pinned for the same change: #apkDeltaLine joined the APK size report.
+const EXPECTED_ID_HASH = 'd921057cca7b3e92afa8420690fd1b2cb4ff21f83ec5e6d830f8d5fe78a78476';
 const EXPECTED_HEAD_HASH = 'f6aacfe61400f05aafbf65244947930e4943e6789f7371c001c956d251584c7c';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.

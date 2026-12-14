@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { ApkSizeAnalyzerService } from '../../../domain/apk-size-analyzer';
+import { ApkSizeAnalyzerService, ApkSizeDeltaService } from '../../../domain/apk-size-analyzer';
+import { ApkSizeBaselineStore } from '../../../domain/apk-size-analyzer/baseline';
 import { PanelDeviceContext } from './panelNetworkHandler';
 
 export class PanelApkSizeHandler {
@@ -53,10 +54,19 @@ export class PanelApkSizeHandler {
 
       const report = this.service.analyzeApkFile(apkPath);
 
+      // Compare against the last report for this project so the panel can say
+      // what grew, then remember this one for next time.
+      const projectPath = this.ctx.getInitialProjectPath() || '';
+      const baseline = projectPath ? ApkSizeBaselineStore.get(projectPath, report.fileName) : undefined;
+      const delta = baseline ? ApkSizeDeltaService.compare(baseline, report) : undefined;
+      if (projectPath) ApkSizeBaselineStore.put(projectPath, report);
+
       panel.webview.postMessage({
         command: 'apkSizeState',
         status: 'success',
-        report
+        report,
+        delta,
+        deltaText: delta ? ApkSizeDeltaService.describe(delta) : undefined
       });
       this.ctx.postStatus(`Analyzed APK: ${report.fileName} (${(report.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB)`, 'success');
     } catch (error) {

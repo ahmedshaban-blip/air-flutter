@@ -88,11 +88,28 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
             const msgEl = document.getElementById('apkErrorMessage');
             if (msgEl) msgEl.textContent = data.error || 'Failed to analyze APK';
         } else if (data.status === 'success' && data.report) {
-            this.renderApkReport(data.report);
+            this.renderApkReport(data.report, data.delta, data.deltaText);
         }
     }
 
-    renderApkReport(rep) {
+    /** One line above the report: what changed since the last build of this file. */
+    renderApkDelta(delta, deltaText) {
+        const box = document.getElementById('apkDeltaLine');
+        if (!box) return;
+        if (!delta || !deltaText) {
+            box.textContent = '';
+            box.hidden = true;
+            return;
+        }
+        box.hidden = false;
+        box.dataset.direction = delta.deltaBytes > 0 ? 'up' : delta.deltaBytes < 0 ? 'down' : 'flat';
+        const grown = (delta.rows || []).filter(r => r.delta > 0).slice(0, 2)
+            .map(r => `${r.label} +${(r.delta / 1024).toFixed(0)} KB`);
+        box.textContent = `Since the last build: ${deltaText}${grown.length ? ' — ' + grown.join(', ') : ''}`;
+    }
+
+    renderApkReport(rep, delta, deltaText) {
+        this.renderApkDelta(delta, deltaText);
         const fn = document.getElementById('apkReportFileName');
         const fs = document.getElementById('apkReportFileSize');
         const ufs = document.getElementById('apkReportUncompressedSize');
@@ -134,6 +151,15 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
             other: '#718096'
         };
 
+        const deltaFor = (category) => {
+            if (!delta || !Array.isArray(delta.rows)) return '';
+            const row = delta.rows.find(r => r.category === category);
+            if (!row || !row.delta) return '';
+            const kb = Math.abs(row.delta) / 1024;
+            const size = kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb.toFixed(0)} KB`;
+            return ` · ${row.delta > 0 ? '+' : '−'}${size}`;
+        };
+
         rep.categories.forEach(cat => {
             if (cat.percentage <= 0) return;
             const seg = document.createElement('div');
@@ -148,7 +174,7 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
             legItem.innerHTML = `
                 <span class="apk-legend-dot" style="background-color: ${colors[cat.category] || '#718096'}"></span>
                 <span class="apk-legend-label">${cat.label}</span>
-                <strong class="apk-legend-value">${cat.percentage}% (${(cat.size / 1024 / 1024).toFixed(2)} MB)</strong>
+                <strong class="apk-legend-value">${cat.percentage}% (${(cat.size / 1024 / 1024).toFixed(2)} MB)${deltaFor(cat.category)}</strong>
             `;
             legend?.appendChild(legItem);
         });

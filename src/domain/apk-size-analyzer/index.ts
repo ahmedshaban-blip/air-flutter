@@ -216,3 +216,62 @@ export class ApkSizeAnalyzerService {
   }
 }
 
+
+export interface ApkSizeDeltaRow {
+  category: FileCategory;
+  label: string;
+  before: number;
+  after: number;
+  delta: number;
+}
+
+export interface ApkSizeDelta {
+  beforeFile: string;
+  beforeBytes: number;
+  afterBytes: number;
+  deltaBytes: number;
+  deltaPercent: number;
+  rows: ApkSizeDeltaRow[];
+}
+
+/** The comparison the release question actually needs: what grew, and by how much. */
+export class ApkSizeDeltaService {
+  public static compare(before: ApkAnalysisReport, after: ApkAnalysisReport): ApkSizeDelta {
+    const rows: ApkSizeDeltaRow[] = [];
+    const seen = new Set<string>();
+    for (const entry of after.categories) {
+      seen.add(entry.category);
+      const previous = before.categories.find(c => c.category === entry.category);
+      rows.push({
+        category: entry.category,
+        label: entry.label,
+        before: previous ? previous.size : 0,
+        after: entry.size,
+        delta: entry.size - (previous ? previous.size : 0)
+      });
+    }
+    for (const entry of before.categories) {
+      if (seen.has(entry.category)) continue;
+      rows.push({ category: entry.category, label: entry.label, before: entry.size, after: 0, delta: -entry.size });
+    }
+    rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+    const deltaBytes = after.fileSizeBytes - before.fileSizeBytes;
+    return {
+      beforeFile: before.fileName,
+      beforeBytes: before.fileSizeBytes,
+      afterBytes: after.fileSizeBytes,
+      deltaBytes,
+      deltaPercent: before.fileSizeBytes > 0 ? (deltaBytes / before.fileSizeBytes) * 100 : 0,
+      rows
+    };
+  }
+
+  /** Human-readable one-liner for the panel header. */
+  public static describe(delta: ApkSizeDelta): string {
+    const sign = delta.deltaBytes > 0 ? '+' : delta.deltaBytes < 0 ? '−' : '±';
+    const kb = Math.abs(delta.deltaBytes) / 1024;
+    const size = kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb.toFixed(1)} KB`;
+    const percent = `${delta.deltaPercent >= 0 ? '+' : '−'}${Math.abs(delta.deltaPercent).toFixed(1)}%`;
+    return `${sign}${size} (${percent}) since ${delta.beforeFile}`;
+  }
+}

@@ -43,6 +43,7 @@ export function getApkSizeModalHtml(): string {
 
                 <!-- State: Success -->
                 <div class="apk-report-layout" id="apkReportView" hidden>
+                    <p class="apk-delta-line" id="apkDeltaLine" hidden></p>
                     <!-- Metrics Summary -->
                     <div class="apk-metrics-banner">
                         <div>
