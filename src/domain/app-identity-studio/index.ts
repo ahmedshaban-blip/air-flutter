@@ -48,7 +48,7 @@ export interface PlannedEdit {
   /** Path relative to the project root, using forward slashes. */
   relativePath: string;
   /** What kind of change this is, for grouping in the UI. */
-  kind: 'appId' | 'displayName';
+  kind: 'appId' | 'displayName' | 'labelReference';
   /** The value currently on disk ('' when the key is absent). */
   before: string;
   /** The value that will be written. */
@@ -367,6 +367,19 @@ export class AppIdentityStudio {
       .filter(Boolean);
   }
 
+  /**
+   * True when the manifest's label is a plain literal the studio may repoint at
+   * @string/app_name: present, not already a reference, and not something a
+   * build system fills in.
+   */
+  public static androidLabelIsRepointable(manifest: string): boolean {
+    const application = manifest.match(/<application\b[^>]*>/i);
+    if (!application) return false;
+    const label = AppIdentityStudio.readXmlAttribute(application[0], 'android:label');
+    if (!label) return false;
+    return !label.startsWith('@') && !label.includes('${');
+  }
+
   /** True when the manifest's label points at a string resource, not a literal. */
   public static androidLabelIsResourceRef(manifest: string): boolean {
     const application = manifest.match(/<application\b[^>]*>/i);
@@ -534,6 +547,8 @@ export class AppIdentityStudio {
         push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractBaseApplicationId(c) || '') || '', request.appId);
       }
       const manifestRel = 'android/app/src/main/AndroidManifest.xml';
+      const stringsRel = 'android/app/src/main/res/values/strings.xml';
+      let seededAppName = false;
       if (fs.existsSync(path.join(projectPath, manifestRel))) {
         const manifest = AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || '';
         const currentPackage = AppIdentityStudio.readXmlAttribute(manifest, 'package') || '';
@@ -543,8 +558,28 @@ export class AppIdentityStudio {
         // A label that points at @string/app_name belongs to the resource, and a
         // flavor overrides it with resValue. Writing a literal here would kill
         // every per-flavor name, so the resource is the only thing that moves.
+        const wantsVariantLabel = (request.variants || []).some(v => v.platform === 'android' && v.displayName);
+        const labelNow = AppIdentityStudio.extractAndroidLabel(manifest) || '';
         if (request.displayName && !AppIdentityStudio.androidLabelIsResourceRef(manifest)) {
-          push('android', manifestRel, 'displayName', AppIdentityStudio.extractAndroidLabel(manifest) || '', request.displayName);
+          push('android', manifestRel, 'displayName', labelNow, request.displayName);
+        }
+        // A per-flavor name only reaches the launcher when the manifest reads
+        // the string resource. Repoint a plain literal, never a reference the
+        // author chose for something else.
+        if (wantsVariantLabel && AppIdentityStudio.androidLabelIsRepointable(manifest)) {
+          push('android', manifestRel, 'labelReference', labelNow, '@string/app_name');
+          // The manifest now reads a resource, so that resource has to exist or
+          // Gradle fails with "resource string/app_name not found". Seed it with
+          // the name the launcher shows today, so a build that sets no flavor
+          // name keeps the name it already has.
+          const stringsFull = path.join(projectPath, stringsRel);
+          const existingAppName = fs.existsSync(stringsFull)
+            ? AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || ''
+            : '';
+          if (!existingAppName) {
+            push('android', stringsRel, 'labelReference', '', request.displayName || labelNow);
+            seededAppName = true;
+          }
         }
       }
       // When the manifest points at @string/app_name, that resource is the
@@ -553,8 +588,7 @@ export class AppIdentityStudio {
         ? AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || ''
         : '';
       const usesStringRef = /android:label\s*=\s*["']@string\/app_name["']/.test(manifestContent);
-      const stringsRel = 'android/app/src/main/res/values/strings.xml';
-      if (request.displayName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
+      if (request.displayName && !seededAppName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
         if (fs.existsSync(path.join(projectPath, stringsRel))) {
           push('android', stringsRel, 'displayName', AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '', request.displayName);
         }
@@ -567,10 +601,24 @@ export class AppIdentityStudio {
         push('ios', pbxRel, 'appId', AppIdentityStudio.readRel(projectPath, pbxRel, AppIdentityStudio.extractBundleId) || '', request.appId);
       }
       const plistRel = 'ios/Runner/Info.plist';
-      if (fs.existsSync(path.join(projectPath, plistRel)) && request.displayName) {
+      const wantsIosVariantLabel = (request.variants || []).some(v => v.platform === 'ios' && v.displayName);
+      if (fs.existsSync(path.join(projectPath, plistRel)) && (request.displayName || wantsIosVariantLabel)) {
         const plist = AppIdentityStudio.readRel(projectPath, plistRel, c => c) || '';
         const before = AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || '';
-        push('ios', plistRel, 'displayName', before, request.displayName);
+        if (request.displayName) {
+          push('ios', plistRel, 'displayName', before, request.displayName);
+        }
+        // A per-configuration name reaches the app only when the plist reads
+        // $(APP_DISPLAY_NAME). Repoint a plain literal, and give every other
+        // configuration the name the plist carries today so nothing that was
+        // not asked for changes. A variable the author wired for another reason
+        // is left exactly as it is.
+        if (wantsIosVariantLabel && before && !before.includes('$(') && !before.includes('${')) {
+          push('ios', plistRel, 'labelReference', before, '$(APP_DISPLAY_NAME)');
+          if (fs.existsSync(path.join(projectPath, pbxRel))) {
+            push('ios', pbxRel, 'labelReference', '', request.displayName || before);
+          }
+        }
       }
     }
 
@@ -636,13 +684,18 @@ export class AppIdentityStudio {
       }
     }
 
-    if (selected.has('windows') && request.displayName) {
+    if (selected.has('windows') && (request.displayName || request.appId)) {
       const rcRel = 'windows/runner/Runner.rc';
       if (fs.existsSync(path.join(projectPath, rcRel))) {
-        push('windows', rcRel, 'displayName', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'ProductName') || '') || '', request.displayName);
+        if (request.appId) {
+          push('windows', rcRel, 'appId', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'CompanyName') || '') || '', request.appId);
+        }
+        if (request.displayName) {
+          push('windows', rcRel, 'displayName', AppIdentityStudio.readRel(projectPath, rcRel, c => AppIdentityStudio.extractRcValue(c, 'ProductName') || '') || '', request.displayName);
+        }
       }
       const cppRel = 'windows/runner/main.cpp';
-      if (fs.existsSync(path.join(projectPath, cppRel))) {
+      if (request.displayName && fs.existsSync(path.join(projectPath, cppRel))) {
         push('windows', cppRel, 'displayName', AppIdentityStudio.readRel(projectPath, cppRel, c => AppIdentityStudio.extractCppWindowTitle(c) || '') || '', request.displayName);
       }
     }
@@ -711,7 +764,19 @@ export class AppIdentityStudio {
     for (const [rel, fileEdits] of byFile) {
       const full = path.join(projectPath, rel);
       try {
-        const original = await fs.promises.readFile(full, 'utf8');
+        let original: string;
+        try {
+          original = await fs.promises.readFile(full, 'utf8');
+        } catch (readError) {
+          // The manifest was just pointed at @string/app_name in a project that
+          // has no values/strings.xml yet (the Flutter default). Creating the
+          // file is the difference between a working build and a broken one.
+          const seedOnly = /(^|\/)res\/values\/strings\.xml$/.test(rel) &&
+            fileEdits.length > 0 &&
+            fileEdits.every(edit => edit.kind === 'labelReference');
+          if (!seedOnly) throw readError;
+          original = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n';
+        }
         let next = original;
         for (const edit of fileEdits) {
           next = AppIdentityStudio.applyEditToContent(next, edit, request.displayName);
@@ -748,6 +813,9 @@ export class AppIdentityStudio {
   public static applyEditToContent(content: string, edit: PlannedEdit, displayName?: string): string {
     const { relativePath, kind } = edit;
 
+    if (relativePath.endsWith('AndroidManifest.xml') && kind === 'labelReference') {
+      return AppIdentityStudio.setAndroidLabelReference(content, '@string/app_name');
+    }
     if (relativePath.endsWith('AndroidManifest.xml')) {
       // AGP 8+ ignores a source `package=` attribute and warns; the namespace in
       // build.gradle[.kts] is the real source of truth. Drop the stale attribute
@@ -773,6 +841,7 @@ export class AppIdentityStudio {
           ? AppIdentityStudio.setConfigurationDisplayName(content, edit.variant, edit.after)
           : AppIdentityStudio.setConfigurationBundleId(content, edit.variant, edit.after);
       }
+      if (kind === 'labelReference') return AppIdentityStudio.seedIosDisplayNameVariable(content, edit.after);
       return AppIdentityStudio.setBundleId(content, edit.after);
     }
     if (relativePath.endsWith('Info.plist')) {
@@ -783,6 +852,9 @@ export class AppIdentityStudio {
       return AppIdentityStudio.setXcconfigValue(content, 'PRODUCT_NAME', edit.after);
     }
     if (relativePath.endsWith('Runner.rc')) {
+      // The Windows company field follows the app id; the product fields follow
+      // the display name.
+      if (kind === 'appId') return AppIdentityStudio.setRcValue(content, 'CompanyName', edit.after);
       return AppIdentityStudio.setWindowsResourceName(content, edit.after);
     }
     if (relativePath.endsWith('main.cpp')) {
@@ -875,6 +947,14 @@ export class AppIdentityStudio {
     // Insert a new CFBundleDisplayName just before the closing </dict>.
     const insertion = `\t<key>${key}</key>\n\t<string>${escaped}</string>\n`;
     return content.replace(/<\/dict>\s*<\/plist>/, `${insertion}</dict>\n</plist>`);
+  }
+
+  /** Points the application's android:label at a string resource. */
+  public static setAndroidLabelReference(content: string, reference: string): string {
+    const application = content.match(/<application\b[^>]*>/i);
+    if (!application) return content;
+    const tag = application[0].replace(/android:label\s*=\s*["'][^"']*["']/, `android:label="${reference}"`);
+    return content.replace(application[0], tag);
   }
 
   public static setAndroidLabel(content: string, value: string): string {
@@ -1335,6 +1415,38 @@ export class AppIdentityStudio {
    * has to read `$(APP_DISPLAY_NAME)` for the name to reach the home screen;
    * `iosPlistUsesDisplayNameVariable` reports whether it does.
    */
+  /**
+   * Gives every build configuration that carries a bundle id the
+   * APP_DISPLAY_NAME build setting, without touching one that already has it.
+   * This is what keeps the plist's `$(APP_DISPLAY_NAME)` from rendering as a
+   * literal for the configurations nobody named.
+   */
+  public static seedIosDisplayNameVariable(content: string, baseValue: string): string {
+    const inserts: number[] = [];
+    let idx = content.indexOf('= {');
+    while (idx >= 0) {
+      const open = content.indexOf('{', idx);
+      if (open < 0) break;
+      const close = AppIdentityStudio.blockEnd(content, open);
+      if (close < 0) break;
+      const block = content.slice(open, close);
+      if (/isa\s*=\s*XCBuildConfiguration/.test(block) &&
+          /PRODUCT_BUNDLE_IDENTIFIER\s*=/.test(block) &&
+          !/APP_DISPLAY_NAME\s*=/.test(block)) {
+        const settings = block.search(/buildSettings\s*=\s*\{/);
+        if (settings >= 0) {
+          inserts.push(open + settings + block.slice(settings).indexOf('{') + 1);
+        }
+      }
+      idx = content.indexOf('= {', idx + 1);
+    }
+    let out = content;
+    for (const at of inserts.sort((a, b) => b - a)) {
+      out = out.slice(0, at) + `\n\t\t\t\tAPP_DISPLAY_NAME = "${baseValue}";` + out.slice(at);
+    }
+    return out;
+  }
+
   public static setConfigurationDisplayName(content: string, config: string, value: string): string {
     if (!AppIdentityStudio.isUniqueIosConfiguration(content, config)) return content;
     const range = AppIdentityStudio.findIosConfigurationBlock(content, config);

@@ -617,7 +617,67 @@ function addIosFlavorConfigurations(root) {
   fs.writeFileSync(pbxPath, body, 'utf8');
 }
 
+async function asyncWiringChecks() {
+  await okAsync('a flavor display name repoints a literal manifest label and creates the resource it reads', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+    const manifest = fs.readFileSync(manifestPath, 'utf8').replace(/android:label="[^"]*"/, 'android:label="My App"');
+    fs.writeFileSync(manifestPath, manifest, 'utf8');
+    fs.rmSync(path.join(root, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml'));
+    const request = { projectPath: root, platforms: ['android'], variants: [{ platform: 'android', name: 'dev', displayName: 'My App Dev' }] };
+    const plan = AppIdentityStudio.plan(request);
+    assert.ok(plan.some(e => e.kind === 'labelReference' && e.relativePath.endsWith('AndroidManifest.xml')), 'manifest was not repointed');
+    assert.ok(plan.some(e => e.kind === 'labelReference' && /strings\.xml$/.test(e.relativePath) && e.after === 'My App'), 'resource was not seeded with the name the launcher shows today');
+    const result = await AppIdentityStudio.apply(request);
+    assert.deepStrictEqual(result.errors, []);
+    assert.ok(fs.readFileSync(manifestPath, 'utf8').includes('android:label="@string/app_name"'), 'manifest still holds a literal');
+    const strings = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml'), 'utf8');
+    assert.ok(/<string name="app_name">My App<\/string>/.test(strings), strings);
+  });
+
+  await okAsync('a base display name with no flavor leaves a literal manifest label alone', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+    fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, 'utf8').replace(/android:label="[^"]*"/, 'android:label="My App"'), 'utf8');
+    const plan = AppIdentityStudio.plan({ projectPath: root, platforms: ['android'], displayName: 'Acme Demo' });
+    assert.ok(!plan.some(e => e.kind === 'labelReference'), 'repointed a manifest label nobody asked to move');
+    const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], displayName: 'Acme Demo' });
+    assert.deepStrictEqual(result.errors, []);
+    assert.ok(fs.readFileSync(manifestPath, 'utf8').includes('android:label="Acme Demo"'), 'the base name did not reach the manifest');
+  });
+
+  await okAsync('a configuration display name makes the plist read $(APP_DISPLAY_NAME) and names every configuration', async () => {
+    const root = mkProject();
+    addIosFlavorConfigurations(root);
+    const request = { projectPath: root, platforms: ['ios'], variants: [{ platform: 'ios', name: 'Debug-dev', displayName: 'My App Dev' }] };
+    const plan = AppIdentityStudio.plan(request);
+    assert.ok(plan.some(e => e.relativePath.endsWith('Info.plist') && e.after === '$(APP_DISPLAY_NAME)'), 'plist was not pointed at the variable');
+    assert.ok(plan.some(e => e.relativePath.endsWith('project.pbxproj') && e.kind === 'labelReference'), 'no configuration seed was planned');
+    const result = await AppIdentityStudio.apply(request);
+    assert.deepStrictEqual(result.errors, []);
+    const plist = fs.readFileSync(path.join(root, 'ios', 'Runner', 'Info.plist'), 'utf8');
+    assert.ok(plist.includes('<string>$(APP_DISPLAY_NAME)</string>'), plist);
+    const pbx = fs.readFileSync(path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    const configs = AppIdentityStudio.readIosConfigurations(pbx);
+    assert.strictEqual((pbx.match(/APP_DISPLAY_NAME = "/g) || []).length, configs.length, 'a configuration would render the variable as literal text');
+    assert.ok(pbx.includes('APP_DISPLAY_NAME = "My App Dev";'), 'the named configuration did not take the new name');
+    assert.ok(pbx.includes('APP_DISPLAY_NAME = "My App";'), 'the other configurations were not given the current name');
+  });
+
+  await okAsync('an id-only change writes the Windows company field and leaves the product name alone', async () => {
+    const root = mkProject();
+    const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['windows'], appId: 'com.acme.demo' });
+    assert.deepStrictEqual(result.errors, []);
+    const rc = fs.readFileSync(path.join(root, 'windows', 'runner', 'Runner.rc'), 'utf8');
+    assert.ok(/VALUE "CompanyName",\s+"com\.acme\.demo"/.test(rc), rc);
+    assert.ok(/VALUE "ProductName",\s+"my_app"/.test(rc), 'an id-only apply moved the product name');
+  });
+}
+
 asyncChecks()
+  .then(asyncWiringChecks)
   .then(() => {
     console.log(`\n✅ App Identity Studio: ${passed} checks passed`);
   })

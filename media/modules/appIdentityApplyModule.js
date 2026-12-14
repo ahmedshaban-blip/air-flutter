@@ -117,6 +117,7 @@
                 applyBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Applying…';
             }
 
+            this.identityRequest = { appId, displayName, variants };
             const renameAndroidSource = Boolean(document.getElementById('appIdentityRenameSource')?.checked);
             this.sendMessage('applyAppIdentity', {
                 projectPath: document.getElementById('appIdentityProjectPathInput')?.value?.trim(),
@@ -139,7 +140,15 @@
                 return;
             }
             const moved = result && result.renamedPaths ? result.renamedPaths.length : 0;
-            this.showToast(`Identity updated${moved ? ` (${moved} source folder${moved === 1 ? '' : 's'} moved)` : ''}`, 'success');
+            // An id-only apply is a real change, and the toast has to say what it
+            // did not touch instead of reporting a bare success.
+            const request = this.identityRequest || {};
+            const touchedId = Boolean(request.appId) || (request.variants || []).some(v => v.appId);
+            const touchedName = Boolean(request.displayName) || (request.variants || []).some(v => v.displayName);
+            const what = touchedId && touchedName ? 'id and display name' : touchedId ? 'application id only' : 'display name';
+            const movedText = moved ? ` (${moved} source folder${moved === 1 ? '' : 's'} moved)` : '';
+            const nameText = touchedName ? '' : '. Display name left unchanged.';
+            this.showToast(`Identity updated: ${what}${movedText}${nameText}`, 'success');
             // Clear the fields so the next plan reflects the fresh state.
             const appIdInput = document.getElementById('appIdentityAppIdInput');
             const nameInput = document.getElementById('appIdentityNameInput');
