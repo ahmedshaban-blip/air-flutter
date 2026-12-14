@@ -55,11 +55,11 @@
 }
 
 .status-icon-ok {
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .status-icon-no {
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .ssl-code-preview {

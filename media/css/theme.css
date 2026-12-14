@@ -84,6 +84,13 @@ body.vscode-dark.light-mode {
        above are tuned for dots and borders, not for sentences. */
     --ok-text: #0E7A5F;
     --err-text: #B03921;
+    --warn-text: #B45309;
+
+    /* Key caps: a cap needs its own surface, a glyph that reads on that
+       surface, and a border that separates it from the panel behind it. */
+    --kbd-bg: #E9EDF2;
+    --kbd-ink: #101418;
+    --kbd-rule: #79838F;
 }
 
 html.dark-mode,
@@ -119,6 +126,11 @@ body.vscode-dark:not(.light-mode) {
     /* Text-safe status colours on the dark paper. */
     --ok-text: #16A37F;
     --err-text: #F07156;
+    --warn-text: #E0BC6A;
+
+    --kbd-bg: #3C434C;
+    --kbd-ink: #F6F8FA;
+    --kbd-rule: #7A8492;
 
     --track-neutral: #1E293B;
 
@@ -602,8 +614,8 @@ samp {
 }
 
 .icon-btn-danger:hover {
-    border-color: var(--err);
-    color: var(--err);
+    border-color: var(--err-text);
+    color: var(--err-text);
 }
 
 .icon-btn[disabled] {

@@ -48,11 +48,11 @@
     font-size: 12px;
 }
 .deep-link-result-mark { color: var(--muted); font: 10px var(--font-mono); letter-spacing: .08em; }
-.deep-link-result[data-state="success"] { border-color: var(--ok); }
-.deep-link-result[data-state="success"] .deep-link-result-mark { color: var(--ok); }
-.deep-link-result[data-state="error"] { border-color: var(--err); }
-.deep-link-result[data-state="error"] .deep-link-result-mark { color: var(--err); }
-.deep-link-result[data-state="pending"] .deep-link-result-mark { color: var(--warn); }
+.deep-link-result[data-state="success"] { border-color: var(--ok-text); }
+.deep-link-result[data-state="success"] .deep-link-result-mark { color: var(--ok-text); }
+.deep-link-result[data-state="error"] { border-color: var(--err-text); }
+.deep-link-result[data-state="error"] .deep-link-result-mark { color: var(--err-text); }
+.deep-link-result[data-state="pending"] .deep-link-result-mark { color: var(--warn-text); }
 
 .deep-link-save-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 12px; }
 .deep-link-list { border-top: 1px solid var(--rule); max-height: 250px; overflow-y: auto; }

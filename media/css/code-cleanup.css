@@ -133,7 +133,7 @@
 }
 
 .cleanup-callout-text strong {
-    color: var(--warn);
+    color: var(--warn-text);
     font-weight: 600;
 }
 
@@ -173,7 +173,7 @@
 
 .cleanup-badge-config {
     background: color-mix(in srgb, var(--ok) 14%, transparent);
-    color: var(--ok);
+    color: var(--ok-text);
     border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
 }
 
@@ -185,7 +185,7 @@
 
 .cleanup-badge-warning {
     background: color-mix(in srgb, var(--warn) 15%, transparent);
-    color: var(--warn);
+    color: var(--warn-text);
     border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
 }
 
@@ -213,8 +213,8 @@
     white-space: nowrap;
 }
 
-.asset-used { color: var(--ok); }
-.asset-unused { color: var(--warn); }
+.asset-used { color: var(--ok-text); }
+.asset-unused { color: var(--warn-text); }
 
 @media (max-width: 860px) {
     .cleanup-toolbar,

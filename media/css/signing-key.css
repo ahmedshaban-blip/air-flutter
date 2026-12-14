@@ -39,7 +39,7 @@
 
 .signing-key-intro > i {
     margin-top: 2px;
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .signing-key-intro div {
@@ -185,7 +185,7 @@
     align-items: flex-start;
     gap: 9px;
     padding: 10px 0 0;
-    color: var(--warn);
+    color: var(--warn-text);
     font-size: 11px;
 }
 
@@ -200,7 +200,7 @@
     height: 46px;
     border: 1px solid var(--ok);
     border-radius: 50%;
-    color: var(--ok);
+    color: var(--ok-text);
     font-size: 18px;
 }
 

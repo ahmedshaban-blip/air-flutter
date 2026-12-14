@@ -677,7 +677,7 @@ body.vscode-high-contrast .sf-card {
 .sf-bridge-active-head button,
 .sf-bridge-rule button {
     padding: 2px 5px;
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .sf-bridge-active-head button[disabled] {
@@ -897,12 +897,12 @@ body.vscode-high-contrast .sf-card {
 }
 
 .sf-tool.is-recording .sf-tool-name {
-    color: var(--err);
+    color: var(--err-text);
     font-weight: 600;
 }
 
 .sf-tool.is-recording .sf-tool-note {
-    color: var(--err);
+    color: var(--err-text);
     font-weight: 700;
 }
 
@@ -913,7 +913,7 @@ body.vscode-high-contrast .sf-card {
 }
 
 .sf-tool.is-offline-active .sf-tool-name {
-    color: var(--err);
+    color: var(--err-text);
     font-weight: 600;
 }
 

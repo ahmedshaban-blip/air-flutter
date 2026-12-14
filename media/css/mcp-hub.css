@@ -370,7 +370,7 @@
 }
 
 .mcp-prereq-list li.is-ok {
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .mcp-prereq-list li.is-missing {
@@ -455,7 +455,7 @@
 }
 
 .mcp-companion-status.is-ok {
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .mcp-companion-actions {
@@ -482,7 +482,7 @@
 }
 
 .mcp-guide-ok {
-    color: var(--ok);
+    color: var(--ok-text);
     font-size: 12px;
     display: flex;
     align-items: center;

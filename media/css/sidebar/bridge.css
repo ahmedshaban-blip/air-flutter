@@ -70,7 +70,7 @@
 .sf-bridge-active-head button,
 .sf-bridge-rule button {
     padding: 2px 5px;
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .sf-bridge-active-head button[disabled] {

@@ -169,8 +169,8 @@
 }
 
 .gps-status-card.is-success {
-    border-color: var(--ok);
-    color: var(--ok);
+    border-color: var(--ok-text);
+    color: var(--ok-text);
 }
 
 .gps-status-card.is-error {

@@ -70,7 +70,7 @@
 }
 
 .modal-close:hover {
-    color: var(--err);
+    color: var(--err-text);
     background: color-mix(in srgb, var(--err) 12%, transparent);
 }
 
@@ -185,15 +185,15 @@
 }
 
 .workflow-import[data-state="loaded"] {
-    border-left-color: var(--ok);
+    border-left-color: var(--ok-text);
 }
 
 .workflow-import[data-state="partial"] {
-    border-left-color: var(--warn);
+    border-left-color: var(--warn-text);
 }
 
 .workflow-import[data-state="unreadable"] {
-    border-left-color: var(--err);
+    border-left-color: var(--err-text);
 }
 
 .workflow-import-head {
@@ -221,15 +221,15 @@
 }
 
 .workflow-import[data-state="loaded"] .workflow-import-badge {
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .workflow-import[data-state="partial"] .workflow-import-badge {
-    color: var(--warn);
+    color: var(--warn-text);
 }
 
 .workflow-import[data-state="unreadable"] .workflow-import-badge {
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .workflow-import .path-picker-row select {
@@ -251,7 +251,7 @@
 .workflow-import-warnings {
     margin: 0;
     padding-left: 16px;
-    color: var(--warn);
+    color: var(--warn-text);
     font-size: 11px;
     line-height: 1.5;
 }
@@ -309,7 +309,7 @@
 .local-toolchain-note {
     grid-column: 1 / -1;
     margin: 0;
-    color: var(--warn);
+    color: var(--warn-text);
     font-size: 11px;
     line-height: 1.45;
 }
@@ -850,8 +850,8 @@
 
 .status-badge.is-active {
     background: color-mix(in srgb, var(--ok) 14%, transparent);
-    border-color: var(--ok);
-    color: var(--ok);
+    border-color: var(--ok-text);
+    color: var(--ok-text);
 }
 
 .status-badge.is-disabled {

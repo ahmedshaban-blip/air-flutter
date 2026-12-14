@@ -126,7 +126,7 @@
 
 .pub-diagnostic-badge {
     background: rgba(214, 158, 46, 0.15);
-    color: var(--warn);
+    color: var(--warn-text);
     padding: 2px 8px;
     border-radius: 10px;
     font-size: 11px;
@@ -153,7 +153,7 @@
 }
 
 .pub-diagnostic-suggestion-card i {
-    color: var(--warn);
+    color: var(--warn-text);
     margin-top: 2px;
 }
 
@@ -216,15 +216,15 @@
 }
 
 .pub-summary-card.is-success strong {
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .pub-summary-card.is-warning strong {
-    color: var(--warn);
+    color: var(--warn-text);
 }
 
 .pub-summary-card.is-danger strong {
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .pub-table-wrapper {
@@ -264,17 +264,17 @@
 
 .pub-status-pill.is-ok {
     background: rgba(56, 161, 105, 0.15);
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .pub-status-pill.is-warn {
     background: rgba(214, 158, 46, 0.15);
-    color: var(--warn);
+    color: var(--warn-text);
 }
 
 .pub-status-pill.is-danger {
     background: rgba(226, 85, 43, 0.15);
-    color: var(--err);
+    color: var(--err-text);
 }
 
 /* Tabs Bar */
@@ -423,7 +423,7 @@
 
 .pub-kind-badge.is-direct {
     background: rgba(56, 161, 105, 0.12);
-    color: var(--ok);
+    color: var(--ok-text);
 }
 
 .pub-kind-badge.is-dev {
@@ -455,7 +455,7 @@
 }
 
 .pub-no-action i {
-    color: var(--ok);
+    color: var(--ok-text);
     font-size: 10px;
 }
 
@@ -501,7 +501,7 @@
 
 .pub-confirm-head i {
     font-size: 20px;
-    color: var(--err);
+    color: var(--err-text);
 }
 
 .pub-confirm-head h3 {
@@ -542,7 +542,7 @@
     display: inline-block;
     padding: 1px 5px;
     background: rgba(226, 85, 43, 0.15);
-    color: var(--err);
+    color: var(--err-text);
     border-radius: 3px;
     font-size: 10px;
     font-weight: 600;

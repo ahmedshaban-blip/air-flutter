@@ -88,8 +88,8 @@
     font-size: 11px;
 }
 
-.is-convert-warning { border: 1px solid var(--warn); color: var(--warn); }
-.is-convert-error { border: 1px solid var(--err); color: var(--err); }
+.is-convert-warning { border: 1px solid var(--warn); color: var(--warn-text); }
+.is-convert-error { border: 1px solid var(--err); color: var(--err-text); }
 
 .is-convert-foot {
     display: flex;

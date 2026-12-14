@@ -131,8 +131,8 @@
 .sf-tool.is-armed,
 .icon-btn.is-armed,
 .mirror-btn.is-armed {
-    border-color: var(--err) !important;
-    color: var(--err) !important;
+    border-color: var(--err-text) !important;
+    color: var(--err-text) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

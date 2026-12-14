@@ -77,7 +77,7 @@
 }
 
 .asset-summary-warning strong {
-    color: var(--warn);
+    color: var(--warn-text);
 }
 
 /* Toolbar */
@@ -350,7 +350,7 @@
     padding: 1px 4px;
     border: 1px solid var(--warn);
     border-radius: 2px;
-    color: var(--warn);
+    color: var(--warn-text);
     font-size: 9.5px;
 }
 
@@ -381,7 +381,7 @@
 }
 
 .asset-copy-btn.is-copied {
-    color: var(--ok) !important;
+    color: var(--ok-text) !important;
 }
 
 /* Hover Popover */

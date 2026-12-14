@@ -103,7 +103,7 @@
 }
 
 .loc-input.is-missing {
-    border-color: var(--warn);
+    border-color: var(--warn-text);
     background: var(--surface-2);
 }
 
