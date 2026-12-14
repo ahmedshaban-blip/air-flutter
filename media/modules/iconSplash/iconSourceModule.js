@@ -212,6 +212,16 @@ window.AirFlutterIconSplashSourceModule = class AirFlutterIconSplashSourceModule
             const input = document.getElementById(id);
             if (input) input.value = String(value);
         });
+        // The strip readout is the one number a keyboard user watches while the
+        // option panels scroll away, so it carries all three values.
+        const readout = document.getElementById('iconPreviewTransformReadout');
+        if (readout) readout.textContent = `size ${resolved.scale}% · x ${resolved.offsetX}% · y ${resolved.offsetY}%`;
+        const scaleOutput = document.getElementById('iconScaleOutput');
+        if (scaleOutput) scaleOutput.textContent = `${resolved.scale}%`;
+        const offsetXOutput = document.getElementById('iconOffsetXOutput');
+        if (offsetXOutput) offsetXOutput.textContent = `${resolved.offsetX}%`;
+        const offsetYOutput = document.getElementById('iconOffsetYOutput');
+        if (offsetYOutput) offsetYOutput.textContent = `${resolved.offsetY}%`;
         this.syncIconTransformOverrideControls(platform);
     }
 

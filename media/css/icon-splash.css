@@ -1058,3 +1058,92 @@
     font: 11px var(--font-mono);
 }
 
+
+/* ---------------------------------------------------------------------------
+ * Preview blocks: the control that changes what the preview shows lives in the
+ * preview block, and the block stays on screen while the long option panels
+ * scroll underneath it. Both studios use the same pattern.
+ * ------------------------------------------------------------------------- */
+/* The splash preview column pins inside the splash grid, so the options panel
+ * scrolls under it and nothing else on the page is ever covered. */
+.is-splash-preview-column {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bg, #1f1f1f);
+    align-self: start;
+}
+
+/* The icon preview block does not pin: its section spans the rest of the page,
+ * so a pinned block covered the splash studio underneath it. The size control
+ * lives in the block instead, which is what keeps the two together. */
+.is-preview-section {
+    padding-bottom: 10px;
+}
+
+.is-preview-control-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 18px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule, #3a3a3a);
+    border-radius: 8px;
+    background: var(--surface, #262626);
+}
+
+.is-preview-control-strip .is-range-control { flex: 1 1 240px; margin: 0; }
+.is-preview-control-strip .is-color-row { margin: 0; }
+
+.is-preview-kbd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    color: var(--muted, #9a9a9a);
+    font-size: 10.5px;
+}
+
+.is-kbd-readout {
+    color: var(--ink, #e6e6e6);
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+}
+
+.is-kbd-keys kbd {
+    display: inline-block;
+    min-width: 14px;
+    margin: 0 1px;
+    padding: 0 4px;
+    border: 1px solid var(--rule, #3a3a3a);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--bg, #1f1f1f);
+    color: var(--ink-soft, #cfcfcf);
+    font: 10px/1.6 var(--font-mono, monospace);
+    text-align: center;
+}
+
+/* The keyboard target must say it has focus. */
+.is-preview-section:focus,
+.is-splash-preview-column:focus { outline: none; }
+
+.is-preview-section:focus-visible,
+.is-splash-preview-column:focus-visible {
+    outline: 2px solid var(--accent, #4f9cf9);
+    outline-offset: -2px;
+    border-radius: 8px;
+}
+
+.is-preview-section:focus-visible .is-preview-control-strip,
+.is-splash-preview-column:focus-visible .is-preview-control-strip {
+    border-color: var(--accent, #4f9cf9);
+}
+
+.is-preview-section:focus-visible .is-kbd-keys,
+.is-splash-preview-column:focus-visible .is-kbd-keys { color: var(--ink-soft, #cfcfcf); }
+
+@media (prefers-reduced-motion: reduce) {
+    .is-preview-section, .is-splash-preview-column { scroll-behavior: auto; }
+}

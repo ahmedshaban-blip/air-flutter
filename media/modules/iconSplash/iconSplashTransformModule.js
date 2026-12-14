@@ -353,6 +353,8 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         if (scaleInput && document.activeElement !== scaleInput) scaleInput.value = String(transform.scale);
         const scaleOutput = document.getElementById('splashScaleOutput');
         if (scaleOutput) scaleOutput.textContent = `${transform.scale}%`;
+        const splashReadout = document.getElementById('splashPreviewTransformReadout');
+        if (splashReadout) splashReadout.textContent = `scale ${transform.scale}%`;
 
         const uniformInput = document.getElementById('splashUniformRadiusInput');
         if (uniformInput && document.activeElement !== uniformInput) uniformInput.value = String(transform.cornerRadius);

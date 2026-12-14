@@ -44,10 +44,6 @@ export function getSplashStudioSectionHtml(): string {
                             <button class="btn btn-quiet btn-xs" id="syncSplashTransformBtn" type="button" hidden disabled>Sync with All</button>
                         </div>
                         <p class="is-transform-scope-hint" id="splashTransformScopeHint">All edits every platform. Pick Android 12+ or Legacy / iOS to give that platform its own artwork scale.</p>
-                        <label class="is-range-control">
-                            <span>Artwork scale <output id="splashScaleOutput" class="mono">45%</output></span>
-                            <input type="range" id="splashScaleInput" min="20" max="100" value="45" step="1">
-                        </label>
                         <fieldset class="is-layer-choice is-splash-corner-choice">
                             <legend>Artwork corners</legend>
                             <label><input type="radio" name="splashCornerMode" value="original" checked> Original</label>
@@ -68,11 +64,6 @@ export function getSplashStudioSectionHtml(): string {
                                 <label><span>Bottom right</span><span><input type="number" id="splashCornerBottomRightInput" min="0" max="50" value="16" step="1">%</span></label>
                             </div>
                             <p class="is-layer-status">Radius is measured against the visible artwork square, not the full screen.</p>
-                        </div>
-                        <div class="is-color-row">
-                            <label for="splashBgColorInput">Splash background</label>
-                            <input type="color" id="splashBgColorInput" value="#FFFFFF">
-                            <input type="text" id="splashBgColorText" class="mono" value="#FFFFFF" maxlength="7" aria-label="Splash background color hex">
                         </div>
 
                         <div class="is-secondary-upload is-splash-background-row">
@@ -176,7 +167,8 @@ export function getSplashStudioSectionHtml(): string {
                             <input type="hidden" id="splashDarkBackgroundPathInput" data-splash-key="background_image_dark" data-splash-kind="string">
                         </div>
                     </div>
-                    <div class="is-splash-preview-column">
+                    <div class="is-splash-preview-column" id="splashPreviewBlock" tabindex="0" role="group"
+                        aria-label="Splash preview. Use plus and minus to resize the artwork, zero to reset the size.">
                         <div class="is-splash-preview-toolbar">
                             <fieldset class="is-layer-choice is-splash-preview-choice">
                                 <legend>Preview platform</legend>
@@ -195,6 +187,21 @@ export function getSplashStudioSectionHtml(): string {
                             </label>
                         </div>
                         <p class="is-layer-status" id="splashPreviewCaption">360 × 780 dp reference viewport</p>
+                        <div class="is-preview-control-strip is-splash-control-strip">
+                            <label class="is-range-control is-preview-scale">
+                                <span>Artwork scale <output id="splashScaleOutput" class="mono">45%</output></span>
+                                <input type="range" id="splashScaleInput" min="20" max="100" value="45" step="1">
+                            </label>
+                            <div class="is-color-row">
+                                <label for="splashBgColorInput">Splash background</label>
+                                <input type="color" id="splashBgColorInput" value="#FFFFFF">
+                                <input type="text" id="splashBgColorText" class="mono" value="#FFFFFF" maxlength="7" aria-label="Splash background color hex">
+                            </div>
+                            <div class="is-preview-kbd" id="splashPreviewKbdHint">
+                                <span class="is-kbd-readout mono" id="splashPreviewTransformReadout">scale 45%</span>
+                                <span class="is-kbd-keys">Click the preview, then <kbd>+</kbd>/<kbd>-</kbd> resize, <kbd>0</kbd> resets. Hold Shift for 10%.</span>
+                            </div>
+                        </div>
                         <div class="is-splash-previews">
                             ${splashPreviewCard('android12', 'Android 12+', '288 dp asset · 192 dp circle')}
                             ${splashPreviewCard('androidLegacy', 'Legacy Android', '4× density · 256 dp centred')}

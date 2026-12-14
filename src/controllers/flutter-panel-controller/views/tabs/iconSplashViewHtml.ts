@@ -155,10 +155,6 @@ export function getIconSplashViewHtml(): string {
                     </div>
                     <div class="is-control-stack">
                         <label class="is-range-control">
-                            <span>Scale <output id="iconScaleOutput" class="mono">100%</output></span>
-                            <input type="range" id="iconScaleInput" min="40" max="160" value="100" step="1" disabled>
-                        </label>
-                        <label class="is-range-control">
                             <span>Horizontal <output id="iconOffsetXOutput" class="mono">0%</output></span>
                             <input type="range" id="iconOffsetXInput" min="-40" max="40" value="0" step="1" disabled>
                         </label>
@@ -248,7 +244,9 @@ export function getIconSplashViewHtml(): string {
                 </section>
             </div>
 
-            <section class="ff-section is-preview-section" aria-labelledby="iconPreviewHeading">
+            <section class="ff-section is-preview-section" id="iconPreviewSection" tabindex="0" role="group"
+                aria-labelledby="iconPreviewHeading"
+                aria-describedby="iconPreviewKbdHint">
                 <div class="ff-section-head">
                     <div>
                         <div class="is-preview-title-row">
@@ -304,6 +302,17 @@ export function getIconSplashViewHtml(): string {
                         </button>
                     </div>
                     <p class="is-layer-warning" id="iconAppearanceUploadNote" hidden></p>
+                </div>
+
+                <div class="is-preview-control-strip" id="iconPreviewControlStrip">
+                    <label class="is-range-control is-preview-scale">
+                        <span>Icon size <output id="iconScaleOutput" class="mono">100%</output></span>
+                        <input type="range" id="iconScaleInput" min="40" max="160" value="100" step="1" disabled>
+                    </label>
+                    <div class="is-preview-kbd" id="iconPreviewKbdHint">
+                        <span class="is-kbd-readout mono" id="iconPreviewTransformReadout">size 100% · x 0% · y 0%</span>
+                        <span class="is-kbd-keys">Click the preview, then <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move the icon, <kbd>+</kbd>/<kbd>-</kbd> resize, <kbd>0</kbd> resets. Hold Shift for 10%.</span>
+                    </div>
                 </div>
 
                 <div class="is-preview-grid" id="iconPreviewGrid" data-preview-platform="all">

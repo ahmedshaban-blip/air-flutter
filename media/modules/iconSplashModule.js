@@ -105,6 +105,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         };
 
         this.bindIconSourceAndBackgroundControls(dropZone);
+        this.bindIconPreviewKeyboard();
+
+        this.bindSplashPreviewKeyboard();
 
         this.bindPreviewControls();
 

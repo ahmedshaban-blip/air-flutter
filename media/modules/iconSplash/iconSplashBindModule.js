@@ -7,6 +7,78 @@
  * same prototype, so every `this.` call and every element id is unchanged.
  */
 window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
+    /**
+     * Keyboard control for the App Icon preview block.
+     *
+     * Bound on the block itself, not on document, so the rest of the panel keeps
+     * its own keys and its own scrolling. Every change goes through
+     * setIconTransform, so the sliders, the readouts and the generated files all
+     * follow the keys and stay inside the slider ranges.
+     *
+     * Arrows move the icon 1% (10% with Shift), plus and minus resize it by the
+     * same steps, and zero puts the size back to 100%.
+     */
+    bindIconPreviewKeyboard() {
+        const block = document.getElementById('iconPreviewSection');
+        if (!block) return;
+        // Clicking anywhere on the block that is not a control focuses it, so the
+        // keys work after an ordinary click on the preview.
+        block.addEventListener('pointerdown', event => {
+            if (event.target.closest('input, select, button, textarea, a, label')) return;
+            block.focus();
+        });
+        block.addEventListener('keydown', event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const step = event.shiftKey ? 10 : 1;
+            const current = this.resolveIconTransform(this.getActiveIconTransformPlatform());
+            const patch = {};
+            if (event.key === 'ArrowLeft') patch.offsetX = current.offsetX - step;
+            else if (event.key === 'ArrowRight') patch.offsetX = current.offsetX + step;
+            else if (event.key === 'ArrowUp') patch.offsetY = current.offsetY - step;
+            else if (event.key === 'ArrowDown') patch.offsetY = current.offsetY + step;
+            else if (event.key === '+' || event.key === '=') patch.scale = current.scale + step;
+            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - step;
+            else if (event.key === '0') patch.scale = 100;
+            else return;
+            // The page must not scroll while the block has focus.
+            event.preventDefault();
+            event.stopPropagation();
+            this.setIconTransform(patch);
+            this.signalIconPreviewChange();
+        });
+    }
+
+    /**
+     * Keyboard control for the Splash preview block.
+     *
+     * Same steps and the same block-scoped binding as the icon preview. The
+     * splash has no position of its own (flutter_native_splash has no offset
+     * key), so the arrows have nothing to move here and are left to the page;
+     * plus, minus and zero drive the artwork scale.
+     */
+    bindSplashPreviewKeyboard() {
+        const block = document.getElementById('splashPreviewBlock');
+        if (!block) return;
+        block.addEventListener('pointerdown', event => {
+            if (event.target.closest('input, select, button, textarea, a, label')) return;
+            block.focus();
+        });
+        block.addEventListener('keydown', event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const step = event.shiftKey ? 10 : 1;
+            const current = this.resolveSplashTransform(this.getActiveSplashTransformPlatform());
+            let scale;
+            if (event.key === '+' || event.key === '=') scale = current.scale + step;
+            else if (event.key === '-' || event.key === '_') scale = current.scale - step;
+            else if (event.key === '0') scale = 45;
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+            this.setSplashTransform({ scale });
+            this.signalIconPreviewChange();
+        });
+    }
+
     /// Wires the icon source inputs, the background controls and the transform sliders.
     bindIconSourceAndBackgroundControls(dropZone) {
         const fileInput = document.getElementById('iconFileInput');
