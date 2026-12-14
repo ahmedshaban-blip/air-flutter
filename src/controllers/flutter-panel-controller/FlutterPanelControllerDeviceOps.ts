@@ -614,7 +614,15 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
     try {
       await this.deviceManager.pairDevice(host, port, code)
       this.postStatus('🔗 Paired. Finding the debugging port…', 'info')
+      this.currentPanel?.webview.postMessage({
+        command: 'pairProgress',
+        message: 'Paired. Finding the debugging port…'
+      })
       const endpoint = await this.deviceManager.connectAfterPairing(host, connectPort || '5555')
+      this.currentPanel?.webview.postMessage({
+        command: 'pairProgress',
+        message: `Paired. Connecting to ${endpoint} and asking the phone what it is…`
+      })
       const model = await this.deviceManager.verifyPairedDevice(endpoint)
       const [ipAddress, debuggingPort] = endpoint.split(':')
       await this.context.globalState.update(appStateKeys.lastUsedIP(), ipAddress)

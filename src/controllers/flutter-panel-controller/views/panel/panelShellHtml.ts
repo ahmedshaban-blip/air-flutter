@@ -105,7 +105,7 @@ export function getPanelShellHtml(options: { localhostPresetButtons: string; ext
                                 </button>
                             </div>
                             <div class="devices-list" id="usbDevicesList">
-                                <p class="empty"><i class="fas fa-usb"></i><span>Connect a phone by USB to enable wireless ADB (first time only)</span></p>
+                                <p class="empty"><i class="fas fa-usb"></i><span>No cable needed for wireless debugging. Plug one in only if you want the cable, or if this network blocks discovery.</span></p>
                             </div>
                         </div>
 
@@ -114,7 +114,7 @@ export function getPanelShellHtml(options: { localhostPresetButtons: string; ext
                                 <h3>Pair without a cable</h3>
                                 <span class="ff-pill">Android 11+</span>
                             </div>
-                            <p class="device-hint">On the phone: Developer options &gt; Wireless debugging &gt; Pair device with pairing code. It shows an address, a port and a 6-digit code, and both stay valid only while that dialog is open.</p>
+                            <p class="device-hint">On the phone: Developer options &gt; Wireless debugging &gt; Pair device with pairing code. It shows an address, a port and a 6-digit code, and both stay valid only while that dialog is open. Those four fields are all this needs: no cable, and no phone has to appear in a list first.</p>
                             <div class="pair-grid">
                                 <label class="pair-field" for="pairHostInput">
                                     <span>Phone address</span>
@@ -144,7 +144,7 @@ export function getPanelShellHtml(options: { localhostPresetButtons: string; ext
                                 <h3>On this network</h3>
                             </div>
                             <div class="devices-list" id="networkDevicesList">
-                                <p class="empty"><i class="fas fa-wifi"></i><span>No phone found on this network yet — pair it once over USB first</span></p>
+                                <p class="empty"><i class="fas fa-wifi"></i><span>Nothing found yet. You do not need a cable: turn on Wireless debugging and pair with the four fields above.</span></p>
                             </div>
                         </div>
 

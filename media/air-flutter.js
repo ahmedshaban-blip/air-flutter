@@ -607,6 +607,17 @@ class AirFlutterWebview {
             }
             button.disabled = true;
             button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Pairing…';
+            // The host reports on every path it can see. If it never reports at
+            // all - a hung adb, a host that threw before its own catch - this is
+            // what gets the button out of the spinner. Nothing on this panel may
+            // stay in a loading state because a message never arrived.
+            clearTimeout(this.pairWatchdog);
+            this.pairWatchdog = setTimeout(() => {
+                this.renderPairResult({
+                    ok: false,
+                    message: 'Nothing came back from the pairing command within 90 seconds. It is either still running or it stopped without reporting. Open Wireless debugging > Pair device with pairing code again for a fresh port and code, then retry; if it keeps happening, run adb kill-server once and try again.'
+                });
+            }, 90000);
             this.sendMessage('pairDevice', {
                 host: value('pairHostInput'),
                 port: value('pairPortInput'),
@@ -616,7 +627,21 @@ class AirFlutterWebview {
         });
     }
 
+    // Pairing is two commands and a port hunt, not one call. Without this the
+    // line said "Pairing… this can take a few seconds" for the whole 30 to 80
+    // seconds, which reads as a hang even when every step is working.
+    renderPairProgress(message) {
+        const line = document.getElementById('pairStatusLine');
+        if (!line || !message || !message.message) {
+            return;
+        }
+        line.className = 'pair-status is-busy';
+        line.textContent = message.message;
+    }
+
     renderPairResult(message) {
+        clearTimeout(this.pairWatchdog);
+        this.pairWatchdog = null;
         const button = document.getElementById('pairDeviceBtn');
         if (button) {
             button.disabled = false;
@@ -968,6 +993,9 @@ window.addEventListener('message', event => {
 window.addEventListener('message', event => {
     if (event.data && event.data.command === 'pairResult') {
         window.airFlutterApp?.renderPairResult?.(event.data);
+    }
+    if (event.data && event.data.command === 'pairProgress') {
+        window.airFlutterApp?.renderPairProgress?.(event.data);
     }
     if (event.data && event.data.command === 'pairStatusSync') {
         window.airFlutterApp?.syncPairStatus?.(event.data.connected);

@@ -3,6 +3,13 @@ import { DiscoveredDevice } from '../device-discovery';
 import { execFile } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
+
+/**
+ * `adb pair` either answers the dialog or it waits on something that will never
+ * resolve. Twenty seconds is long enough for a phone on the same network and
+ * short enough that the person watching the spinner gets a sentence, not a hang.
+ */
+const PAIR_TIMEOUT_MS = 20000
 import * as path from 'path'
 import * as globalStateKeys from '../../config/global-state-keys'
 import { getCommonADBPaths } from '../adb-resolver/adb-path'
@@ -104,14 +111,17 @@ export class AndroidDeviceManager {
 
     let output = ''
     try {
+      // 20 s, not 30: `adb pair` either answers the dialog quickly or it is
+      // waiting on something that will not resolve. The user is staring at a
+      // spinner for every second of this.
       const { stdout, stderr } = await this.runADB(
         ['pair', `${targetHost}:${targetPort}`, pairingCode],
-        30000
+        PAIR_TIMEOUT_MS
       )
       output = `${stdout}\n${stderr}`.trim()
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error)
-      throw new Error(this.explainPairFailure(raw, targetHost, targetPort))
+      throw new Error(this.explainPairFailure(raw, targetHost, targetPort, true))
     }
 
     if (!/successfully paired/i.test(output)) {
@@ -120,21 +130,28 @@ export class AndroidDeviceManager {
     return output
   }
 
-  private explainPairFailure(raw: string, host: string, port: string): string {
+  private explainPairFailure(raw: string, host: string, port: string, timedOut = false): string {
     const text = String(raw || '').trim() || 'adb returned no output'
+    const lastLine = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop() || text
+    // Every message ends with adb's own last line. A translated sentence that
+    // hides what adb actually said cannot be acted on by anyone.
+    const suffix = ` adb said: ${lastLine}`
+    if (timedOut && !/incorrect|refused|no route|unreachable|timed out|timeout/i.test(text)) {
+      return `adb did not finish pairing with ${host}:${port} within ${Math.round(PAIR_TIMEOUT_MS / 1000)} seconds. Nothing came back, so this is one of four things: the pairing dialog closed before the command reached it, the code was typed while the dialog had already changed it, adb is waiting on a key-exchange prompt it cannot show here, or the adb server is holding a stale connection to ${host} (adb kill-server then try again). Open Wireless debugging > Pair device with pairing code again, read the port and code from the dialog that is open now, and retry.${suffix}`
+    }
     if (/incorrect|wrong (?:code|password)|authenticat/i.test(text)) {
-      return `The phone rejected the code for ${host}:${port}. Read the 6 digits again from the pairing dialog and type them while it is still open — the code changes every time it opens.`
+      return `The phone rejected the code for ${host}:${port}. Read the 6 digits again from the pairing dialog and type them while it is still open — the code changes every time it opens.${suffix}`
     }
     if (/refused|connection reset/i.test(text)) {
-      return `Nothing is listening on port ${port} at ${host}. That port belongs to the pairing dialog and changes every time it opens, so open Wireless debugging > Pair device with pairing code again and use the port shown now.`
+      return `Nothing is listening on port ${port} at ${host}. That port belongs to the pairing dialog and changes every time it opens, so open Wireless debugging > Pair device with pairing code again and use the port shown now.${suffix}`
     }
     if (/no route to host|unreachable|host is down/i.test(text)) {
-      return `This computer cannot reach ${host} at all. The phone and this computer have to be on the same network, and guest or corporate Wi-Fi that isolates clients will block pairing — if that is the network, join a normal one or use a hotspot.`
+      return `This computer cannot reach ${host} at all. The phone and this computer have to be on the same network, and guest or corporate Wi-Fi that isolates clients will block pairing — if that is the network, join a normal one or use a hotspot.${suffix}`
     }
     if (/timed out|timeout|did not respond/i.test(text)) {
-      return `${host}:${port} did not answer within 30 seconds. Check that the phone is on the same network and that no VPN is sending this computer's traffic elsewhere.`
+      return `${host}:${port} did not answer within ${Math.round(PAIR_TIMEOUT_MS / 1000)} seconds. Check that the phone is on the same network and that no VPN is sending this computer's traffic elsewhere.${suffix}`
     }
-    return `Pairing failed: ${text}`
+    return `Pairing failed: ${lastLine}`
   }
 
   /**
@@ -148,7 +165,7 @@ export class AndroidDeviceManager {
 
     // Right after pairing the phone has not always advertised its connect service
     // yet, and Android 11+ does not listen on 5555, so look for ~15 s before giving up.
-    for (let attempt = 0; attempt < 6 && !endpoint; attempt += 1) {
+    for (let attempt = 0; attempt < 3 && !endpoint; attempt += 1) {
       try {
         const { devices } = await this.discoverNetworkDevicesDetailed()
         const advertised = devices.find(device => device.ip === targetHost && device.port)
@@ -158,8 +175,8 @@ export class AndroidDeviceManager {
       } catch {
         endpoint = ''
       }
-      if (!endpoint && attempt < 5) {
-        await new Promise(resolve => setTimeout(resolve, 3000))
+      if (!endpoint && attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
       }
     }
     if (!endpoint) {

@@ -361,7 +361,7 @@ export class FlutterPanelControllerDispatch {
               this.postStatus(
                 this.networkDevices.length > 0
                   ? `🔎 Found ${this.networkDevices.length} reachable wireless device(s).`
-                  : '🔎 Scan finished. No phone answered on port 5555 — plug the phone in via USB once and press "Connect wirelessly" to enable wireless ADB.',
+                  : '🔎 Scan finished. No phone answered on port 5555. Wireless debugging does not need a cable: turn it on under Developer options, then pair with the dialog values above, or scan again once the phone advertises itself.',
                 this.networkDevices.length > 0 ? 'success' : 'warning'
               );
         return true;
