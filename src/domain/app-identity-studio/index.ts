@@ -510,7 +510,11 @@ export class AppIdentityStudio {
         const pbx = AppIdentityStudio.readRel(projectPath, macPbxRel, c => c) || '';
         const before = AppIdentityStudio.extractTestBundleId(pbx) || '';
         if (before) {
-          push('macos', macPbxRel, 'appId', before, request.appId);
+          // This file holds only the test target, and setBundleId keeps that
+          // target's suffix. The plan has to name the same value the apply will
+          // write, or the file reads as "still to change" after a clean apply.
+          const after = /\.RunnerTests\s*$/.test(before) ? `${request.appId}.RunnerTests` : request.appId;
+          push('macos', macPbxRel, 'appId', before, after);
         }
       }
     }
@@ -702,8 +706,11 @@ export class AppIdentityStudio {
       /(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?)([^";\r\n]*?)("?\s*;)/g,
       (match, prefix: string, current: string, suffix: string) => {
         if (current.includes('$(')) return match; // flavor variable — leave it
+        // Accept either a bare app id or an already-suffixed test id, so a plan
+        // that names the test target's own value cannot double the suffix.
+        const base = /\.RunnerTests\s*$/.test(value) ? value.replace(/\.RunnerTests\s*$/, '') : value;
         const isTests = /\.RunnerTests\s*$/.test(current);
-        const next = isTests ? `${value}.RunnerTests` : value;
+        const next = isTests ? `${base}.RunnerTests` : base;
         return `${prefix}${next}${suffix}`;
       }
     );

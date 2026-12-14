@@ -458,6 +458,20 @@ async function asyncChecks() {
     assert.ok(kts.includes('applicationId = "com.kts.newid"'));
     assert.ok(kts.includes('namespace = "com.kts.newid"'));
   });
+
+  await okAsync('a macOS test-only pbxproj is a no-op after one apply', async () => {
+    const root = mkProject();
+    const request = { projectPath: root, platforms: ['macos'], appId: 'com.acme.demo' };
+    const first = await AppIdentityStudio.apply(request);
+    assert.deepStrictEqual(first.errors, []);
+    const pbx = fs.readFileSync(path.join(root, 'macos', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    assert.ok(pbx.includes('PRODUCT_BUNDLE_IDENTIFIER = com.acme.demo.RunnerTests;'));
+    // The plan must name what the apply wrote, or the panel reports work left.
+    const again = AppIdentityStudio.plan(request);
+    const macEdits = again.filter(e => e.relativePath.endsWith('macos/Runner.xcodeproj/project.pbxproj'));
+    assert.strictEqual(macEdits.length, 1);
+    assert.strictEqual(macEdits[0].noop, true, 'macOS pbxproj still reads as changed after a clean apply');
+  });
 }
 
 asyncChecks()
