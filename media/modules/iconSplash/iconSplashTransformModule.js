@@ -27,8 +27,11 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         const kind = platform === 'legacyIos' ? 'legacyIos' : 'android12';
         const drawSize = this.splashDrawSize(size, t.scale, kind);
         const box = this.fitSplashArtworkBox(source.image, drawSize);
-        const x = (size - box.width) / 2;
-        const y = (size - box.height) / 2;
+        // The nudge is baked into the asset, exactly as the icon offset is: the
+        // platform centres the image, not the artwork inside it, so an off-centre
+        // artwork stays off-centre on the device and is only cut by the mask.
+        const x = (size - box.width) / 2 + (size * (t.offsetX || 0)) / 100;
+        const y = (size - box.height) / 2 + (size * (t.offsetY || 0)) / 100;
         context.save();
         this.clipSplashArtwork(context, x, y, box.width, box.height, t);
         context.drawImage(source.image, x, y, box.width, box.height);
@@ -137,6 +140,13 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         return 100;
     }
 
+    /** Clamps an artwork nudge, as a percentage of the asset frame. */
+    clampSplashOffset(value) {
+        const numeric = Number(value);
+        const base = Number.isFinite(numeric) ? Math.round(numeric) : 0;
+        return Math.min(40, Math.max(-40, base));
+    }
+
     /** Clamps a scale to the slider range, then to the platform ceiling. */
     clampSplashScale(value, kind) {
         const numeric = Number(value);
@@ -200,12 +210,16 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
             ? this.resolveSplashDarkTransform()
             : {
                 scale: state?.splashScale ?? 45,
+                offsetX: state?.splashOffsetX ?? 0,
+                offsetY: state?.splashOffsetY ?? 0,
                 cornerMode: state?.splashCornerMode || 'original',
                 cornerRadius: state?.splashUniformRadius ?? 16,
                 cornerRadii: state?.splashCornerRadii || {}
             };
         const snapshot = source => ({
             scale: source.scale,
+            offsetX: source.offsetX ?? 0,
+            offsetY: source.offsetY ?? 0,
             cornerMode: source.cornerMode || 'original',
             cornerRadius: source.cornerRadius ?? 16,
             cornerRadii: { ...(source.cornerRadii || {}) }
@@ -237,6 +251,8 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
                 const numeric = Number(patch.scale);
                 target.scale = Math.min(100, Math.max(20, Number.isFinite(numeric) ? Math.round(numeric) : target.scale));
             }
+            if (typeof patch.offsetX === 'number') target.offsetX = this.clampSplashOffset(patch.offsetX);
+            if (typeof patch.offsetY === 'number') target.offsetY = this.clampSplashOffset(patch.offsetY);
             if (typeof patch.cornerMode === 'string') target.cornerMode = patch.cornerMode;
             if (typeof patch.cornerRadius === 'number') target.cornerRadius = this.clampSplashCornerRadius(patch.cornerRadius);
             if (patch.cornerRadii) {
@@ -251,6 +267,8 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         if (key === 'all') {
             const target = {
                 scale: state.splashScale,
+                offsetX: state.splashOffsetX ?? 0,
+                offsetY: state.splashOffsetY ?? 0,
                 cornerMode: state.splashCornerMode,
                 cornerRadius: state.splashUniformRadius,
                 cornerRadii: state.splashCornerRadii
@@ -258,6 +276,8 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
             write(target);
             transforms.all = {
                 scale: target.scale,
+                offsetX: target.offsetX,
+                offsetY: target.offsetY,
                 linked: true,
                 cornerMode: target.cornerMode,
                 cornerRadius: target.cornerRadius,
@@ -266,6 +286,8 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
             // Mirror onto the legacy flat fields so the rest of the studio and
             // the persisted record keep working unchanged.
             state.splashScale = target.scale;
+            state.splashOffsetX = target.offsetX;
+            state.splashOffsetY = target.offsetY;
             state.splashCornerMode = target.cornerMode;
             state.splashUniformRadius = target.cornerRadius;
             state.splashCornerRadii = { ...target.cornerRadii };
@@ -354,7 +376,9 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         const scaleOutput = document.getElementById('splashScaleOutput');
         if (scaleOutput) scaleOutput.textContent = `${transform.scale}%`;
         const splashReadout = document.getElementById('splashPreviewTransformReadout');
-        if (splashReadout) splashReadout.textContent = `scale ${transform.scale}%`;
+        if (splashReadout) {
+            splashReadout.textContent = `scale ${transform.scale}% · x ${transform.offsetX || 0}% · y ${transform.offsetY || 0}%`;
+        }
 
         const uniformInput = document.getElementById('splashUniformRadiusInput');
         if (uniformInput && document.activeElement !== uniformInput) uniformInput.value = String(transform.cornerRadius);

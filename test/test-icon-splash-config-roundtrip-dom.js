@@ -226,6 +226,48 @@ try {
   console.error(`  ✗ dark block round-trip: ${error.message}`);
 }
 
+// 5. The splash artwork nudge is baked into the asset, per platform.
+try {
+  const drawn = [];
+  const fakeContext = {
+    save() {}, restore() {}, clip() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    quadraticCurveTo() {}, closePath() {}, fill() {}, fillRect() {}, clearRect() {},
+    drawImage(image, x, y, width, height) { drawn.push({ x, y, width, height }); }
+  };
+  const realCreate = doc.createElement.bind(doc);
+  doc.createElement = tag => {
+    if (String(tag).toLowerCase() !== 'canvas') return realCreate(tag);
+    const canvas = realCreate('canvas');
+    canvas.getContext = () => fakeContext;
+    canvas.toDataURL = () => 'data:image/png;base64,';
+    return canvas;
+  };
+  const image = { naturalWidth: 1024, naturalHeight: 1024, width: 1024, height: 1024 };
+  panel.iconStudioState.splashUseAppIcon = false;
+  panel.iconStudioState.splash = { image, dataUrl: 'x', projectPath: null };
+  const bake = (offsetX, offsetY) => {
+    panel.iconStudioState.splashScale = 45;
+    panel.iconStudioState.splashOffsetX = offsetX;
+    panel.iconStudioState.splashOffsetY = offsetY;
+    drawn.length = 0;
+    panel.bakeSplashAsset(1024, 'android12');
+    return drawn[0];
+  };
+  const centred = bake(0, 0);
+  const nudged = bake(10, -10);
+  assert.ok(centred && nudged, 'the artwork must be drawn into the baked asset');
+  assert.ok(Math.abs((nudged.x - centred.x) - 102.4) < 0.5, `a 10% nudge moves x by 10% of the square, got ${nudged.x - centred.x}`);
+  assert.ok(Math.abs((nudged.y - centred.y) + 102.4) < 0.5, `a -10% nudge moves y up by 10% of the square, got ${nudged.y - centred.y}`);
+  assert.strictEqual(panel.resolveSplashTransform('all').offsetX, 10, 'the nudge resolves back out of the transform model');
+  assert.strictEqual(panel.splashArtworkOverflow(70, 'android12', 0, 0).overflowing, false, '70% alone still fits the circle');
+  assert.strictEqual(panel.splashArtworkOverflow(70, 'android12', 8, 0).overflowing, true, 'the same scale plus an 8% nudge does not');
+  doc.createElement = realCreate;
+  console.log('  \u2713 the splash nudge is baked into the asset and drives the clip warning');
+} catch (error) {
+  failed = true;
+  console.error(`  \u2717 splash nudge: ${error.message}`);
+}
+
 if (failed) {
   console.error('\n❌ icon/splash config round-trip test FAILED');
   process.exit(1);

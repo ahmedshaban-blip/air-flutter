@@ -64,10 +64,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             // corner settings; the platform slots start linked so a fresh project
             // behaves exactly like the old single-transform UI.
             splashPlatformTransforms: {
-                all: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
-                android12: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
-                legacyIos: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } }
+                all: { scale: 45, offsetX: 0, offsetY: 0, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
+                android12: { scale: 45, offsetX: 0, offsetY: 0, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
+                legacyIos: { scale: 45, offsetX: 0, offsetY: 0, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } }
             },
+            splashOffsetX: 0,
+            splashOffsetY: 0,
             splashBackgroundColor: '#FFFFFF',
             splashBackgroundImage: null,
             splashBackgroundFit: 'cover',

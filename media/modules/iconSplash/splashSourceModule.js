@@ -61,13 +61,17 @@ window.AirFlutterIconSplashSourceStageModule = class AirFlutterIconSplashSourceS
         const warning = document.getElementById('splashScaleWarning');
         const button = document.getElementById('fitSplashScaleBtn');
         if (!warning) return;
-        const android12Scale = this.resolveSplashTransform('android12').scale;
-        const overflow = this.splashArtworkOverflow(android12Scale, 'android12');
+        const android12 = this.resolveSplashTransform('android12');
+        const android12Scale = android12.scale;
+        const overflow = this.splashArtworkOverflow(android12Scale, 'android12', android12.offsetX, android12.offsetY);
         warning.hidden = !overflow.overflowing;
         if (button) button.hidden = !overflow.overflowing;
         if (overflow.overflowing) {
             const clipDp = this.getSplashPreviewConfig('android12').iconBackgroundColor ? 160 : 192;
-            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${android12Scale}% the artwork reaches ${Math.round(overflow.cornerRadius * 100)}% of the circle, so its outer corners are clipped. Legacy Android and iOS keep the full artwork.`;
+            const nudge = (android12.offsetX || android12.offsetY)
+                ? ` With the nudge at x ${android12.offsetX || 0}% / y ${android12.offsetY || 0}%, that moves the far corner out too.`
+                : '';
+            warning.textContent = `Android 12 draws the icon inside a ${clipDp} dp circle: at ${android12Scale}% the artwork reaches ${Math.round(overflow.cornerRadius * 100)}% of the circle, so its outer corners are clipped.${nudge} Legacy Android and iOS keep the full artwork.`;
             if (button) button.textContent = `Fit to ${overflow.safeScale}% for Android 12`;
         }
     }

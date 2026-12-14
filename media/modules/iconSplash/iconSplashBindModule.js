@@ -52,9 +52,9 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
      * Keyboard control for the Splash preview block.
      *
      * Same steps and the same block-scoped binding as the icon preview. The
-     * splash has no position of its own (flutter_native_splash has no offset
-     * key), so the arrows have nothing to move here and are left to the page;
-     * plus, minus and zero drive the artwork scale.
+     * Arrows nudge the artwork inside its mask (1%, 10% with Shift), plus and
+     * minus resize it, and zero puts the scale back to 45% with no nudge. The
+     * nudge is baked into the asset, so it survives to the device.
      */
     bindSplashPreviewKeyboard() {
         const block = document.getElementById('splashPreviewBlock');
@@ -67,14 +67,18 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
             const step = event.shiftKey ? 10 : 1;
             const current = this.resolveSplashTransform(this.getActiveSplashTransformPlatform());
-            let scale;
-            if (event.key === '+' || event.key === '=') scale = current.scale + step;
-            else if (event.key === '-' || event.key === '_') scale = current.scale - step;
-            else if (event.key === '0') scale = 45;
+            const patch = {};
+            if (event.key === '+' || event.key === '=') patch.scale = current.scale + step;
+            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - step;
+            else if (event.key === 'ArrowLeft') patch.offsetX = (current.offsetX || 0) - step;
+            else if (event.key === 'ArrowRight') patch.offsetX = (current.offsetX || 0) + step;
+            else if (event.key === 'ArrowUp') patch.offsetY = (current.offsetY || 0) - step;
+            else if (event.key === 'ArrowDown') patch.offsetY = (current.offsetY || 0) + step;
+            else if (event.key === '0') { patch.scale = 45; patch.offsetX = 0; patch.offsetY = 0; }
             else return;
             event.preventDefault();
             event.stopPropagation();
-            this.setSplashTransform({ scale });
+            this.setSplashTransform(patch);
             this.signalIconPreviewChange();
         });
     }

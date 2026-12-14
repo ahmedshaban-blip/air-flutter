@@ -417,6 +417,21 @@ export interface IconAppearanceSlotRecord {
   offsetY: number;
 }
 
+/**
+ * One platform's splash transform as the studio authored it: scale, the optical
+ * nudge baked into the asset, and the corner treatment. Stored so a saved
+ * splash reopens exactly as it was generated.
+ */
+export interface SplashTransformRecord {
+  scale: number;
+  offsetX?: number;
+  offsetY?: number;
+  linked?: boolean;
+  cornerMode?: string;
+  cornerRadius?: number;
+  cornerRadii?: Record<string, number>;
+}
+
 export interface SplashAssetRecord {
   backgroundColorHex: string;
   fullscreen: boolean;
@@ -448,6 +463,8 @@ export interface SplashAssetRecord {
   darkBackgroundImagePath?: string;
   /** The complete flutter_native_splash option set, so every field can be restored. */
   config?: SplashConfig;
+  /** Per-platform transforms (all / android12 / legacyIos) so the nudge persists. */
+  platformTransforms?: Record<string, SplashTransformRecord>;
   /** Chosen config destination, restored so the radio reopens where the user left it. */
   configTarget?: ConfigTarget;
   generatedAt: string;

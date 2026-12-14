@@ -210,6 +210,23 @@ window.AirFlutterIconSplashRecordModule = class AirFlutterIconSplashRecordModule
         const fullscreen = document.getElementById('splashFullscreenCheckbox');
         if (fullscreen) fullscreen.checked = record.fullscreen !== false;
         this.populateSplashOptions(record.config);
+        if (record.platformTransforms) {
+            // The per-platform transforms carry the artwork nudge, so a saved
+            // splash reopens with the same crop it was generated with.
+            for (const key of Object.keys(this.iconStudioState.splashPlatformTransforms)) {
+                const saved = record.platformTransforms[key];
+                if (saved) this.iconStudioState.splashPlatformTransforms[key] = { ...this.iconStudioState.splashPlatformTransforms[key], ...saved };
+            }
+            const all = this.iconStudioState.splashPlatformTransforms.all;
+            this.iconStudioState.splashScale = all.scale;
+            this.iconStudioState.splashOffsetX = all.offsetX || 0;
+            this.iconStudioState.splashOffsetY = all.offsetY || 0;
+            this.iconStudioState.splashCornerMode = all.cornerMode || 'original';
+            this.iconStudioState.splashUniformRadius = all.cornerRadius ?? 16;
+            this.iconStudioState.splashCornerRadii = { ...(all.cornerRadii || {}) };
+            this.splashPreviewAssetCache = null;
+            this.syncSplashTransformControls();
+        }
         this.hydrateSplashConfigTarget(record.configTarget);
         this.iconStudioState.dirty = true;
         this.renderIconStudio();

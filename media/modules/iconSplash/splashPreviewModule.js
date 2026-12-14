@@ -305,7 +305,7 @@ window.AirFlutterIconSplashPreviewModule = class AirFlutterIconSplashPreviewModu
     getSplashPreviewAssetCanvas(source, platform = 'legacyIos') {
         if (!source?.image) return null;
         const transform = this.resolveSplashTransform(platform);
-        const cornerKey = JSON.stringify([platform, transform.scale, transform.cornerMode, transform.cornerRadius, transform.cornerRadii]);
+        const cornerKey = JSON.stringify([platform, transform.scale, transform.offsetX || 0, transform.offsetY || 0, transform.cornerMode, transform.cornerRadius, transform.cornerRadii]);
         const cached = this.splashPreviewAssetCache;
         if (cached && cached.image === source.image && cached.cornerKey === cornerKey) {
             return cached.canvas;

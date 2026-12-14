@@ -336,6 +336,7 @@ export class PanelIconSplashHandler extends PanelIconSplashRecords {
       splashDarkCornerMode?: SplashCornerMode;
       splashDarkUniformRadius?: number;
       splashDarkCornerRadii?: SplashCornerRadii;
+      splashPlatformTransforms?: Record<string, { scale: number; offsetX?: number; offsetY?: number; linked?: boolean; cornerMode?: string; cornerRadius?: number; cornerRadii?: Record<string, number> }>;
       artworkBase64?: string;
       darkArtworkBase64?: string;
     };

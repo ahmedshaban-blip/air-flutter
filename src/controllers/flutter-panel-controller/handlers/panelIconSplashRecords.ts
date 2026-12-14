@@ -152,6 +152,7 @@ export abstract class PanelIconSplashRecords extends PanelIconSplashPackageConfi
       splashDarkCornerMode?: SplashCornerMode;
       splashDarkUniformRadius?: number;
       splashDarkCornerRadii?: SplashCornerRadii;
+      splashPlatformTransforms?: Record<string, { scale: number; offsetX?: number; offsetY?: number; linked?: boolean; cornerMode?: string; cornerRadius?: number; cornerRadii?: Record<string, number> }>;
       artworkBase64?: string;
       darkArtworkBase64?: string;
     }
@@ -171,6 +172,7 @@ export abstract class PanelIconSplashRecords extends PanelIconSplashPackageConfi
         splashDarkCornerRadii: record?.splashDarkCornerRadii,
         backgroundFit: options.backgroundFit ?? 'cover',
         config: options.config,
+        platformTransforms: record?.splashPlatformTransforms,
         configTarget: options.configTarget ?? 'pubspec',
         artworkImagePath: undefined,
         backgroundImagePath: undefined

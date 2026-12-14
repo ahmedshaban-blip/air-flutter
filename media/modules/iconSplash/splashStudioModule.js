@@ -20,7 +20,7 @@ window.AirFlutterIconSplashStudioModule = class AirFlutterIconSplashStudioModule
      * ratio, safeScale }` where `safeScale` is the scale at which the artwork's
      * opaque bounds exactly touch the circle.
      */
-    splashArtworkOverflow(scale, kind = 'android12') {
+    splashArtworkOverflow(scale, kind = 'android12', offsetX = 0, offsetY = 0) {
         const window = this.splashVisibleFrame(kind);
         const circleDiameter = 100 * window; // as a percentage of the asset frame
         const numeric = Number(scale);
@@ -35,7 +35,12 @@ window.AirFlutterIconSplashStudioModule = class AirFlutterIconSplashStudioModule
         // circle's radius.
         const halfW = (value / 100) * wide / 2;
         const halfH = (value / 100) * tall / 2;
-        const boxRadius = Math.hypot(halfW, halfH); // fraction of the circle diameter
+        // A nudge moves the artwork's opaque box towards one edge, so its far
+        // corner reaches further from the centre: the allowance shrinks by the
+        // offset itself, measured against the same circle.
+        const shiftX = window > 0 ? Math.abs(Number(offsetX) || 0) / (100 * window) : 0;
+        const shiftY = window > 0 ? Math.abs(Number(offsetY) || 0) / (100 * window) : 0;
+        const boxRadius = Math.hypot(halfW + shiftX, halfH + shiftY); // fraction of the circle diameter
         const overflowing = boxRadius > 0.5 + 1e-9;
         const safeScale = boxRadius > 0 ? Math.floor((0.5 / boxRadius) * value) : 100;
         return {
