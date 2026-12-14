@@ -69,7 +69,7 @@ window.AirFlutterHostDispatchModule = {
                     if (signingProjectInput) signingProjectInput.value = message.path || '';
                     break;
                 case 'signingKeyCreated':
-                    this.handleSigningKeyCreated(message.result);
+                    this.handleSigningKeyCreated(message.result, message.wiring);
                     break;
                 case 'signingKeyFailed':
                     this.handleSigningKeyFailed(message.message);

@@ -120,7 +120,7 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         this.sendMessage('createSigningKey', this.pendingSigningKey);
     }
 
-    handleSigningKeyCreated(generatedKey) {
+    handleSigningKeyCreated(generatedKey, wiring) {
         const options = this.pendingSigningKey;
         if (!options) return;
 
@@ -158,7 +158,9 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         this.signingKeyGuide = guide;
 
         const stepsList = document.getElementById('signingKeyResultSteps');
+        const wiringStep = this.describeSigningWiring(wiring);
         stepsList.replaceChildren(
+            wiringStep,
             this.createSigningResultStep('File location', 'No move is needed. The signing key is already in android/app.', generatedKey.keyPath),
             this.createSigningResultStep('Create android/key.properties', 'Create this local file and keep it out of Git.', keyProperties),
             this.createSigningResultStep('Protect secrets from Git', 'Add these patterns to the project .gitignore before your next commit.', gitignore),
@@ -168,6 +170,22 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         );
         this.clearSigningPasswords();
         this.pendingSigningKey = undefined;
+    }
+
+    /** What the wiring actually wrote, or why it left the build script alone. */
+    describeSigningWiring(wiring) {
+        if (!wiring) {
+            return this.createSigningResultStep('Wire it into the project', 'The steps below are yours to apply by hand.');
+        }
+        if (wiring.blocked) {
+            return this.createSigningResultStep('Build script left alone', wiring.blocked + ' The steps below show what to add if you want to wire it yourself.');
+        }
+        const written = (wiring.written || []).join(', ');
+        const skipped = (wiring.skipped || []).map(s => `${s.path} (${s.reason})`).join(', ');
+        const detail = written
+            ? `Written for you: ${written}.`
+            : 'Nothing needed writing.';
+        return this.createSigningResultStep('Wired into the project', skipped ? `${detail} Skipped: ${skipped}.` : detail);
     }
 
     createSigningResultStep(title, description, code) {
