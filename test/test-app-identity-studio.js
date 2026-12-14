@@ -521,6 +521,21 @@ async function asyncChecks() {
     assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'base id was changed');
   });
 
+  await okAsync('the read-back shows the name from the flavor resource file, not a stale resValue', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android'],
+      variants: [{ platform: 'android', name: 'dev', displayName: 'Dev Two' }]
+    });
+    const gradle = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
+    const dev = AppIdentityStudio.readAndroidFlavors(gradle, root).find(f => f.name === 'dev');
+    assert.strictEqual(dev.currentDisplayName, 'Dev Two', 'the modal would show a stale or empty current name');
+    const prod = AppIdentityStudio.readAndroidFlavors(gradle, root).find(f => f.name === 'prod');
+    assert.strictEqual(prod.currentDisplayName, 'My App Prod', 'the untouched flavor lost its own name');
+  });
+
   await okAsync('a manifest label that points at @string/app_name is never replaced by a literal', async () => {
     const root = mkProject();
     addKtsFlavors(root);

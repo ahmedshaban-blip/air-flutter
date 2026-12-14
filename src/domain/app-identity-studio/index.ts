@@ -239,7 +239,7 @@ export class AppIdentityStudio {
           currentAppId: appId,
           currentNamespace: namespace,
           currentDisplayName: label,
-          variants: gradle ? AppIdentityStudio.readAndroidFlavors(gradle) : undefined
+          variants: gradle ? AppIdentityStudio.readAndroidFlavors(gradle, projectPath) : undefined
         };
       }
       case 'ios': {
@@ -655,7 +655,7 @@ export class AppIdentityStudio {
         const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
         if (!gradleRel) continue;
         const gradle = AppIdentityStudio.readRel(projectPath, gradleRel, c => c) || '';
-        const flavor = AppIdentityStudio.readAndroidFlavors(gradle).find(f => f.name === variant.name);
+        const flavor = AppIdentityStudio.readAndroidFlavors(gradle, projectPath).find(f => f.name === variant.name);
         if (!flavor) continue;
         if (variant.appId) {
           push('android', gradleRel, 'appId', flavor.currentAppId || '', variant.appId);
@@ -1228,7 +1228,13 @@ export class AppIdentityStudio {
    * `register("dev") { ... }` in Kotlin DSL. A flavor that inherits the base id
    * (no applicationId of its own) reports no currentAppId.
    */
-  public static readAndroidFlavors(gradle: string): IdentityVariant[] {
+  /**
+   * Reads the product flavors a build script declares. When the project path is
+   * given, a flavor's launcher name is read from the resource file it lives in
+   * (src/<flavor>/res/values/strings.xml) and only falls back to a resValue line,
+   * so the UI shows the name the device will actually show.
+   */
+  public static readAndroidFlavors(gradle: string, projectPath?: string): IdentityVariant[] {
     const flavors = AppIdentityStudio.findBlock(gradle, /productFlavors\s*\{/);
     if (!flavors) return [];
     const body = gradle.slice(flavors.bodyStart, flavors.bodyEnd);
@@ -1248,11 +1254,19 @@ export class AppIdentityStudio {
       const labelMatch = flavorBody.match(
         /resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']\s*,\s*["']([^"']*)["']/
       );
+      let displayName = labelMatch ? labelMatch[1] : undefined;
+      if (projectPath) {
+        const flavorStrings = path.join(projectPath, 'android', 'app', 'src', name, 'res', 'values', 'strings.xml');
+        if (fs.existsSync(flavorStrings)) {
+          const fromFile = AppIdentityStudio.extractStringResource(fs.readFileSync(flavorStrings, 'utf8'), 'app_name');
+          if (fromFile) displayName = fromFile;
+        }
+      }
       out.push({
         platform: 'android',
         name,
         currentAppId: idMatch ? idMatch[1] : undefined,
-        currentDisplayName: labelMatch ? labelMatch[1] : undefined,
+        currentDisplayName: displayName,
         files: ['android/app/build.gradle'],
         notes: suffixMatch ? `applicationIdSuffix ${suffixMatch[1]}` : undefined
       });
