@@ -274,8 +274,8 @@ export class AppIdentityStudio {
           files,
           currentAppId: bundleId,
           currentDisplayName: display,
-          variants: read('ios/Runner.xcodeproj/project.pbxproj')
-            ? AppIdentityStudio.readIosConfigurations(read('ios/Runner.xcodeproj/project.pbxproj') as string)
+          variants: read('macos/Runner.xcodeproj/project.pbxproj')
+            ? AppIdentityStudio.readIosConfigurations(read('macos/Runner.xcodeproj/project.pbxproj') as string)
             : undefined
         };
       }

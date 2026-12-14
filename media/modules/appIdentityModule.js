@@ -198,7 +198,10 @@
                 ? rows.join('')
                 : '<p class="app-identity-variant-empty">This project has no Android flavors or iOS build configurations to target.</p>';
             list.querySelectorAll('input').forEach(input => {
-                input.addEventListener('input', () => this.requestPlan());
+                input.addEventListener('input', () => {
+                    this.renderValidation();
+                    this.requestPlan();
+                });
             });
         }
 
@@ -259,7 +262,10 @@
 
             const applyBtn = document.getElementById('applyAppIdentityBtn');
             if (applyBtn) {
-                const hasChange = Boolean(appId || name);
+                // A per-flavor / per-configuration row is a change too.
+                const hasVariantChange = Array.from(document.querySelectorAll('#appIdentityVariantList input'))
+                    .some(input => (input.value || '').trim().length > 0);
+                const hasChange = Boolean(appId || name || hasVariantChange);
                 applyBtn.disabled = invalid || !hasChange;
             }
         }

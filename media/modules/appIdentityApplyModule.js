@@ -17,27 +17,19 @@
                 platforms: Array.from(this.identitySelected),
                 appId,
                 displayName,
-                variants: this.collectVariants()
-            });
-        }
-
-        /** Per-flavor / per-configuration rows the user filled in. */
-        collectVariants() {
-            const out = [];
-            document.querySelectorAll('#appIdentityVariantList .app-identity-variant').forEach(row => {
-                const idInput = row.querySelector('input[data-field="appId"]');
-                const nameInput = row.querySelector('input[data-field="displayName"]');
-                const appId = (idInput?.value || '').trim();
-                const displayName = (nameInput?.value || '').trim();
-                if (!appId && !displayName) return;
-                out.push({
-                    platform: row.dataset.platform,
-                    name: row.dataset.variant,
-                    appId: appId || undefined,
-                    displayName: displayName || undefined
+                variants: (() => {
+                const out = [];
+                document.querySelectorAll('#appIdentityVariantList .app-identity-variant').forEach(row => {
+                    const idInput = row.querySelector('input[data-field="appId"]');
+                    const nameInput = row.querySelector('input[data-field="displayName"]');
+                    const appId = (idInput?.value || '').trim();
+                    const displayName = (nameInput?.value || '').trim();
+                    if (!appId && !displayName) return;
+                    out.push({ platform: row.dataset.platform, name: row.dataset.variant, appId: appId || undefined, displayName: displayName || undefined });
                 });
+                return out;
+            })()
             });
-            return out;
         }
 
         renderPlan(edits) {
@@ -98,7 +90,18 @@
             const appId = (appIdInput?.value || '').trim() || undefined;
             const displayName = (nameInput?.value || '').trim() || undefined;
 
-            const variants = this.collectVariants();
+            const variants = (() => {
+                const out = [];
+                document.querySelectorAll('#appIdentityVariantList .app-identity-variant').forEach(row => {
+                    const idInput = row.querySelector('input[data-field="appId"]');
+                    const nameInput = row.querySelector('input[data-field="displayName"]');
+                    const appId = (idInput?.value || '').trim();
+                    const displayName = (nameInput?.value || '').trim();
+                    if (!appId && !displayName) return;
+                    out.push({ platform: row.dataset.platform, name: row.dataset.variant, appId: appId || undefined, displayName: displayName || undefined });
+                });
+                return out;
+            })();
             if (!appId && !displayName && !variants.length) {
                 this.showToast('Enter a new app id or display name first', 'error');
                 return;

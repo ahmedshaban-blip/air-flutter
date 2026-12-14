@@ -9,7 +9,7 @@
 
 import { FlutterPanelControllerCommands } from './FlutterPanelControllerCommands';
 import { WipeOperation } from '../../domain/app-state-wiper';
-import { IdentityPlatform } from '../../domain/app-identity-studio';
+import { IdentityPlatform, VariantIdentityRequest } from '../../domain/app-identity-studio';
 
 export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelControllerCommands {
   protected async handlePlanAppIdentity(message: {
@@ -18,12 +18,14 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
     appId?: string;
     displayName?: string;
     renameAndroidSource?: boolean;
+    variants?: VariantIdentityRequest[];
   }) {
     return this.appIdentityHandler.handlePlan({
       projectPath: message.projectPath || this.getInitialProjectPath(),
       platforms: message.platforms || [],
       appId: message.appId,
       displayName: message.displayName,
+      variants: message.variants,
       renameAndroidSource: message.renameAndroidSource
     });
   }
@@ -34,12 +36,14 @@ export abstract class FlutterPanelControllerAppStateOps extends FlutterPanelCont
     appId?: string;
     displayName?: string;
     renameAndroidSource?: boolean;
+    variants?: VariantIdentityRequest[];
   }) {
     return this.appIdentityHandler.handleApply({
       projectPath: message.projectPath || this.getInitialProjectPath(),
       platforms: message.platforms || [],
       appId: message.appId,
       displayName: message.displayName,
+      variants: message.variants,
       renameAndroidSource: message.renameAndroidSource
     });
   }
