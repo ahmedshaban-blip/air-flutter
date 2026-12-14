@@ -743,5 +743,5 @@ kbd {
 }
 
 .pair-status.is-busy { opacity: .8; }
-.pair-status.is-ok { color: var(--ok, #2ea043); }
-.pair-status.is-error { color: var(--danger, #f85149); }
+.pair-status.is-ok { color: var(--ok-text, #0E7A5F); }
+.pair-status.is-error { color: var(--err-text, #B03921); }

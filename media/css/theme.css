@@ -79,6 +79,11 @@ body.vscode-dark.light-mode {
     --rule-strong: #B6D3CC;
     --accent: #0A7C8A;
     --accent-ink: #FFFFFF;
+
+    /* Text-safe status colours: 12px text needs 4.5:1, and the fill colours
+       above are tuned for dots and borders, not for sentences. */
+    --ok-text: #0E7A5F;
+    --err-text: #B03921;
 }
 
 html.dark-mode,
@@ -110,6 +115,10 @@ body.vscode-dark:not(.light-mode) {
     --ok: #16A37F;
     --warn: #E0BC6A;
     --err: #F07156;
+
+    /* Text-safe status colours on the dark paper. */
+    --ok-text: #16A37F;
+    --err-text: #F07156;
 
     --track-neutral: #1E293B;
 

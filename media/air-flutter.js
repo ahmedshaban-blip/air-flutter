@@ -627,6 +627,31 @@ class AirFlutterWebview {
         }
         line.className = 'pair-status ' + (message.ok ? 'is-ok' : 'is-error');
         line.textContent = message.message || '';
+        // Keep the endpoint on the line so the device-list refresh can retire the
+        // sentence the moment that device stops being connected.
+        if (message.ok && message.endpoint) {
+            line.dataset.endpoint = message.endpoint;
+        } else {
+            delete line.dataset.endpoint;
+        }
+    }
+
+    // The status line describes a moment. The device list is the truth, so every
+    // refresh tells this line which devices are still connected; when the one it
+    // names has gone, the line says so instead of repeating an old success.
+    syncPairStatus(connected) {
+        const line = document.getElementById('pairStatusLine');
+        if (!line || !line.dataset.endpoint) {
+            return;
+        }
+        const endpoint = line.dataset.endpoint;
+        const list = Array.isArray(connected) ? connected : [];
+        if (list.indexOf(endpoint) !== -1) {
+            return;
+        }
+        delete line.dataset.endpoint;
+        line.className = 'pair-status';
+        line.textContent = endpoint + ' is not connected any more. Pair it again, or use Connect under On this network.';
     }
 
     handleMessage(message) {
@@ -863,6 +888,9 @@ window.addEventListener('message', event => {
 window.addEventListener('message', event => {
     if (event.data && event.data.command === 'pairResult') {
         window.airFlutterApp?.renderPairResult?.(event.data);
+    }
+    if (event.data && event.data.command === 'pairStatusSync') {
+        window.airFlutterApp?.syncPairStatus?.(event.data.connected);
     }
 });
 

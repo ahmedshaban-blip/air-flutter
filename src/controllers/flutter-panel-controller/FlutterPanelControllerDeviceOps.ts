@@ -352,6 +352,12 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
           note: adbNote,
           connectedCount: this.connectedDevices.length
         });
+        // Same path that rewrites the list retires the pairing sentence, so the
+        // panel never says "paired and answering" beside an empty Connected list.
+        this.currentPanel.webview.postMessage({
+          command: 'pairStatusSync',
+          connected: this.connectedDevices.map(device => device.id)
+        });
       }
 
       const onlineDeviceIds = deviceList
@@ -394,6 +400,10 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
           command: 'addStatusMessage',
           message: `⚠️ ${errorMessage}`,
           type: 'warning'
+        });
+        this.currentPanel.webview.postMessage({
+          command: 'pairStatusSync',
+          connected: []
         });
       }
     }
