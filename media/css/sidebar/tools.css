@@ -21,15 +21,15 @@
 
 .sf-tools-filter-input {
     width: 100%;
-    min-height: 30px;
-    padding: 6px 26px 6px 9px;
+    height: var(--control-h);
+    padding: 0 28px 0 12px;
     border: 1px solid var(--rule-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-size: var(--control-font-sm);
+    letter-spacing: 0.01em;
 }
 
 .sf-tools-filter-input::placeholder {
@@ -52,7 +52,7 @@
     height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     background: transparent;
     color: var(--muted);
     font-size: 10.5px;
@@ -152,7 +152,7 @@
     gap: 3px;
     padding: 9px 10px;
     border: 1px solid var(--rule-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-control);
     background: transparent;
     text-align: left;
     cursor: pointer;
@@ -181,7 +181,7 @@
     height: 12px;
     border: 2px solid rgba(127, 127, 127, 0.25);
     border-top-color: currentColor;
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     animation: sf-operation-spin 0.75s linear infinite !important;
     position: absolute;
     top: 8px;
@@ -190,9 +190,9 @@
 }
 
 .sf-tool.is-recording {
-    border-color: var(--err, #BC3528);
+    border-color: var(--err);
     background: color-mix(in srgb, var(--err) 10%, transparent);
-    color: var(--err, #BC3528);
+    color: var(--err);
     box-shadow: 0 0 8px color-mix(in srgb, var(--err) 30%, transparent);
     animation: sf-pulse 1s ease-in-out infinite;
 }
@@ -208,9 +208,9 @@
 }
 
 .sf-tool.is-offline-active {
-    border-color: var(--err, #BC3528);
+    border-color: var(--err);
     background: color-mix(in srgb, var(--err) 10%, transparent);
-    color: var(--err, #BC3528);
+    color: var(--err);
 }
 
 .sf-tool.is-offline-active .sf-tool-name {
@@ -219,7 +219,7 @@
 }
 
 .sf-tool.is-offline-active .sf-tool-note {
-    color: var(--err, #BC3528);
+    color: var(--err);
     font-weight: 500;
 }
 
@@ -254,11 +254,11 @@
 
 /* A completed action leaves a short marker so a no-op result is still visible. */
 .sf-tool.is-done {
-    border-color: var(--ok, #1B7F55);
+    border-color: var(--ok, var(--fixed-jade-deep));
 }
 
 .sf-tool.is-done .sf-tool-note {
-    color: var(--ok, #1B7F55);
+    color: var(--ok, var(--fixed-jade-deep));
 }
 
 .sf-tool-name {
@@ -278,16 +278,16 @@
     padding: 7px 9px;
     border: 1px solid var(--rule-strong);
     border-left-width: 2px;
-    border-left-color: var(--ok, #1B7F55);
-    border-radius: 1px;
+    border-left-color: var(--ok, var(--fixed-jade-deep));
+    border-radius: var(--radius-xs);
     font-size: 11.5px;
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
 .sf-tool-msg.is-error {
-    border-left-color: var(--err, #BC3528);
-    color: var(--err, #BC3528);
+    border-left-color: var(--err);
+    color: var(--err);
 }
 
 .sf-mirror-setup {
@@ -416,9 +416,9 @@
     margin-top: 11px;
     padding: 9px 10px;
     border: 1px solid var(--accent);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     background: var(--accent);
-    color: var(--accent-ink, #fff);
+    color: var(--accent-ink, var(--fixed-white));
     font: 600 11px var(--font-sans);
     cursor: pointer;
 }

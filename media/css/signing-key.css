@@ -34,7 +34,7 @@
     color: var(--ink-soft);
     background: color-mix(in srgb, var(--ok) 8%, var(--surface));
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--rule));
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .signing-key-intro > i {
@@ -66,7 +66,7 @@
     gap: 11px;
     padding: 11px 12px;
     border: 1px solid var(--rule-strong);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--muted);
     text-align: left;
@@ -144,7 +144,7 @@
     width: 100%;
     padding: 8px 10px;
     border: 1px solid var(--rule-strong);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     color: var(--ink);
     font-family: var(--font-mono);
@@ -199,7 +199,7 @@
     width: 46px;
     height: 46px;
     border: 1px solid var(--ok);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     color: var(--ok-text);
     font-size: 18px;
 }
@@ -252,7 +252,7 @@
     width: 24px;
     height: 24px;
     border: 1px solid var(--rule-strong);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     color: var(--accent);
     font-family: var(--font-mono);
     font-size: 10px;
@@ -273,7 +273,7 @@
     padding: 9px 10px;
     overflow-x: auto;
     border: 1px solid var(--well-rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--well);
     color: var(--well-ink);
     white-space: pre-wrap;

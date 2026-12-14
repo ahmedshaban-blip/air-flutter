@@ -28,7 +28,7 @@
     color: var(--ink);
     border: 1px solid var(--rule-strong);
     border-top: 2px solid var(--accent);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     width: 100%;
     max-width: 620px;
     max-height: 90vh;
@@ -65,7 +65,7 @@
     font-size: 16px;
     cursor: pointer;
     padding: 4px 8px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     transition: color 120ms, background 120ms;
 }
 
@@ -118,7 +118,7 @@
 .modal-field select {
     padding: 8px 10px;
     border: 1px solid var(--rule-strong);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     color: var(--ink);
     font-family: var(--font-mono);
@@ -158,7 +158,7 @@
     gap: 8px;
     padding: 8px 10px;
     border: 1px solid var(--rule-strong);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     cursor: pointer;
     font-size: 12px;
@@ -183,7 +183,7 @@
     padding: 10px 12px;
     border: 1px solid var(--rule-strong);
     border-left: 3px solid var(--rule-strong);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-raised, var(--surface));
 }
 
@@ -217,7 +217,7 @@
     flex: 0 0 auto;
     padding: 2px 7px;
     border: 1px solid currentColor;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     font-size: 10px;
     font-family: var(--font-mono);
@@ -320,7 +320,7 @@
 .workflow-troubleshooting {
     border: 1px solid var(--rule-strong);
     border-left: 3px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-raised, var(--surface));
 }
 
@@ -341,7 +341,7 @@
     flex: 0 0 auto;
     padding: 2px 7px;
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--accent);
     font-size: 10px;
     font-family: var(--font-mono);
@@ -366,7 +366,7 @@
     gap: 8px;
     padding: 10px;
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
 }
 
@@ -481,7 +481,7 @@
     padding: 12px;
     border: 1px solid var(--rule-strong);
     border-left: 3px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-raised, var(--surface));
 }
 
@@ -494,7 +494,7 @@
     gap: 6px;
     padding: 10px;
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     color: var(--ink-soft);
     font-size: 11px;
@@ -518,7 +518,7 @@
     gap: 7px;
     padding: 9px 10px;
     border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--rule));
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: color-mix(in srgb, var(--accent) 7%, var(--surface));
     color: var(--ink-soft);
     font-size: 11px;
@@ -540,7 +540,7 @@
     border: 1px solid var(--warn, #DDB257);
     background: color-mix(in srgb, var(--warn) 12%, transparent);
     border-left-width: 3px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 12px;
     font-size: 11.5px;
     line-height: 1.5;
@@ -553,7 +553,7 @@
 .secrets-notice-box h4 {
     margin: 0;
     font-size: 12.5px;
-    color: var(--warn, #90650A);
+    color: var(--warn, var(--fixed-warn-deep));
     display: flex;
     align-items: center;
     gap: 6px;
@@ -563,7 +563,7 @@
     background: var(--well);
     color: var(--well-ink);
     padding: 8px 10px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-family: var(--font-mono);
     font-size: 11px;
     overflow-x: auto;
@@ -606,7 +606,7 @@
     gap: 10px;
     background: var(--surface-2);
     padding: 12px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--rule);
     margin-bottom: 14px;
 }
@@ -632,7 +632,7 @@
     margin: -4px 0 14px;
     padding: 9px 12px;
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--surface-2);
 }
 
@@ -645,7 +645,7 @@
     flex: none;
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     background: var(--ok);
     transition: background 200ms ease;
 }
@@ -682,7 +682,7 @@
     background: var(--surface-2);
     border-left: 3px solid var(--accent);
     padding: 10px 14px;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     margin-bottom: 16px;
     font-size: 11.5px;
     line-height: 1.5;
@@ -707,7 +707,7 @@
 
 .state-lab-card {
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 14px;
     margin-bottom: 18px;
     background: var(--surface);
@@ -824,7 +824,7 @@
 .preset-pill {
     background: var(--surface-2);
     border: 1px solid var(--rule);
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     padding: 3px 10px;
     font-size: 11px;
     color: var(--ink-soft);
@@ -845,7 +845,7 @@
     font-size: 11px;
     font-family: var(--font-mono);
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     background: var(--surface-2);
     color: var(--muted);
     border: 1px solid var(--rule);
@@ -863,9 +863,9 @@
 }
 
 .btn-recording {
-    background: var(--err, #BC3528) !important;
-    border-color: var(--err, #BC3528) !important;
-    color: #fff !important;
+    background: var(--err) !important;
+    border-color: var(--err) !important;
+    color: var(--fixed-white) !important;
     animation: sf-pulse 1s infinite alternate;
 }
 
@@ -876,7 +876,7 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     margin-bottom: 6px;
     cursor: pointer;
 }

@@ -2,7 +2,7 @@
 .compat-status-card {
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
@@ -54,7 +54,7 @@
 .compat-issue-item {
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
@@ -80,7 +80,7 @@
     font-size: 10px;
     font-weight: 700;
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     text-transform: uppercase;
 }
 
@@ -104,9 +104,9 @@
     font-size: 11px;
     background: rgba(255, 255, 255, 0.04);
     border: 1px dashed var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 4px 8px;
-    color: var(--primary, #0A7C8A);
+    color: var(--primary, var(--fixed-teal));
     display: flex;
     align-items: center;
     gap: 6px;
@@ -128,7 +128,7 @@
     font-size: 12px;
     font-weight: 600;
     padding: 6px 14px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -156,7 +156,7 @@
 .compat-diff-card {
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 10px 12px;
     display: flex;
     align-items: flex-start;
@@ -171,7 +171,7 @@
     background: rgba(211, 47, 47, 0.15);
     color: var(--err-text);
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-family: var(--font-mono, monospace);
     font-size: 11px;
 }
@@ -180,7 +180,7 @@
     background: rgba(46, 125, 50, 0.15);
     color: var(--ok-text);
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-family: var(--font-mono, monospace);
     font-size: 11px;
     font-weight: 700;

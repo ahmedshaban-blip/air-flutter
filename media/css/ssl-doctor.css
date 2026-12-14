@@ -22,7 +22,7 @@
 .ssl-card {
     background: var(--surface, rgba(255, 255, 255, 0.03));
     border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 14px;
     display: flex;
     flex-direction: column;
@@ -83,14 +83,14 @@
     position: relative;
     background: var(--well);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 8px;
 }
 
 .ssl-code-preview pre {
     margin: 0;
     font-size: 11px;
-    color: #E4EDF0;
+    color: var(--fixed-paper-tint);
     white-space: pre-wrap;
     line-height: 1.4;
 }
@@ -111,7 +111,7 @@
     display: block;
     font-size: 12px;
     margin-bottom: 6px;
-    color: var(--ink, #E4EDF0);
+    color: var(--ink, var(--fixed-paper-tint));
     font-weight: 500;
 }
 

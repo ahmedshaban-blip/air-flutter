@@ -66,7 +66,7 @@
 .gps-save-prompt {
     background: rgba(226, 85, 43, 0.08);
     border: 1px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
@@ -114,9 +114,9 @@
 }
 
 .gps-save-prompt-body input {
-    background: var(--input-bg, #10181C);
+    background: var(--input-bg, var(--fixed-ink-975));
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 6px 10px;
     font-size: 12px;
     color: var(--ink);
@@ -135,7 +135,7 @@
     align-items: center;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
@@ -168,7 +168,7 @@
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     font-size: 13px;
     background: var(--panel);
     border: 1px solid var(--border);

@@ -22,7 +22,7 @@
     align-items: center;
     padding: 12px 16px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--panel);
     transition: border-color 0.15s ease;
 }
@@ -67,7 +67,7 @@
 
 .overlay-status-pill {
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 11px;
     font-weight: 600;
     font-family: var(--font-mono);
@@ -77,13 +77,13 @@
 
 .overlay-status-pill.is-active {
     background: var(--accent);
-    color: #fff;
+    color: var(--fixed-white);
 }
 
 .overlay-hotkey kbd {
     background: rgba(0,0,0,0.2);
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 2px 5px;
     font-size: 10px;
     font-family: var(--font-mono);

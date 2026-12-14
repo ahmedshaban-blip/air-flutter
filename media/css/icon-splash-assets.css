@@ -153,7 +153,7 @@
     align-items: center;
     padding: 9px 10px;
     border: 1px solid var(--rule);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--paper);
 }
 
@@ -165,7 +165,7 @@
     height: 64px;
     overflow: hidden;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--paper);
 }
 
@@ -211,7 +211,7 @@
     width: 12px;
     height: 12px;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
 }
 
 .is-current-list {
@@ -234,8 +234,8 @@
 }
 
 .is-current-actions .is-danger:hover:not(:disabled) {
-    border-color: var(--danger, #BC3528);
-    color: var(--danger, #BC3528);
+    border-color: var(--err);
+    color: var(--err);
 }
 
 .is-splash-background-row {
@@ -357,7 +357,7 @@
     min-height: 28px;
     padding: 4px 7px;
     border: 1px solid var(--rule);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--paper);
     color: var(--ink);
     font-size: 11px;
@@ -381,7 +381,7 @@
     height: 28px;
     padding: 1px;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: transparent;
 }
 
@@ -410,7 +410,7 @@
     width: 13px;
     height: 13px;
     border: 1px solid var(--rule-strong);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     color: var(--muted);
     font-size: 8.5px;
     font-style: normal;
@@ -438,7 +438,7 @@
     max-width: 240px;
     padding: 6px 8px;
     border: 1px solid var(--rule-strong);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: var(--paper);
     color: var(--ink);
     font-size: 10px;

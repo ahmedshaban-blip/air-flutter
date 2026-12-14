@@ -34,7 +34,7 @@
 
 .pub-project-path-label {
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--panel);
     border: 1px solid var(--border);
     max-width: 250px;
@@ -75,7 +75,7 @@
     background: rgba(226, 85, 43, 0.08);
     border: 1px solid var(--accent);
     padding: 16px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .pub-health-error-card i {
@@ -105,7 +105,7 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-left: 3px solid var(--warn);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 14px 16px;
     text-align: left;
 }
@@ -128,7 +128,7 @@
     background: rgba(214, 158, 46, 0.15);
     color: var(--warn-text);
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 11px;
     font-weight: 600;
     font-family: var(--font-mono);
@@ -148,7 +148,7 @@
     background: rgba(255, 255, 255, 0.03);
     border: 1px dashed var(--border);
     padding: 10px 12px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     font-size: 12px;
 }
 
@@ -164,7 +164,7 @@
 
 .pub-diagnostic-snippet-container {
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
@@ -200,7 +200,7 @@
     padding: 10px 14px;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .pub-summary-label {
@@ -231,7 +231,7 @@
     max-height: 380px;
     overflow-y: auto;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .pub-table {
@@ -256,7 +256,7 @@
 .pub-status-pill {
     display: inline-block;
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 10px;
     font-weight: 600;
     font-family: var(--font-mono);
@@ -292,7 +292,7 @@
     gap: 6px;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 6px 12px;
     color: var(--muted);
     font-family: var(--font-mono);
@@ -316,7 +316,7 @@
 .pub-tab-badge {
     display: inline-block;
     padding: 1px 6px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     background: var(--panel);
     border: 1px solid var(--border);
     font-size: 10px;
@@ -325,7 +325,7 @@
 
 .pub-tab.is-active .pub-tab-badge {
     background: var(--accent);
-    color: #fff;
+    color: var(--fixed-white);
     border-color: var(--accent);
 }
 
@@ -337,7 +337,7 @@
     background: var(--surface-2);
     border: 1px solid var(--rule-strong);
     border-left: 3px solid var(--accent);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 10px 14px;
     font-size: 12px;
     color: var(--ink-soft);
@@ -353,7 +353,7 @@
 .pub-transitive-banner code {
     background: rgba(0, 0, 0, 0.2);
     padding: 2px 4px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-family: var(--font-mono);
     font-size: 11px;
 }
@@ -406,7 +406,7 @@
     padding: 1px 5px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     color: var(--muted);
     font-family: var(--font-mono);
     font-size: 10px;
@@ -415,7 +415,7 @@
 .pub-kind-badge {
     display: inline-block;
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-family: var(--font-mono);
     font-size: 10px;
     text-transform: uppercase;
@@ -469,7 +469,7 @@
     align-items: center;
     justify-content: center;
     z-index: 1000;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 16px;
 }
 
@@ -477,7 +477,7 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-top: 3px solid var(--err);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     max-width: 500px;
     width: 100%;
     padding: 20px;
@@ -522,7 +522,7 @@
     overflow-y: auto;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 8px 12px;
 }
 
@@ -543,7 +543,7 @@
     padding: 1px 5px;
     background: rgba(226, 85, 43, 0.15);
     color: var(--err-text);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     font-size: 10px;
     font-weight: 600;
     margin-left: 6px;

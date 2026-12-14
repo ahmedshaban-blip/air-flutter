@@ -28,16 +28,16 @@
     margin-top: 8px;
     padding: 7px 9px;
     border: 1px solid var(--rule);
-    border-left: 2px solid var(--ok, #1B7F55);
-    border-radius: 2px;
+    border-left: 2px solid var(--ok, var(--fixed-jade-deep));
+    border-radius: var(--radius-xs);
     font-size: 11.5px;
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
 .app-state-status.is-error {
-    border-left-color: var(--err, #BC3528);
-    color: var(--err, #BC3528);
+    border-left-color: var(--err);
+    color: var(--err);
 }
 
 .app-state-status.is-busy {

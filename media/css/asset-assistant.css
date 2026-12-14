@@ -22,7 +22,7 @@
     padding: 18px 12px;
     margin-bottom: 14px;
     border: 1px dashed var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: rgba(255, 255, 255, 0.02);
     text-align: center;
     transition: all 0.2s ease;
@@ -113,7 +113,7 @@
     width: 100%;
     padding: 6px 26px 6px 28px;
     border: 1px solid var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--bg-alt, rgba(0, 0, 0, 0.2));
     color: var(--ink);
     font-family: var(--font-mono);
@@ -138,7 +138,7 @@
 .asset-sort-select {
     padding: 6px 10px;
     border: 1px solid var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--ink);
     font-size: 11px;
@@ -165,7 +165,7 @@
 .asset-filter-pill {
     padding: 3px 8px;
     border: 1px solid var(--rule-strong);
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--muted);
     font-size: 10.5px;
@@ -217,7 +217,7 @@
     padding: 6px;
     background: var(--surface);
     border: 1px solid var(--rule-strong);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
 }
 
 /* Bulk Bar */
@@ -229,7 +229,7 @@
     margin-bottom: 8px;
     background: rgba(var(--accent-rgb, 100, 200, 255), 0.08);
     border: 1px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .asset-bulk-info {
@@ -294,7 +294,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: rgba(0, 0, 0, 0.25);
     border: 1px solid var(--rule);
     overflow: hidden;
@@ -349,7 +349,7 @@
 .asset-warning {
     padding: 1px 4px;
     border: 1px solid var(--warn);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     color: var(--warn-text);
     font-size: 9.5px;
 }
@@ -360,7 +360,7 @@
     gap: 4px;
     padding: 1px 5px;
     border: 1px solid rgba(100, 200, 255, 0.4);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     background: rgba(100, 200, 255, 0.08);
     color: var(--accent);
     font-size: 9.5px;
@@ -389,9 +389,9 @@
     position: fixed;
     z-index: 1000;
     pointer-events: none;
-    background: var(--bg, #10181C);
+    background: var(--bg, var(--fixed-ink-975));
     border: 1px solid var(--rule);
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 8px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
     max-width: 240px;
@@ -408,7 +408,7 @@
     max-width: 200px;
     max-height: 180px;
     object-fit: contain;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: rgba(0, 0, 0, 0.3);
 }
 
@@ -456,9 +456,9 @@
 .asset-modal-content {
     width: 90%;
     max-width: 480px;
-    background: var(--bg, #10181C);
+    background: var(--bg, var(--fixed-ink-975));
     border: 1px solid var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 16px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
@@ -516,7 +516,7 @@
     padding: 6px 8px;
     background: rgba(255, 255, 255, 0.02);
     border: 1px solid var(--rule);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .asset-import-thumb {

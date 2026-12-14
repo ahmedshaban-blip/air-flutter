@@ -17,24 +17,24 @@
 
 /* Destructive action: reserved for the one control that erases everything. */
 .sf-tool-danger {
-    border-color: var(--err, #BC3528);
+    border-color: var(--err);
 }
 
 .sf-tool-danger:hover {
-    border-color: var(--err, #BC3528);
-    color: var(--err, #BC3528);
+    border-color: var(--err);
+    color: var(--err);
 }
 
 .sf-tool-danger .sf-tool-name {
-    color: var(--err, #BC3528);
+    color: var(--err);
     font-weight: 600;
 }
 
 .sf-tool-danger .sf-tool-note {
-    color: var(--err, #BC3528);
+    color: var(--err);
 }
 
 .sf-tool-danger.is-busy {
-    border-color: var(--err, #BC3528);
-    color: var(--err, #BC3528);
+    border-color: var(--err);
+    color: var(--err);
 }

@@ -22,7 +22,7 @@
 .de-card {
     background: var(--surface, rgba(255, 255, 255, 0.03));
     border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 14px;
     display: flex;
     flex-direction: column;
@@ -51,7 +51,7 @@
 
 .de-slider-row input[type="range"] {
     flex: 1;
-    accent-color: var(--accent, #0A7C8A);
+    accent-color: var(--accent, var(--fixed-teal));
 }
 
 .de-btn-group {
@@ -72,10 +72,10 @@
 
 .de-input-row input {
     flex: 1;
-    background: var(--paper, #0A1013);
+    background: var(--paper, var(--fixed-ink-980));
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
-    border-radius: 4px;
-    color: var(--ink, #E4EDF0);
+    border-radius: var(--radius-sm);
+    color: var(--ink, var(--fixed-paper-tint));
     padding: 4px 8px;
     font-size: 12px;
 }

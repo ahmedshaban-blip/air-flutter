@@ -24,7 +24,7 @@
 .br-options-card {
     background: var(--surface, rgba(255, 255, 255, 0.03));
     border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
@@ -55,10 +55,10 @@
 
 .br-input {
     flex: 1;
-    background: var(--paper, #0A1013);
+    background: var(--paper, var(--fixed-ink-980));
     border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
-    border-radius: 4px;
-    color: var(--ink, #E4EDF0);
+    border-radius: var(--radius-sm);
+    color: var(--ink, var(--fixed-paper-tint));
     padding: 5px 8px;
     font-size: 12px;
 }
@@ -73,7 +73,7 @@
 .br-terminal-container {
     background: var(--well);
     border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
     position: relative;
 }

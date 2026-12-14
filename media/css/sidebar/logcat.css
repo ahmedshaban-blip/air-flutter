@@ -30,11 +30,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     border: 1px solid var(--rule);
-    border-radius: 1px;
+    border-radius: var(--radius-sm);
     background: transparent;
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    letter-spacing: 0.04em;
+    font-family: var(--font-sans);
+    font-size: var(--control-font-xs);
+    font-weight: 600;
+    letter-spacing: 0.05em;
     color: var(--muted);
     cursor: pointer;
     transition: border-color 130ms linear, color 130ms linear;
@@ -60,15 +61,15 @@
 .sf-search {
     flex: 1;
     min-width: 0;
-    height: 26px;
-    padding: 0 8px;
+    height: var(--control-h-sm);
+    padding: 0 10px;
     border: 1px solid var(--rule);
-    border-radius: 1px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink);
     -webkit-text-fill-color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-family: var(--font-sans);
+    font-size: var(--control-font-sm);
     appearance: none;
 }
 
@@ -106,7 +107,7 @@
     height: 12px;
     margin: 0;
     border: 1px solid var(--rule-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     background: transparent;
     cursor: pointer;
 }
@@ -138,7 +139,7 @@
     height: 220px;
     overflow-y: auto;
     border: 1px solid var(--rule);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     background: var(--surface-2);
     padding: 5px 6px;
     font-family: var(--font-mono);
@@ -176,13 +177,13 @@ body.vscode-high-contrast .sf-log {
 }
 
 .lvl-verbose .sf-log-level { color: var(--muted); }
-.lvl-debug .sf-log-level { color: var(--level-debug, #6FA8D6); }
-.lvl-info .sf-log-level { color: var(--ok, #1B7F55); }
-.lvl-warn .sf-log-level { color: var(--warn, #90650A); }
-.lvl-error .sf-log-level { color: var(--err, #BC3528); }
+.lvl-debug .sf-log-level { color: var(--level-debug, var(--fixed-info)); }
+.lvl-info .sf-log-level { color: var(--ok, var(--fixed-jade-deep)); }
+.lvl-warn .sf-log-level { color: var(--warn, var(--fixed-warn-deep)); }
+.lvl-error .sf-log-level { color: var(--err); }
 
-.lvl-warn .sf-log-text { color: var(--warn, #90650A); }
-.lvl-error .sf-log-text { color: var(--err, #BC3528); }
+.lvl-warn .sf-log-text { color: var(--warn, var(--fixed-warn-deep)); }
+.lvl-error .sf-log-text { color: var(--err); }
 
 .sf-log-tag {
     color: var(--ink-soft);

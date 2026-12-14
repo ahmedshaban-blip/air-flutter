@@ -25,10 +25,10 @@
     min-width: 0;
     align-items: center;
     gap: 8px;
-    height: 34px;
-    padding: 0 10px;
+    height: var(--control-h);
+    padding: 0 12px;
     border: 1px solid var(--rule-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-control);
     background: var(--surface);
     transition: border-color 130ms linear;
 }
@@ -45,12 +45,17 @@
 .ff-jump-input {
     flex: 1;
     min-width: 0;
+    /* Fills the 36px .ff-jump box instead of adding its own border and padding
+       inside it, and it searches tool names, which is prose, so it is sans. */
+    height: 100%;
+    padding: 0;
     border: 0;
+    border-radius: 0;
     background: transparent;
     color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-size: var(--control-font);
+    letter-spacing: 0.01em;
     outline: none;
 }
 
@@ -61,11 +66,11 @@
 .ff-jump-kbd {
     flex-shrink: 0;
     padding: 1px 5px 2px;
-    border: 1px solid var(--kbd-rule, #79838F);
+    border: 1px solid var(--kbd-rule, var(--fixed-kbd-rule));
     border-bottom-width: 2px;
-    border-radius: 1px;
-    background: var(--kbd-bg, #E9EDF2);
-    color: var(--kbd-ink, #101418);
+    border-radius: var(--radius-xs);
+    background: var(--kbd-bg, var(--fixed-kbd-bg));
+    color: var(--kbd-ink, var(--fixed-kbd-ink));
     font-weight: 600;
     font-family: var(--font-mono);
     font-size: 10px;
@@ -86,7 +91,7 @@
     overflow-y: auto;
     padding: 6px 0;
     border: 1px solid var(--rule-strong);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
     scrollbar-width: thin;
@@ -262,14 +267,14 @@
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
-    height: 34px;
-    padding: 0 12px;
+    height: var(--control-h);
+    padding: var(--control-pad);
     border: 1px solid var(--rule-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-control);
     background: var(--surface);
     color: var(--ink-soft);
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: var(--control-font);
     font-weight: 500;
     letter-spacing: 0.005em;
     cursor: pointer;
