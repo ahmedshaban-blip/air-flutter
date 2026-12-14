@@ -1127,18 +1127,28 @@
     letter-spacing: 0.02em;
 }
 
+/* The caps carry fixed colours rather than theme variables: the light theme's
+ * variables made the cap near-black with dark glyphs on it, which read as a row
+ * of blank squares. Both pairs are above 10:1 contrast on their own cap. */
 .is-kbd-keys kbd {
     display: inline-block;
     min-width: 14px;
     margin: 0 1px;
     padding: 0 4px;
-    border: 1px solid var(--rule, #3a3a3a);
+    border: 1px solid #79838f;
     border-bottom-width: 2px;
     border-radius: 4px;
-    background: var(--bg, #1f1f1f);
-    color: var(--ink-soft, #cfcfcf);
+    background: #e9edf2;
+    color: #101418;
     font: 10px/1.6 var(--font-mono, monospace);
+    font-weight: 600;
     text-align: center;
+}
+
+.dark-mode .is-kbd-keys kbd {
+    border-color: #7a8492;
+    background: #3c434c;
+    color: #f6f8fa;
 }
 
 /* The keyboard target must say it has focus. */
