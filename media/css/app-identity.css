@@ -485,6 +485,27 @@
     color: var(--muted);
 }
 
+/* Every field says what it is. The placeholder cannot: in the platform grid
+   both boxes read "unchanged", and in a variant row they read the app id and
+   "display name" with nothing above them once the section header scrolls away.
+   One compact label per field, identical in both sections. */
+.app-identity-field {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    align-content: center;
+}
+
+.app-identity-field-label {
+    font-family: var(--font-cond);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    line-height: 1.2;
+}
+
 .app-identity-override {
     display: grid;
     grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr);

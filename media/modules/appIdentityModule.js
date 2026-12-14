@@ -201,14 +201,20 @@
                 return `
                     <div class="app-identity-override" data-platform="${p.platform}">
                         <span class="app-identity-override-name">${label}</span>
-                        <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
-                               value="${this.escapeHtml(kept.appId || '')}"
-                               placeholder="${this.escapeHtml(sharedId || p.currentAppId || 'shared app id')}"
-                               aria-label="${label} app id" />
-                        <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
-                               value="${this.escapeHtml(kept.displayName || '')}"
-                               placeholder="${this.escapeHtml(sharedName || p.currentDisplayName || 'shared display name')}"
-                               aria-label="${label} display name" />
+<label class="app-identity-field">
+                            <span class="app-identity-field-label">Application ID</span>
+                            <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
+                                   value="${this.escapeHtml(kept.appId || '')}"
+                                   placeholder="${this.escapeHtml(sharedId || p.currentAppId || 'shared app id')}"
+                                   aria-label="${label} application id" />
+                        </label>
+                        <label class="app-identity-field">
+                            <span class="app-identity-field-label">Display name</span>
+                            <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
+                                   value="${this.escapeHtml(kept.displayName || '')}"
+                                   placeholder="${this.escapeHtml(sharedName || p.currentDisplayName || 'shared display name')}"
+                                   aria-label="${label} display name" />
+                        </label>
                     </div>`;
             }).join('');
             box.querySelectorAll('input').forEach(input => {
@@ -273,10 +279,16 @@
                                 <span class="mono">${this.escapeHtml(v.name)}</span>
                                 ${v.notes ? `<span class="app-identity-variant-note">${this.escapeHtml(v.notes)}</span>` : ''}
                             </span>
-                            <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
-                                   placeholder="${this.escapeHtml(v.currentAppId || 'app id')}" aria-label="${this.escapeHtml(v.name)} app id" />
-                            <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
-                                   placeholder="${this.escapeHtml(v.currentDisplayName || 'display name')}" aria-label="${this.escapeHtml(v.name)} display name" />
+                            <label class="app-identity-field">
+                                <span class="app-identity-field-label">Application ID</span>
+                                <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
+                                       placeholder="${this.escapeHtml(v.currentAppId || 'app id')}" aria-label="${this.escapeHtml(v.name)} application id" />
+                            </label>
+                            <label class="app-identity-field">
+                                <span class="app-identity-field-label">Display name</span>
+                                <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
+                                       placeholder="${this.escapeHtml(v.currentDisplayName || 'display name')}" aria-label="${this.escapeHtml(v.name)} display name" />
+                            </label>
                         </div>`);
                 });
             });
