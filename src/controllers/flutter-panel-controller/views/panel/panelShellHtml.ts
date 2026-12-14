@@ -86,6 +86,17 @@ export function getPanelShellHtml(options: { localhostPresetButtons: string; ext
                             <button class="link-btn" id="refreshDevicesBtn" type="button">Refresh</button>
                         </div>
 
+                        <div class="ff-group active-device-group" aria-label="Active device">
+                            <div class="ff-subhead">
+                                <h3>Active device</h3>
+                                <span class="ff-pill" id="activeDeviceCount">None</span>
+                            </div>
+                            <div class="active-device-row" id="activeDeviceRow">
+                                <p class="empty"><i class="fas fa-mobile-screen"></i><span>Connect or pair a phone and it becomes the active device</span></p>
+                            </div>
+                            <p class="device-hint">Commands, mirroring and the localhost bridge all use the active device.</p>
+                        </div>
+
                         <div class="ff-group">
                             <div class="ff-subhead">
                                 <h3>Over USB</h3>

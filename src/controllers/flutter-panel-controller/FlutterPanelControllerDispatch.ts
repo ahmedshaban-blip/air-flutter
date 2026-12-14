@@ -62,6 +62,7 @@ export interface PanelDispatchHost {
   handleConnectUSBDevice: (...args: any[]) => any;
   handleConnectNetworkDevice: (...args: any[]) => any;
   handlePairDevice: (...args: any[]) => any;
+  handleSetActiveDevice: (...args: any[]) => any;
   handleForgetDevice: (...args: any[]) => any;
   setScrcpyPath: (...args: any[]) => any;
   handleDisconnectDevice: (...args: any[]) => any;
@@ -135,6 +136,7 @@ export class FlutterPanelControllerDispatch {
   private readonly handleConnectUSBDevice: (...args: any[]) => any;
   private readonly handleConnectNetworkDevice: (...args: any[]) => any;
   private readonly handlePairDevice: (...args: any[]) => any;
+  private readonly handleSetActiveDevice: (...args: any[]) => any;
   private readonly handleForgetDevice: (...args: any[]) => any;
   private readonly setScrcpyPath: (...args: any[]) => any;
   private readonly handleDisconnectDevice: (...args: any[]) => any;
@@ -206,6 +208,7 @@ export class FlutterPanelControllerDispatch {
     this.handleConnectUSBDevice = host.handleConnectUSBDevice;
     this.handleConnectNetworkDevice = host.handleConnectNetworkDevice;
     this.handlePairDevice = host.handlePairDevice;
+    this.handleSetActiveDevice = host.handleSetActiveDevice;
     this.handleForgetDevice = host.handleForgetDevice;
     this.setScrcpyPath = host.setScrcpyPath;
     this.handleDisconnectDevice = host.handleDisconnectDevice;
@@ -367,6 +370,9 @@ export class FlutterPanelControllerDispatch {
         return true;
       case 'connectNetworkDevice':
               await this.handleConnectNetworkDevice(message.endpoint);
+        return true;
+      case 'setActiveDevice':
+              await this.handleSetActiveDevice(message.id);
         return true;
       case 'pairDevice':
               await this.handlePairDevice(message.host, message.port, message.code, message.connectPort);

@@ -284,6 +284,16 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       this.connectedDevices = deviceList
         .filter(device => device.transport !== 'usb')
         .map(device => this.toPanelDevice(device));
+      // One active device: the one the user picked while it is still connected,
+      // otherwise the only one there is. Stored so it survives a restart.
+      const storedActive = this.context.globalState.get<string>(appStateKeys.activeDeviceSerial());
+      const activeId =
+        (storedActive && this.connectedDevices.some(device => device.id === storedActive)
+          ? storedActive
+          : this.connectedDevices[0]?.id) || undefined;
+      if (activeId !== storedActive) {
+        await this.context.globalState.update(appStateKeys.activeDeviceSerial(), activeId);
+      }
       await this.refreshRememberedModels();
       const connectedHosts = new Set(
         this.connectedDevices.map(device => device.id.split(':')[0])
@@ -340,7 +350,8 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         console.log('📝 FlutterPanelController: Updating webview with device list...');
         this.currentPanel.webview.postMessage({
           command: 'updateDevices',
-          devices: this.connectedDevices
+          devices: this.connectedDevices,
+          activeId
         });
         this.currentPanel.webview.postMessage({
           command: 'updateUsbDevices',
@@ -629,6 +640,33 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
     } finally {
       await this.refreshConnectedDevices()
     }
+  }
+
+  /**
+   * The active device is the one every command goes to. Switching while a mirror
+   * is running needs the user's word first: the mirror would keep showing the old
+   * phone while the buttons talked to the new one.
+   */
+  protected async handleSetActiveDevice(deviceId: string) {
+    const device = this.connectedDevices.find(item => item.id === deviceId);
+    if (!device) {
+      this.postStatus('That phone is not connected any more. Refresh the list and pick another.', 'error');
+      await this.refreshConnectedDevices();
+      return;
+    }
+    const mirrored = this.screenMirrorManager.getActiveDeviceSerial();
+    if (mirrored && mirrored !== deviceId) {
+      this.currentPanel?.webview.postMessage({
+        command: 'confirmActiveDeviceSwitch',
+        id: deviceId,
+        name: device.name,
+        mirroring: mirrored
+      });
+      return;
+    }
+    await this.context.globalState.update(appStateKeys.activeDeviceSerial(), deviceId);
+    this.postStatus(`✅ ${device.name} is the active device.`, 'success');
+    this.currentPanel?.webview.postMessage({ command: 'activeDeviceChanged', id: deviceId });
   }
 
   protected async handleMirrorDevice(

@@ -654,6 +654,43 @@ class AirFlutterWebview {
         line.textContent = endpoint + ' is not connected any more. Pair it again, or use Connect under On this network.';
     }
 
+    // The active device is the one every command goes to. One chip per connected
+    // phone, the chosen one marked, so two phones on one desk are never a guess.
+    renderActiveDevice(devices, activeId) {
+        if (Array.isArray(devices)) {
+            this.lastDeviceList = devices;
+        }
+        const list = this.lastDeviceList || [];
+        const row = document.getElementById('activeDeviceRow');
+        const pill = document.getElementById('activeDeviceCount');
+        if (pill) {
+            pill.textContent = list.length ? list.length + ' connected' : 'None';
+        }
+        if (!row) {
+            return;
+        }
+        row.textContent = '';
+        if (!list.length) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'Connect or pair a phone and it becomes the active device.';
+            row.appendChild(empty);
+            return;
+        }
+        list.forEach(device => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'active-device-chip' + (device.id === activeId ? ' is-active' : '');
+            chip.dataset.deviceId = device.id;
+            chip.textContent = device.name || device.id;
+            chip.setAttribute('title', device.id);
+            chip.addEventListener('click', () => {
+                this.sendMessage('setActiveDevice', { id: device.id });
+            });
+            row.appendChild(chip);
+        });
+    }
+
     handleMessage(message) {
         try {
             // Let the per-tab Refresh button release its busy state on the
@@ -891,6 +928,12 @@ window.addEventListener('message', event => {
     }
     if (event.data && event.data.command === 'pairStatusSync') {
         window.airFlutterApp?.syncPairStatus?.(event.data.connected);
+    }
+    if (event.data && event.data.command === 'updateDevices') {
+        window.airFlutterApp?.renderActiveDevice?.(event.data.devices, event.data.activeId);
+    }
+    if (event.data && event.data.command === 'activeDeviceChanged') {
+        window.airFlutterApp?.renderActiveDevice?.(null, event.data.id);
     }
 });
 

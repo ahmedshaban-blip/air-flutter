@@ -24,6 +24,13 @@ export function lastUsedIdentity() {
 export function rememberedDevices() {
   return 'remembered_devices'
 }
+/**
+ * The device every command goes to when more than one phone is connected.
+ * Stored as the adb serial, so it survives the phone moving address.
+ */
+export function activeDeviceSerial() {
+  return 'active_device_serial'
+}
 export function customADBPathKey() {
   return 'user_adb_path'
 }

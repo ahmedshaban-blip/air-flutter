@@ -731,6 +731,42 @@ kbd {
     box-sizing: border-box;
 }
 
+.active-device-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.active-device-row .empty {
+    margin: 0;
+}
+
+.active-device-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.active-device-chip.is-active {
+    border-color: var(--ok);
+    color: var(--ok-text, #0E7A5F);
+    box-shadow: inset 0 0 0 1px var(--ok);
+}
+
+.active-device-chip:hover {
+    border-color: var(--rule-strong);
+}
+
 .pair-status {
     margin-top: 8px;
     font-size: 12px;
