@@ -199,7 +199,7 @@ export function getSplashStudioSectionHtml(): string {
                             </div>
                             <div class="is-preview-kbd" id="splashPreviewKbdHint">
                                 <span class="is-kbd-readout mono" id="splashPreviewTransformReadout">scale 45%</span>
-                                <span class="is-kbd-keys"><kbd>+</kbd><kbd>-</kbd> resize · <kbd>0</kbd> reset · Shift 10%</span>
+                                <span class="is-kbd-keys"><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move · <kbd>+</kbd><kbd>-</kbd> resize · <kbd>0</kbd> reset · Shift 10%</span>
                             </div>
                         </div>
                         <div class="is-splash-previews">
