@@ -37,6 +37,30 @@ export class PanelLocalizationHandler {
     }
   }
 
+  /** Copies every key missing in a locale from the template locale, in one pass. */
+  public async fillMissingFromTemplate(): Promise<void> {
+    const cwd = this.ctx.getInitialProjectPath();
+    if (!cwd) {
+      this.ctx.showErrorMessage('No active Flutter workspace.');
+      return;
+    }
+    const res = this.service.fillMissingFromTemplate(cwd);
+    this.ctx.getPanel()?.webview.postMessage({
+      command: 'localizationFillResult',
+      ok: res.ok,
+      filled: res.filled,
+      byLocale: res.byLocale,
+      files: res.files,
+      message: res.message
+    });
+    if (res.ok) {
+      this.ctx.postStatus(res.message, 'success');
+      await this.fetchMatrix();
+    } else {
+      this.ctx.showErrorMessage(res.message);
+    }
+  }
+
   public async saveKey(payload: {
     key: string;
     translations: Record<string, string>;

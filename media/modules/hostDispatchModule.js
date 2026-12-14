@@ -333,6 +333,9 @@ window.AirFlutterHostDispatchModule = {
                 case 'deviceEnvironmentState':
                     this.handleDeviceEnvironmentState?.(message.data, message.error);
                     break;
+                case 'localizationFillResult':
+                    this.handleLocalizationFillResult?.(message);
+                    break;
                 case 'localizationMatrix':
                     this.handleLocalizationMatrix?.(message.data, message.error);
                     break;

@@ -956,6 +956,9 @@ export class FlutterPanelControllerDispatch {
       case 'saveLocalizationEntry':
               await this.localizationHandler.saveKey(message);
         return true;
+      case 'localizationFillMissing':
+              await this.localizationHandler.fillMissingFromTemplate();
+        return true;
       case 'initLocalizationWorkspace':
               await this.localizationHandler.initWorkspace();
         return true;

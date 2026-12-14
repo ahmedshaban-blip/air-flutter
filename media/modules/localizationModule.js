@@ -111,11 +111,43 @@ window.AirFlutterLocalizationModule = class AirFlutterLocalizationModule {
             return;
         }
         this.currentLocMatrix = data;
+        this.ensureFillMissingButton(data);
         const summary = document.getElementById('locStatsSummary');
         if (summary) {
             summary.innerHTML = `<span><strong>${data.totalKeys}</strong> keys &middot; <strong>${data.totalMissing}</strong> missing</span>`;
         }
         this.renderLocalizationTable();
+    }
+
+    /** One button that closes the loop the matrix opens: copy the template in. */
+    ensureFillMissingButton(matrix) {
+        const bar = document.querySelector('.loc-head-bar .ff-section-head');
+        if (!bar) return;
+        let btn = document.getElementById('locFillMissingBtn');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.id = 'locFillMissingBtn';
+            btn.type = 'button';
+            btn.className = 'btn btn-quiet';
+            btn.addEventListener('click', () => {
+                if (!this.currentLocMatrix) return;
+                const missing = this.currentLocMatrix.totalMissing || 0;
+                if (!missing) {
+                    this.showToast('Nothing missing in any locale', 'success');
+                    return;
+                }
+                this.sendMessage('localizationFillMissing', {});
+            });
+            bar.appendChild(btn);
+        }
+        const missing = matrix.totalMissing || 0;
+        btn.disabled = !missing;
+        btn.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> Fill ${missing} missing from ${this.escapeHtml(matrix.templateLocale || 'template')}`;
+    }
+
+    handleLocalizationFillResult(message) {
+        if (!message) return;
+        this.showToast(message.message || (message.ok ? 'Filled missing keys' : 'Could not fill missing keys'), message.ok ? 'success' : 'error');
     }
 
     renderLocalizationTable() {

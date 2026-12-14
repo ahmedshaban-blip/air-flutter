@@ -191,6 +191,87 @@ export class LocalizationStudioService {
     }
   }
 
+  /**
+   * Copies every key that is missing in a locale from the template locale,
+   * including the @key metadata block so placeholders come along and
+   * `flutter gen-l10n` keeps working. Files are backed up before writing.
+   */
+  public fillMissingFromTemplate(projectRoot: string): {
+    ok: boolean;
+    filled: number;
+    byLocale: Record<string, number>;
+    files: string[];
+    message: string;
+  } {
+    const matrix = this.getMatrix(projectRoot);
+    const { arbDir } = this.getArbDir(projectRoot);
+    const byLocale: Record<string, number> = {};
+    const files: string[] = [];
+    let filled = 0;
+
+    if (!fs.existsSync(arbDir)) {
+      return { ok: false, filled: 0, byLocale, files, message: 'ARB directory does not exist' };
+    }
+    // The template's @key metadata carries the placeholders; without it
+    // `flutter gen-l10n` cannot build a parameterized message.
+    let templateMeta: Record<string, any> = {};
+    try {
+      const templateFile = path.join(arbDir, matrix.templateArbFile);
+      if (fs.existsSync(templateFile)) templateMeta = JSON.parse(fs.readFileSync(templateFile, 'utf8'));
+    } catch {
+      templateMeta = {};
+    }
+    const template = matrix.entries
+      .map(entry => ({ key: entry.key, value: entry.translations[matrix.templateLocale] }))
+      .filter(item => typeof item.value === 'string' && item.value.length > 0);
+    if (!template.length) {
+      return { ok: false, filled: 0, byLocale, files, message: `The template locale (${matrix.templateLocale}) has no values to copy.` };
+    }
+
+    try {
+      const arbFiles = fs.readdirSync(arbDir).filter(file => file.endsWith('.arb'));
+      for (const file of arbFiles) {
+        const filePath = path.join(arbDir, file);
+        let data: Record<string, any>;
+        try {
+          data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        } catch {
+          continue;
+        }
+        const locale = data['@@locale'] || (file.match(/_([a-zA-Z0-9_-]+)\.arb$/) || [])[1] || file.replace('.arb', '');
+        if (locale === matrix.templateLocale) continue;
+
+        let changed = 0;
+        for (const item of template) {
+          if (data[item.key] !== undefined) continue;
+          data[item.key] = item.value;
+          const meta = templateMeta[`@${item.key}`];
+          if (meta !== undefined && data[`@${item.key}`] === undefined) {
+            data[`@${item.key}`] = meta;
+          }
+          changed += 1;
+        }
+        if (!changed) continue;
+        backupBeforeWriteSync(filePath);
+        fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+        byLocale[locale] = changed;
+        files.push(file);
+        filled += changed;
+      }
+      return {
+        ok: true,
+        filled,
+        byLocale,
+        files,
+        message: filled
+          ? `Filled ${filled} missing ${filled === 1 ? 'key' : 'keys'} from ${matrix.templateLocale}.`
+          : `Nothing missing: every locale already has all ${template.length} keys.`
+      };
+    } catch (err: any) {
+      return { ok: false, filled: 0, byLocale, files, message: err && err.message ? err.message : String(err) };
+    }
+  }
+
   public initWorkspace(projectRoot: string): { ok: boolean; message: string } {
     try {
       const l10nYamlPath = path.join(projectRoot, 'l10n.yaml');
