@@ -14,10 +14,10 @@ const mdnsOut = [
   'not-a-device something-else 192.168.1.40:5555'
 ].join('\n');
 const services = discovery.parseMdnsServices(mdnsOut);
-assert.strictEqual(services.length, 2, 'two adb mDNS services');
+// Re-pinned: the pairing-dialog service is not a device (its port dies with the dialog).
+assert.strictEqual(services.length, 1, 'only the connect service is a device');
 assert.strictEqual(services[0].port, '37143', 'the random Android 11+ port is kept, not 5555');
 assert.strictEqual(services[0].ip, '192.168.1.24');
-assert.strictEqual(services[1].port, '41001');
 ok('mDNS parse keeps the advertised port and ignores unrelated services');
 
 // --- every adb service type counts, including the legacy one -------------------
