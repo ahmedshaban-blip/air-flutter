@@ -48,6 +48,13 @@
     --control-font-xs: 10.5px;
     --control-pad: 0 14px;
 
+    /* --- One card inset ---------------------------------------------------
+       13px on all four sides of every card, so a label, a refresh button, a
+       chip grid and a footer row all clear the border by the same amount.
+       13px is the inset the panel's own cards use: this is the shared value,
+       not a second one. */
+    --card-inset: 13px;
+
     /* --- Fixed brand values ------------------------------------------------
        These do not move with the theme: a gradient stop, a shadow, a glyph on
        the hero, a status dot keeps its colour in both modes. A colour used
@@ -504,6 +511,10 @@ section h2 {
 
 /* Quvlox Studio: tinted cards, hairline rules, 16px radius, solid coral CTA. */
 .sf-card {
+    /* The inset lives on the card, not on each element inside it: that is the
+       only way the header row, the chip grid and the footer row can all agree
+       with the border without every rule repeating a padding. */
+    padding: var(--card-inset);
     border: 1px solid var(--rule);
     border-radius: var(--radius-card);
     background: var(--surface);
