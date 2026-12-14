@@ -22,10 +22,21 @@ function list() {
   });
 }
 const probeSel = process.argv[2] || '.sf-masthead';
+// Optional forced viewport: the webview target is not a top-level target, so
+// CDP device emulation is refused. Sizing the wrapper's iframe gives the inner
+// document a real viewport of that width instead, which is what media queries
+// and percentage layout read.
+const forceW = parseInt(process.argv[3] || '0', 10);
 
-const EXPR = (sel) => `
+const EXPR = (sel, forceW) => `
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wrapperFrame = document.querySelector('iframe');
+  if (${forceW} && wrapperFrame) {
+    wrapperFrame.style.width = ${forceW} + 'px';
+    wrapperFrame.style.height = '900px';
+    await sleep(400);
+  }
   let doc = document;
   if (document.querySelector('iframe')) doc = document.querySelector('iframe').contentDocument;
   if (!doc.querySelector(${JSON.stringify(sel)})) return JSON.stringify({ error: 'selector not in this doc', has: !!doc.body });
@@ -83,7 +94,7 @@ const EXPR = (sel) => `
       const id = 1;
       const onMsg = (ev) => { const m = JSON.parse(ev.data); if (m.id === id) { ws.removeEventListener('message', onMsg); resolve(m); } };
       ws.addEventListener('message', onMsg);
-      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: EXPR(probeSel), awaitPromise: true, returnByValue: true } }));
+      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: EXPR(probeSel, forceW), awaitPromise: true, returnByValue: true } }));
     });
     const v = out.result && out.result.result && out.result.result.value;
     ws.close();

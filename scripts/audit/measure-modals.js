@@ -28,12 +28,52 @@ const EXPR = `
   kill.textContent = '.is-opt-tip::after{content:none !important}';
   doc.head.appendChild(kill);
   const label = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = (el.className || '').toString().trim().split(/\\s+/).filter(Boolean).slice(0, 2); if (c.length) s += '.' + c.join('.'); return s; };
+  // Four dialogs are empty until the panel's own flow fills them. Drive the
+  // real triggers (a file input with a real File, the add-key and AI-prompt
+  // buttons) so they are measured with their real content, not an empty shell.
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const makeFile = (name) => new File([Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0))], name, { type: 'image/png' });
+  const opened = {};
+  try {
+    const ai = doc.getElementById('assetFileInput');
+    if (ai) {
+      const dt = new DataTransfer(); dt.items.add(makeFile('logo.png')); dt.items.add(makeFile('icon.png'));
+      ai.files = dt.files; ai.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(600); opened.assetImportModal = 'file input change';
+    }
+  } catch (e) { opened.assetImportModal = 'failed: ' + e.message; }
+  try {
+    const ii = doc.getElementById('iconFileInput');
+    if (ii) {
+      const dt = new DataTransfer(); dt.items.add(makeFile('logo.png'));
+      ii.files = dt.files; ii.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(900); opened.iconConvertModal = 'file input change';
+    }
+  } catch (e) { opened.iconConvertModal = 'failed: ' + e.message; }
+  try {
+    if (doc.getElementById('locAddKeyModalBtn')) {
+      if (!win.airFlutter.currentLocMatrix) win.airFlutter.currentLocMatrix = { locales: ['en'], entries: [], arbFiles: [] };
+      doc.getElementById('locAddKeyModalBtn').click();
+      await sleep(350); opened.locAddKeyModal = 'add-key button';
+    }
+  } catch (e) { opened.locAddKeyModal = 'failed: ' + e.message; }
+  try {
+    if (doc.getElementById('locCopyAiPromptBtn')) {
+      doc.getElementById('locCopyAiPromptBtn').click();
+      await sleep(450); opened.locAiPromptModal = 'AI prompt button';
+    }
+  } catch (e) { opened.locAiPromptModal = 'failed: ' + e.message; }
+  // Some dialogs live inside a tab view; a hidden ancestor gives every child a
+  // zero-size box. Unhide the views for the duration of the measurement.
+  const views = Array.from(doc.querySelectorAll('[data-panel-view]'));
+  const viewState = views.map((v) => v.hidden);
+  views.forEach((v) => { v.hidden = false; });
   const dialogs = Array.from(doc.querySelectorAll('.modal-backdrop, .asset-modal-overlay, .is-convert-backdrop'));
-  const out = { width: win.innerWidth, theme: doc.body.className, modals: [] };
+  const out = { width: win.innerWidth, theme: doc.body.className, opened, modals: [] };
   for (const d of dialogs) {
     d.hidden = false;
     await sleep(220);
-    let card = d.querySelector('.modal, .modal-card, .asset-modal, .is-convert-card') || d.firstElementChild;
+    let card = d.querySelector('.modal, .modal-card, .asset-modal, .asset-modal-content, .is-convert-dialog, .is-convert-card') || d.firstElementChild;
     if (!card || card.getBoundingClientRect().width === 0) {
       // some overlays wrap the card in an extra div; take the first sized descendant
       const cand = Array.from(d.querySelectorAll('*')).find((el) => el.getBoundingClientRect().width > 40);
@@ -58,6 +98,7 @@ const EXPR = `
     d.hidden = true;
     await sleep(120);
   }
+  views.forEach((v, i) => { v.hidden = viewState[i]; });
   kill.remove();
   return JSON.stringify(out);
 })()
