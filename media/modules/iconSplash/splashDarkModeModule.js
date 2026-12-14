@@ -105,6 +105,8 @@ window.AirFlutterIconSplashDarkModeModule = class AirFlutterIconSplashDarkModeMo
             // which would recurse because the dark theme redirects `all` here).
             return {
                 scale: state?.splashScale ?? 45,
+                offsetX: state?.splashOffsetX ?? 0,
+                offsetY: state?.splashOffsetY ?? 0,
                 cornerMode: state?.splashCornerMode || 'original',
                 cornerRadius: state?.splashUniformRadius ?? 16,
                 cornerRadii: { ...(state?.splashCornerRadii || {}) }
@@ -112,6 +114,8 @@ window.AirFlutterIconSplashDarkModeModule = class AirFlutterIconSplashDarkModeMo
         }
         return {
             scale: this.clampSplashScale(state.splashDarkScale ?? 45),
+            offsetX: state.splashDarkOffsetX ?? 0,
+            offsetY: state.splashDarkOffsetY ?? 0,
             cornerMode: state.splashDarkCornerMode || 'original',
             cornerRadius: this.clampSplashCornerRadius(state.splashDarkUniformRadius ?? 16),
             cornerRadii: { ...(state.splashDarkCornerRadii || {}) }
@@ -129,10 +133,24 @@ window.AirFlutterIconSplashDarkModeModule = class AirFlutterIconSplashDarkModeMo
     setSplashDarkTransform(patch = {}) {
         const state = this.iconStudioState;
         if (!state) return;
+        // First write on an untouched dark transform starts from what the preview is
+        // already showing (the light values it inherits). Without this, one key press
+        // would keep its own field and snap every other field back to its default.
+        if (!this.splashDarkHasOverrides()) {
+            const inherited = this.resolveSplashDarkTransform();
+            state.splashDarkScale = inherited.scale;
+            state.splashDarkOffsetX = inherited.offsetX ?? 0;
+            state.splashDarkOffsetY = inherited.offsetY ?? 0;
+            state.splashDarkCornerMode = inherited.cornerMode;
+            state.splashDarkUniformRadius = inherited.cornerRadius;
+            state.splashDarkCornerRadii = { ...inherited.cornerRadii };
+        }
         if (typeof patch.scale === 'number') {
             const numeric = Number(patch.scale);
             state.splashDarkScale = Math.min(100, Math.max(20, Number.isFinite(numeric) ? Math.round(numeric) : state.splashDarkScale));
         }
+        if (typeof patch.offsetX === 'number') state.splashDarkOffsetX = this.clampSplashOffset(patch.offsetX);
+        if (typeof patch.offsetY === 'number') state.splashDarkOffsetY = this.clampSplashOffset(patch.offsetY);
         if (typeof patch.cornerMode === 'string') state.splashDarkCornerMode = patch.cornerMode;
         if (typeof patch.cornerRadius === 'number') state.splashDarkUniformRadius = this.clampSplashCornerRadius(patch.cornerRadius);
         if (patch.cornerRadii) {
@@ -148,6 +166,10 @@ window.AirFlutterIconSplashDarkModeModule = class AirFlutterIconSplashDarkModeMo
         this.splashPreviewAssetCache = null;
         this.markSplashDarkTouched();
         this.syncSplashDarkControls();
+        // The block's own readout and light-platform controls follow the active
+        // transform, which in the dark preview is this one. Without this the keys
+        // move the transform while the readout keeps showing the old numbers.
+        this.syncSplashTransformControls();
         this.renderIconStudio();
     }
 
@@ -161,6 +183,8 @@ window.AirFlutterIconSplashDarkModeModule = class AirFlutterIconSplashDarkModeMo
         state.splashDarkPath = null;
         state.splashDarkBackgroundPath = null;
         state.splashDarkScale = 45;
+        state.splashDarkOffsetX = 0;
+        state.splashDarkOffsetY = 0;
         state.splashDarkCornerMode = 'original';
         state.splashDarkUniformRadius = 16;
         state.splashDarkCornerRadii = { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 };

@@ -82,7 +82,7 @@ window.AirFlutterIconSplashSourceStageModule = class AirFlutterIconSplashSourceS
             this.resolveSplashTransform('android12').scale,
             'android12'
         );
-        this.setSplashTransform({ scale: overflow.safeScale }, 'android12');
+        this.setActiveSplashTransform({ scale: overflow.safeScale }, 'android12');
         this.updateSplashScaleWarning();
     }
 };

@@ -193,6 +193,8 @@ window.AirFlutterIconSplashStudioModule = class AirFlutterIconSplashStudioModule
                 // ignores them; fix the host + SplashAssetRecord before relying on it.
                 splashPlatformTransforms: JSON.parse(JSON.stringify(this.iconStudioState.splashPlatformTransforms)),
                 splashDarkScale: this.iconStudioState.splashDarkScale,
+                splashDarkOffsetX: this.iconStudioState.splashDarkOffsetX,
+                splashDarkOffsetY: this.iconStudioState.splashDarkOffsetY,
                 splashDarkCornerMode: this.iconStudioState.splashDarkCornerMode,
                 splashDarkUniformRadius: this.iconStudioState.splashDarkUniformRadius,
                 splashDarkCornerRadii: { ...this.iconStudioState.splashDarkCornerRadii },

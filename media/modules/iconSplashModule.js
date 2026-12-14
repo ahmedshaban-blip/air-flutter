@@ -83,6 +83,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             splashDarkPath: null,
             splashDarkBackgroundPath: null,
             splashDarkScale: 45,
+            splashDarkOffsetX: 0,
+            splashDarkOffsetY: 0,
             splashDarkCornerMode: 'original',
             splashDarkUniformRadius: 16,
             splashDarkCornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 },

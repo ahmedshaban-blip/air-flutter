@@ -78,7 +78,7 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
             else return;
             event.preventDefault();
             event.stopPropagation();
-            this.setSplashTransform(patch);
+            this.setActiveSplashTransform(patch);
             this.signalIconPreviewChange();
         });
     }
@@ -228,13 +228,13 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
             this.renderIconStudio();
         });
         document.getElementById('splashScaleInput')?.addEventListener('input', event => {
-            this.setSplashTransform({ scale: Number(event.target.value) });
+            this.setActiveSplashTransform({ scale: Number(event.target.value) });
         });
         document.getElementById('fitSplashScaleBtn')?.addEventListener('click', () => this.fitSplashScaleToCircle());
         document.querySelectorAll('input[name="splashCornerMode"]').forEach(input => {
             input.addEventListener('change', event => {
                 if (!event.target.checked) return;
-                this.setSplashTransform({ cornerMode: event.target.value });
+                this.setActiveSplashTransform({ cornerMode: event.target.value });
                 this.syncSplashCornerControls();
             });
         });
@@ -244,7 +244,7 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
         document.getElementById('splashUniformRadiusInput')?.addEventListener('input', event => {
             const value = this.clampSplashCornerRadius(event.target.value);
             event.target.value = String(value);
-            this.setSplashTransform({ cornerRadius: value });
+            this.setActiveSplashTransform({ cornerRadius: value });
         });
         const splashCornerInputs = {
             splashCornerTopLeftInput: 'topLeft',
@@ -257,7 +257,7 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
                 const value = this.clampSplashCornerRadius(event.target.value);
                 event.target.value = String(value);
                 const current = this.resolveSplashTransform();
-                this.setSplashTransform({ cornerMode: 'custom', cornerRadii: { ...current.cornerRadii, [key]: value } });
+                this.setActiveSplashTransform({ cornerMode: 'custom', cornerRadii: { ...current.cornerRadii, [key]: value } });
             });
         });
         this.syncSplashTransformControls();

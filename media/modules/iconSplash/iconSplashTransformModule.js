@@ -301,6 +301,26 @@ window.AirFlutterIconSplashTransformStageModule = class AirFlutterIconSplashTran
         this.renderIconStudio();
     }
 
+    /** True when the preview is showing the dark theme's transform. */
+    isSplashDarkPreviewActive() {
+        return this.iconStudioState?.splashPreviewTheme === 'dark';
+    }
+
+    /**
+     * Writes through whichever transform the preview is actually showing.
+     *
+     * In the light preview that is the per-platform model; in the dark preview the
+     * dark transform replaces it, so a write to the light model would land somewhere
+     * the dark preview never reads and every control would look dead.
+     */
+    setActiveSplashTransform(patch = {}, platform = this.getActiveSplashTransformPlatform()) {
+        if (this.isSplashDarkPreviewActive()) {
+            this.setSplashDarkTransform(patch);
+            return;
+        }
+        this.setSplashTransform(patch, platform);
+    }
+
     /** Re-links a platform to `all` and copies the shared transform into it. */
     syncSplashTransformWithAll(platform = this.getActiveSplashTransformPlatform()) {
         const state = this.iconStudioState;
