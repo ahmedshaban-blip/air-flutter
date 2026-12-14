@@ -88,6 +88,19 @@ check('+ grows the dark scale', () => {
   assert.strictEqual(state.splashScale, 45, `light scale moved to ${state.splashScale}`);
 });
 
+check('plus and minus are mirror images even though "+" arrives with Shift', () => {
+  // xdotool and a real keyboard both deliver '+' as Shift+'=' on a US layout,
+  // so '+' used to inherit the 10% Shift step while '-' stepped 1%. They have to
+  // be symmetric at 1% each; Shift+Arrow is the only route to 10%.
+  const before = state.splashDarkScale;
+  press('+', true);
+  assert.strictEqual(state.splashDarkScale, before + 1, `+ with Shift stepped to ${state.splashDarkScale}, expected ${before + 1}`);
+  press('-', true);
+  assert.strictEqual(state.splashDarkScale, before, `Shift+'-' stepped to ${state.splashDarkScale}, expected ${before}`);
+  press('-');
+  assert.strictEqual(state.splashDarkScale, before - 1, `- stepped to ${state.splashDarkScale}, expected ${before - 1}`);
+});
+
 check('0 resets scale and nudge', () => {
   press('0');
   assert.strictEqual(state.splashDarkScale, 45);

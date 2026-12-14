@@ -45,9 +45,20 @@ const EXPECTED_LOCAL_CSS_ORDER = [
   'localization.css', 'ssl-doctor.css', 'panel-nav.css', 'app-identity.css', 'air-flutter.css', 'all.min.css'
 ];
 
-// sha256 over the sorted id list, one id per line. 855 ids, one duplicate.
-const EXPECTED_ID_COUNT = 855;
-const EXPECTED_ID_HASH = 'c0ebd759ba104fb8e410a3fc29b98071db5942e3ac43f95b7d403fbb3cfa2d03';
+// sha256 over the sorted id list, one id per line. 862 ids, one duplicate.
+//
+// Re-pinned deliberately at 4819a3e ("preview and its controls in one block,
+// keyboard control on both"), which added the ids the count was missing:
+//   icon block   iconPreviewSection, iconPreviewControlStrip, iconPreviewKbdHint,
+//                iconPreviewTransformReadout, iconScaleInput, iconScaleOutput
+//   splash block splashPreviewBlock, splashPreviewKbdHint,
+//                splashPreviewTransformReadout, splashScaleInput,
+//                splashScaleOutput, splashBgColorInput, splashBgColorText
+// The net rise is 7 because the same commit removed the ids of the old,
+// detached size row. Those elements are the preview blocks this panel now keys
+// on: the block that takes focus, its readout and the hint row under it.
+const EXPECTED_ID_COUNT = 862;
+const EXPECTED_ID_HASH = '7d58c77d03f2fac12d9d40ebadf7bd1151dc25cd74e04e535b3d54b44d0643d0';
 const EXPECTED_HEAD_HASH = 'f6aacfe61400f05aafbf65244947930e4943e6789f7371c001c956d251584c7c';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.

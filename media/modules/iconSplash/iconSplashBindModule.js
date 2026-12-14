@@ -36,8 +36,11 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
             else if (event.key === 'ArrowRight') patch.offsetX = current.offsetX + step;
             else if (event.key === 'ArrowUp') patch.offsetY = current.offsetY - step;
             else if (event.key === 'ArrowDown') patch.offsetY = current.offsetY + step;
-            else if (event.key === '+' || event.key === '=') patch.scale = current.scale + step;
-            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - step;
+            // '+' arrives as Shift+'=' on a US layout, so it must not inherit the
+            // Shift step. Plus and minus are mirror images at 1% each; Shift+Arrow
+            // is the only route to a 10% step.
+            else if (event.key === '+' || event.key === '=') patch.scale = current.scale + 1;
+            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - 1;
             else if (event.key === '0') patch.scale = 100;
             else return;
             // The page must not scroll while the block has focus.
@@ -53,7 +56,8 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
      *
      * Same steps and the same block-scoped binding as the icon preview. The
      * Arrows nudge the artwork inside its mask (1%, 10% with Shift), plus and
-     * minus resize it, and zero puts the scale back to 45% with no nudge. The
+     * minus resize it by 1% each (Shift does not change them, because '+' already
+     * carries Shift), and zero puts the scale back to 45% with no nudge. The
      * nudge is baked into the asset, so it survives to the device.
      */
     bindSplashPreviewKeyboard() {
@@ -68,8 +72,11 @@ window.AirFlutterIconSplashBindModule = class AirFlutterIconSplashBindModule {
             const step = event.shiftKey ? 10 : 1;
             const current = this.resolveSplashTransform(this.getActiveSplashTransformPlatform());
             const patch = {};
-            if (event.key === '+' || event.key === '=') patch.scale = current.scale + step;
-            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - step;
+            // '+' arrives as Shift+'=' on a US layout, so it must not inherit the
+            // Shift step. Plus and minus are mirror images at 1% each; Shift+Arrow
+            // is the only route to a 10% step.
+            if (event.key === '+' || event.key === '=') patch.scale = current.scale + 1;
+            else if (event.key === '-' || event.key === '_') patch.scale = current.scale - 1;
             else if (event.key === 'ArrowLeft') patch.offsetX = (current.offsetX || 0) - step;
             else if (event.key === 'ArrowRight') patch.offsetX = (current.offsetX || 0) + step;
             else if (event.key === 'ArrowUp') patch.offsetY = (current.offsetY || 0) - step;
