@@ -82,9 +82,15 @@ export class AndroidDeviceManager {
    * failure is translated into one sentence a person can act on.
    */
   public async pairDevice(host: string, pairPort: string, code: string): Promise<string> {
-    const targetHost = String(host || '').trim()
-    const targetPort = String(pairPort || '').trim()
+    let targetHost = String(host || '').trim()
+    let targetPort = String(pairPort || '').trim()
     const pairingCode = String(code || '').trim()
+    // The phone's dialog shows "192.168.1.5:37123" as one string; accept it pasted whole.
+    const combined = targetHost.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/)
+    if (combined) {
+      targetHost = combined[1]
+      if (!targetPort) targetPort = combined[2]
+    }
 
     if (!targetHost) {
       throw new Error('Enter the phone address shown in the pairing dialog.')
@@ -140,14 +146,21 @@ export class AndroidDeviceManager {
     const fallback = String(fallbackPort || '5555').trim()
     let endpoint = ''
 
-    try {
-      const { devices } = await this.discoverNetworkDevicesDetailed()
-      const advertised = devices.find(device => device.ip === targetHost && device.port)
-      if (advertised && advertised.port) {
-        endpoint = `${targetHost}:${advertised.port}`
+    // Right after pairing the phone has not always advertised its connect service
+    // yet, and Android 11+ does not listen on 5555, so look for ~15 s before giving up.
+    for (let attempt = 0; attempt < 6 && !endpoint; attempt += 1) {
+      try {
+        const { devices } = await this.discoverNetworkDevicesDetailed()
+        const advertised = devices.find(device => device.ip === targetHost && device.port)
+        if (advertised && advertised.port) {
+          endpoint = `${targetHost}:${advertised.port}`
+        }
+      } catch {
+        endpoint = ''
       }
-    } catch {
-      endpoint = ''
+      if (!endpoint && attempt < 5) {
+        await new Promise(resolve => setTimeout(resolve, 3000))
+      }
     }
     if (!endpoint) {
       endpoint = `${targetHost}:${fallback}`
@@ -157,7 +170,7 @@ export class AndroidDeviceManager {
       await this.connectNetworkDevice(endpoint)
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error)
-      throw new Error(`The phone is paired, but ${endpoint} did not answer (${raw}). Keep Wireless debugging on, then press Connect on its row.`)
+      throw new Error(`The phone is paired, but ${endpoint} did not answer (${raw}). ${endpoint.endsWith(':' + fallback) ? 'The phone did not advertise its debugging port over mDNS (some routers block multicast), so the default port was tried. Read the port under Wireless debugging > IP address & Port and connect to it by hand.' : 'Keep Wireless debugging on, then press Connect on its row.'}`)
     }
     return endpoint
   }

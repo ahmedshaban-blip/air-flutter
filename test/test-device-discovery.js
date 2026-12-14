@@ -146,3 +146,12 @@ assert.strictEqual(arpOnly.length, 0, 'an ARP neighbour with no mDNS or adb evid
 ok('an ARP neighbour alone is not listed, so the router is not called a phone');
 
 console.log(`PASS: device discovery, ${checks} checks`);
+
+// A pairing-dialog service is not a device and its port is not a connect port.
+{
+  const assert = require('assert');
+  const { parseMdnsServices } = require('../out/domain/device-discovery');
+  const rows = parseMdnsServices('adb-X-a _adb-tls-pairing._tcp 192.168.1.5:37123\nadb-Y-b _adb-tls-pairing._tcp 192.168.1.9:40000\nadb-X-a _adb-tls-connect._tcp 192.168.1.5:41001');
+  assert.deepStrictEqual(rows.map(r => r.endpoint), ['192.168.1.5:41001']);
+  console.log('  ✓ pairing services are never listed or chosen as the connect endpoint');
+}

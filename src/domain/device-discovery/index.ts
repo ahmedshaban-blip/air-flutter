@@ -93,6 +93,12 @@ export function parseMdnsServices(output: string): MdnsService[] {
     if (!ADB_SERVICE_TYPE.test(type)) {
       continue;
     }
+    // The pairing service carries the port of the "Pair device with pairing code"
+    // dialog. It is not a debuggable device, and its port stops answering when the
+    // dialog closes, so it must never be listed or chosen as a connect endpoint.
+    if (/^_adb-tls-pairing(?:[.-]|$)/i.test(type)) {
+      continue;
+    }
     const separator = endpoint.lastIndexOf(':');
     if (separator <= 0) {
       continue;
