@@ -216,12 +216,21 @@ window.AirFlutterIconSplashRecordModule = class AirFlutterIconSplashRecordModule
         this.setIconStatus('Loaded saved splash settings. Adjust and generate again.');
     }
 
-    /** Restores the "All splash options" panel from a saved config object. */
+    /**
+     * Restores the "All splash options" panel from a saved config object.
+     *
+     * The dark-mode overrides live outside the panel, in their own block, so both
+     * roots are restored here. Scanning only the panel silently dropped color_dark,
+     * image_dark and background_image_dark on the way back in, and the next apply
+     * then wrote a config without them.
+     */
     populateSplashOptions(config) {
         const panel = document.getElementById('splashOptionsPanel');
         if (!panel) return;
         this.splashTouched = this.splashTouched || new Set();
-        panel.querySelectorAll('[data-splash-key]').forEach(field => {
+        const roots = [panel, document.getElementById('splashDarkControls')].filter(Boolean);
+        const fields = roots.flatMap(root => [...root.querySelectorAll('[data-splash-key]')]);
+        fields.forEach(field => {
             const key = field.dataset.splashKey;
             const kind = field.dataset.splashKind;
             let value;
@@ -243,8 +252,16 @@ window.AirFlutterIconSplashRecordModule = class AirFlutterIconSplashRecordModule
                 field.value = String(value);
                 this.splashTouched.add(key);
                 if (kind === 'color') {
-                    const text = panel.querySelector(`[data-splash-for="${key}"]`);
+                    const text = field.closest('.is-color-row')?.querySelector(`[data-splash-for="${key}"]`)
+                        || panel.querySelector(`[data-splash-for="${key}"]`);
                     if (text && /^#[0-9a-f]{6}$/i.test(String(value))) text.value = String(value).toUpperCase();
+                    const picker = field.closest('.is-color-row')?.querySelector('input[type="color"]');
+                    if (picker && /^#[0-9a-f]{6}$/i.test(String(value))) picker.value = String(value);
+                    if (key === 'color_dark') {
+                        // The dark block's own state, so the preview and the next apply agree.
+                        this.iconStudioState.splashDarkColor = String(value).toUpperCase();
+                        this.iconStudioState.splashDarkTouched?.add('color_dark');
+                    }
                 }
             }
         });

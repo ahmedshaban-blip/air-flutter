@@ -340,7 +340,10 @@ export abstract class IconSplashStudioConfig extends IconSplashStudioState {
     // untouched dark mode keeps flutter_native_splash's light fallback.
     if (managed.darkImagePath) merged.image_dark = managed.darkImagePath;
     if (managed.darkBackgroundImagePath) merged.background_image_dark = managed.darkBackgroundImagePath;
-    else delete merged.background_image_dark;
+    // A dark background image the user typed stays: the studio only owns this key
+    // when it actually baked a dark background, and clearing it here silently
+    // dropped a value that never had another home.
+    else if (!merged.background_image_dark) delete merged.background_image_dark;
     // Only set the base color when no background image takes over that layer.
     if (!managed.backgroundImagePath) merged.color = managed.backgroundColorHex;
     else delete merged.color;
@@ -360,12 +363,14 @@ export abstract class IconSplashStudioConfig extends IconSplashStudioState {
       merged.android_12.image_dark = managed.darkAndroid12ImagePath;
     }
     // Dark mode has no package default that matches the chosen color: Android falls
-    // back to black. Mirror the light color into the dark keys unless the user set them.
+    // back to black. Mirror the dark color into the dark keys unless the user set them,
+    // falling back to the light color only when no dark color was chosen at all.
     if (!managed.backgroundImagePath && merged.color) {
       if (!merged.color_dark) merged.color_dark = merged.color;
-      if (!merged.android_12.color_dark) merged.android_12.color_dark = merged.android_12.color;
+      const darkColor = merged.color_dark;
+      if (!merged.android_12.color_dark) merged.android_12.color_dark = darkColor;
       if (!merged.android_12.icon_background_color_dark) {
-        merged.android_12.icon_background_color_dark = merged.android_12.icon_background_color;
+        merged.android_12.icon_background_color_dark = darkColor;
       }
     }
     return merged;
