@@ -1,6 +1,8 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const Module = require('module');
 
 const repoRoot = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
@@ -42,33 +44,44 @@ for (const [name, source] of [
   );
 }
 
-// Every head, with no exceptions: the troubleshooting view included.
-assert.ok(
-  troubleshootingHtmlSource.includes('${bootstrapUri}') && troubleshootingHtmlSource.includes('${iconFontCssUri}'),
-  'FAIL: the troubleshooting head does not link the vendored Bootstrap and Font Awesome.'
-);
-
 // Check 2: the bundled faces and icons are actually wired into each document.
 assert.ok(
-  panelHtmlSource.includes('${fontsUri}') && panelHtmlSource.includes('${iconFontCssUri}'),
-  'FAIL: the panel head does not link the bundled fonts.css and vendored Font Awesome.'
+  troubleshootingHtmlSource.includes("readCssWithAbsoluteUrls") &&
+    troubleshootingHtmlSource.includes("vendor', 'bootstrap', 'bootstrap.min.css'") &&
+    troubleshootingHtmlSource.includes("vendor', 'fontawesome', 'css', 'all.min.css'"),
+  'FAIL: the troubleshooting view does not carry the vendored Bootstrap and Font Awesome in the document.'
 );
+
+assert.ok(
+  panelHtmlSource.includes('getInlinedPanelCss') &&
+    panelHtmlSource.includes("'vendor', 'fontawesome', 'css', 'all.min.css'"),
+  'FAIL: the panel head does not carry the bundled icon font in the document.'
+);
+
 assert.ok(
   sidebarHtmlSource.includes('${fontsLink}') && sidebarHtmlSource.includes('${iconsLink}'),
   'FAIL: the sidebar does not link the bundled fonts and vendored Font Awesome.'
 );
 
-// Check 3: local stylesheets still appear in cascade order.
-const panelOrder = ['${fontsUri}', '${themeUri}', '${componentsUri}', '${panelNavCssUri}', '${airFlutterCssUri}'];
-let panelCursor = -1;
-for (const token of panelOrder) {
-  const at = panelHtmlSource.indexOf(token);
-  assert.ok(at > -1, `FAIL: the panel head lost ${token}.`);
-  assert.ok(at > panelCursor, `FAIL: the panel head loads ${token} out of cascade order.`);
-  panelCursor = at;
-}
-console.log('Panel stylesheet order: ' + panelOrder.join(' -> ') + ' (ok)');
+// Check 3: the panel sheets keep their cascade order inside the bundle.
+// The order is a contract: tokens first, then the base components, then the
+// feature sheets, the icon font last.
+const bundle = read(path.join('media', 'css', 'panel.bundle.css'));
+const bundleOrder = [...bundle.matchAll(/\/\* @air-flutter-bundle ([^*]+?) \*\//g)].map(m => m[1]);
+const EXPECTED_BUNDLE_ORDER = [
+  'css/fonts.css', 'css/theme.css', 'css/components.css', 'css/modals.css', 'css/modals-components.css',
+  'css/stepper.css', 'css/compat.css', 'css/signing-key.css', 'css/asset-assistant.css',
+  'css/code-cleanup.css', 'css/permission-manager.css', 'css/app-state.css',
+  'css/deep-link-studio.css', 'css/localhost-bridge.css', 'css/mcp-hub.css',
+  'css/storage-inspector.css', 'css/debug-overlays.css', 'css/mock-gps.css', 'css/apk-size.css',
+  'css/pub-health.css', 'css/build-runner.css', 'css/icon-splash.css', 'css/icon-splash-assets.css',
+  'css/device-environment.css', 'css/localization.css', 'css/ssl-doctor.css', 'css/panel-nav.css',
+  'css/app-identity.css', 'air-flutter.css', 'vendor/fontawesome/css/all.min.css'
+];
+assert.deepStrictEqual(bundleOrder, EXPECTED_BUNDLE_ORDER, 'FAIL: the panel bundle sheets changed order.');
+console.log(`Panel bundle order: ${bundleOrder.length} sheets (ok)`);
 
+// Check 4: the sidebar CSS is loaded, then the bundled fonts, then the bundled icons.
 const sidebarCursor = sidebarHtmlSource.indexOf('${styleUri}');
 const sidebarFonts = sidebarHtmlSource.indexOf('${fontsLink}');
 const sidebarIcons = sidebarHtmlSource.indexOf('${iconsLink}');
@@ -78,14 +91,14 @@ assert.ok(
 );
 console.log('Sidebar stylesheet order: sidebar.css -> fonts -> icons (ok)');
 
-// Check 4: the anti-FOUC inline critical styling is still in the sidebar head.
+// Check 5: the anti-FOUC inline critical styling is still in the sidebar head.
 const hasSidebarFoucGuard = /<style[^>]*>[\s\S]*?Anti-FOUC[\s\S]*?html\s*\{[\s\S]*?background:[\s\S]*?<\/style>/i.test(sidebarHtmlSource);
 assert.ok(hasSidebarFoucGuard, 'FAIL: sidebarHtml.ts lacks anti-FOUC mechanism (inline critical style or visibility guard).');
 console.log(`Sidebar FOUC guard present: ${hasSidebarFoucGuard}`);
 
 console.log('PASS: no remote resources, bundled faces wired, cascade order intact.');
 
-// Check 5: the critical block must actually paint the panel. It is inlined from
+// Check 6: the critical block must actually paint the panel. It is inlined from
 // media/css/critical.css, so the test reads that file and requires a named set of
 // selectors. Removing one of them fails here instead of silently bringing back a
 // raw first paint.
@@ -105,9 +118,9 @@ const criticalMissing = CRITICAL_MUST_PAINT.filter((selector) => {
 console.log(`Critical block: ${criticalCss.length} bytes, missing selectors: ${criticalMissing.length ? criticalMissing.join(', ') : 'none'}`);
 assert.deepStrictEqual(criticalMissing, [], 'FAIL: the critical block does not style every element the first paint needs.');
 
-// Check 6: the head inlines it rather than linking it.
+// Check 7: the head inlines it rather than linking it.
 assert.ok(
-  /<style id="air-flutter-bundled-css">[\s\S]*\$\{criticalCss\}/.test(panelHtmlSource),
+  /<style id="air-flutter-bundled-css">[\s\S]*?\$\{styleBlock\}/.test(panelHtmlSource),
   'FAIL: the panel head no longer inlines the critical block, so the first paint is unstyled.'
 );
 assert.ok(
@@ -115,8 +128,23 @@ assert.ok(
   'FAIL: the panel head does not read media/css/critical.css.'
 );
 
-// Check 7: the critical block stays small enough to be inlined and no bigger than
+// Check 8: the critical block stays small enough to be inlined and no bigger than
 // the stylesheets it is standing in for.
 assert.ok(criticalCss.length > 4000, 'FAIL: the critical block is too small to style a first paint.');
 console.log('PASS: critical block present, complete and inlined.');
 
+// Check 9: every webview head declares its own content security policy.
+// Without one, the document inherits whatever the host applies by default, and
+// a host that does not allow the extension's own stylesheets leaves the panel
+// half styled: the inline rules paint, every linked sheet is ignored.
+for (const [name, source] of [
+  ['sidebarHtml.ts', sidebarHtmlSource],
+  ['panelDocumentHead.ts', panelHtmlSource],
+  ['troubleshootingHtml.ts', troubleshootingHtmlSource],
+]) {
+  assert.ok(
+    /Content-Security-Policy/.test(source) && /style-src/.test(source),
+    `FAIL: ${name} declares no content security policy for its stylesheets.`
+  );
+}
+console.log('PASS: every webview head declares a content security policy.');

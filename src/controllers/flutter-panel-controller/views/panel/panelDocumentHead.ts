@@ -1,18 +1,25 @@
 /**
  * The panel document head.
  *
- * Owns the anti-FOUC critical styling, the dark-mode bootstrap, the ordered local
- * stylesheets. Every font and icon face it references is bundled in media/, so the
- * document issues no network request: no Google Fonts, no CDN.
+ * Owns the content security policy, the dark-mode bootstrap and the panel's
+ * stylesheet. Every font and icon face it references is bundled in media/, so
+ * the document issues no network request: no Google Fonts, no CDN.
  *
- * The critical block is deliberately small: only the html/body paint rules that stop a
- * flash of unstyled content before the stylesheets arrive. Every panel stylesheet is
- * loaded by the <link> tags below, in cascade order, so inlining the whole bundle here
- * only made the document heavier without changing what the webview paints.
+ * The stylesheet is inlined, not linked. A linked sheet only paints if the
+ * host serves it, and a host that answers a .css request with a MIME type the
+ * browser refuses to parse (or with 401/404 for the webview resource) makes
+ * the panel paint with whatever was inlined and nothing else: no component
+ * styles, no icons, and the loading overlay sitting in the text flow instead of
+ * over the panel. Inlining the generated bundle (scripts/build-panel-css.js)
+ * makes the panel look the same whatever the host does with linked resources.
+ *
+ * The critical block stays in front of it: it is the small first-paint subset
+ * and the safety net for an install whose bundle file is missing.
  */
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { getInlinedPanelCss } from './panelCssBundle';
 
 export function getPanelDocumentHead(
   context: vscode.ExtensionContext,
@@ -21,7 +28,7 @@ export function getPanelDocumentHead(
   const mediaPath = path.join(context.extensionPath, 'media');
 
   // The critical block: the subset of the real stylesheets that has to be in the
-  // head so the first paint is styled while the external links are still arriving.
+  // head so the first paint is styled while the bundle is still being parsed.
   // Generated from theme/panel-nav/components by tools/build-critical-css.js, so
   // the values here are the cascade's own and cannot disagree with it.
   let criticalCss = '';
@@ -31,78 +38,68 @@ export function getPanelDocumentHead(
     criticalCss = '';
   }
 
-  // Bundled brand faces. The @font-face urls inside it resolve next to the file,
-  // in media/fonts, so the webview needs no network for typography.
-  const fontsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'fonts.css')));
-  // Font Awesome, bundled. The panel head makes no remote request of any kind.
-  const iconFontCssUri = panel.webview.asWebviewUri(
-    vscode.Uri.file(path.join(mediaPath, 'vendor', 'fontawesome', 'css', 'all.min.css'))
-  );
-  const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
-  const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
-  const modalsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals.css')));
-  // Loaded immediately after modals.css so the moved rules keep their place in the cascade.
-  const modalsComponentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals-components.css')));
-  const stepperUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'stepper.css')));
-  const compatUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'compat.css')));
-  const signingKeyCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'signing-key.css')));
-  const assetAssistantCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'asset-assistant.css')));
-  const codeCleanupCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'code-cleanup.css')));
-  const permissionManagerCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'permission-manager.css')));
-  const appStateCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'app-state.css')));
-  const deepLinkCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'deep-link-studio.css')));
-  const localhostBridgeCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localhost-bridge.css')));
-  const mcpHubCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'mcp-hub.css')));
-  const storageInspectorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'storage-inspector.css')));
-  const debugOverlaysCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'debug-overlays.css')));
-  const mockGpsCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'mock-gps.css')));
-  const apkSizeCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'apk-size.css')));
-  const pubHealthCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'pub-health.css')));
-  const buildRunnerCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'build-runner.css')));
-  const iconSplashCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'icon-splash.css')));
-  // Loaded immediately after icon-splash.css so the moved rules keep their place in the cascade.
-  const iconSplashAssetsCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'icon-splash-assets.css')));
-  const deviceEnvironmentCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'device-environment.css')));
-  const localizationCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localization.css')));
-  const sslDoctorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'ssl-doctor.css')));
-  const panelNavCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'panel-nav.css')));
-  const appIdentityCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'app-identity.css')));
-  const airFlutterCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.css')));
+  // The whole design, inlined. Empty only if the generated bundle is missing
+  // from the install, in which case the panel falls back to linking the sheets.
+  const bundleCss = getInlinedPanelCss(context, panel);
 
-  const panelCssFiles = [
-    'theme.css',
-    'components.css',
-    'modals.css',
-    'modals-components.css',
-    'stepper.css',
-    'compat.css',
-    'signing-key.css',
-    'asset-assistant.css',
-    'code-cleanup.css',
-    'permission-manager.css',
-    'app-state.css',
-    'deep-link-studio.css',
-    'localhost-bridge.css',
-    'mcp-hub.css',
-    'storage-inspector.css',
-    'debug-overlays.css',
-    'mock-gps.css',
-    'apk-size.css',
-    'pub-health.css',
-    'build-runner.css',
-    'icon-splash.css',
-    'icon-splash-assets.css',
-    'device-environment.css',
-    'localization.css',
-    'ssl-doctor.css',
-    'panel-nav.css',
-    'app-identity.css'
+  // The sheets the panel links when it has no bundle to inline. They are the
+  // fallback path, not the normal one: the panel inlines the bundle above.
+  const fallbackSheetPaths = [
+    path.join('css', 'fonts.css'),
+    path.join('css', 'theme.css'),
+    path.join('css', 'components.css'),
+    path.join('css', 'modals.css'),
+    // Loaded immediately after modals.css so the moved rules keep their place in the cascade.
+    path.join('css', 'modals-components.css'),
+    path.join('css', 'stepper.css'),
+    path.join('css', 'compat.css'),
+    path.join('css', 'signing-key.css'),
+    path.join('css', 'asset-assistant.css'),
+    path.join('css', 'code-cleanup.css'),
+    path.join('css', 'permission-manager.css'),
+    path.join('css', 'app-state.css'),
+    path.join('css', 'deep-link-studio.css'),
+    path.join('css', 'localhost-bridge.css'),
+    path.join('css', 'mcp-hub.css'),
+    path.join('css', 'storage-inspector.css'),
+    path.join('css', 'debug-overlays.css'),
+    path.join('css', 'mock-gps.css'),
+    path.join('css', 'apk-size.css'),
+    path.join('css', 'pub-health.css'),
+    path.join('css', 'build-runner.css'),
+    path.join('css', 'icon-splash.css'),
+    // Loaded immediately after icon-splash.css so the moved rules keep their place in the cascade.
+    path.join('css', 'icon-splash-assets.css'),
+    path.join('css', 'device-environment.css'),
+    path.join('css', 'localization.css'),
+    path.join('css', 'ssl-doctor.css'),
+    path.join('css', 'panel-nav.css'),
+    path.join('css', 'app-identity.css'),
+    'air-flutter.css',
+    // Font Awesome, bundled. The panel head makes no remote request of any kind.
+    path.join('vendor', 'fontawesome', 'css', 'all.min.css')
   ];
+
+  const cspSource = panel.webview.cspSource;
+  const styleBlock = bundleCss
+    ? `${criticalCss}\n${bundleCss}`
+    : `${criticalCss}`;
+
+  // Only the fallback path links a stylesheet. The normal path inlines the
+  // bundle, so the panel paints the same whether or not the host serves
+  // linked resources.
+  const linkedStylesheets = bundleCss
+    ? ''
+    : fallbackSheetPaths
+      .map(sheetPath => panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, sheetPath))).toString())
+      .map(href => `        <link href="${href}" rel="stylesheet">`)
+      .join('\n');
 
   return `<!DOCTYPE html>
     <html lang="en">
     <head>
         <meta charset="UTF-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} https: data: blob:; style-src ${cspSource} 'unsafe-inline'; font-src ${cspSource}; script-src ${cspSource} 'unsafe-inline';">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Air Flutter - Wireless Debug &amp; Run</title>
         <script>
@@ -115,38 +112,8 @@ export function getPanelDocumentHead(
             })();
         </script>
         <style id="air-flutter-bundled-css">
-${criticalCss}
+${styleBlock}
         </style>
-        <link href="${fontsUri}" rel="stylesheet">
-        <link rel="preload" as="style" href="${themeUri}">
-        <link href="${themeUri}" rel="stylesheet">
-        <link href="${componentsUri}" rel="stylesheet">
-        <link href="${modalsUri}" rel="stylesheet">
-        <link rel="stylesheet" href="${modalsComponentsUri}">
-        <link href="${stepperUri}" rel="stylesheet">
-        <link href="${compatUri}" rel="stylesheet">
-        <link href="${signingKeyCssUri}" rel="stylesheet">
-        <link href="${assetAssistantCssUri}" rel="stylesheet">
-        <link href="${codeCleanupCssUri}" rel="stylesheet">
-        <link href="${permissionManagerCssUri}" rel="stylesheet">
-        <link href="${appStateCssUri}" rel="stylesheet">
-        <link href="${deepLinkCssUri}" rel="stylesheet">
-        <link href="${localhostBridgeCssUri}" rel="stylesheet">
-        <link href="${mcpHubCssUri}" rel="stylesheet">
-        <link href="${storageInspectorCssUri}" rel="stylesheet">
-        <link href="${debugOverlaysCssUri}" rel="stylesheet">
-        <link href="${mockGpsCssUri}" rel="stylesheet">
-        <link href="${apkSizeCssUri}" rel="stylesheet">
-        <link href="${pubHealthCssUri}" rel="stylesheet">
-        <link href="${buildRunnerCssUri}" rel="stylesheet">
-        <link href="${iconSplashCssUri}" rel="stylesheet">
-        <link rel="stylesheet" href="${iconSplashAssetsCssUri}">
-        <link href="${deviceEnvironmentCssUri}" rel="stylesheet">
-        <link href="${localizationCssUri}" rel="stylesheet">
-        <link href="${sslDoctorCssUri}" rel="stylesheet">
-        <link href="${panelNavCssUri}" rel="stylesheet">
-        <link href="${appIdentityCssUri}" rel="stylesheet">
-        <link href="${airFlutterCssUri}" rel="stylesheet">
-        <link href="${iconFontCssUri}" rel="stylesheet">
+${linkedStylesheets}
     </head>`;
 }

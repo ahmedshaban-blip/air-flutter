@@ -579,3 +579,85 @@ concatenation is byte-identical to the original file.
 Both stay, and the reason is written here rather than left to be rediscovered. They are the same
 class of file as `agentScaffoldModule.js`: long single functions where the line count comes from
 wiring, not from separable concerns.
+
+## 17. The panel had to carry its stylesheets again
+
+**File touched:** `src/controllers/flutter-panel-controller/views/panel/panelDocumentHead.ts`,
+`src/controllers/flutter-panel-controller/views/panel/panelCssBundle.ts` (new),
+`src/controllers/webview/inlineCss.ts` (new), `scripts/build-panel-css.js` (new),
+`src/controllers/flutter-panel-controller/views/troubleshootingHtml.ts`,
+`src/controllers/sidebar-controller/sidebarHtml.ts`
+
+### The symptom
+
+Opening the panel in the Antigravity IDE painted half a panel: the frame, the
+masthead and the tab strip were there, but the buttons were browser defaults,
+the icons were missing, the headings were at their default sizes, and the
+"Loading Air Flutter" line sat in the text flow at the top of the panel instead
+of over it.
+
+### The cause
+
+Every one of those symptoms is a rule the panel did not have:
+
+| what was missing | where the rule lives |
+| --- | --- |
+| `.link-btn`, `.icon-btn` | `media/css/theme.css` |
+| `.panel-initial-loading` (the overlay) | `media/air-flutter.css` |
+| `.ff-section-head h2` (the heading size) | `media/css/theme.css` |
+| the icon classes | `media/vendor/fontawesome/css/all.min.css` |
+
+The rules that were present - the frame, the gradient masthead, the tab strip -
+are exactly the ones the **inline critical block** carries (`media/css/critical.css`,
+built by `tools/build-critical-css.js`). So the panel was painting with the
+inline block and nothing else: the thirty `<link rel="stylesheet">` tags in the
+head were being ignored.
+
+The head changed shape during this refactor. Before it, the panel concatenated
+every sheet into `<style id="air-flutter-bundled-css">` and linked them as
+well, so a host that served no stylesheet still painted the whole design. The
+refactor replaced that with "inline the 22 KB critical subset, link the other
+thirty sheets", which is a fine trade in a host that serves them and a broken
+panel in a host that does not.
+
+A host that does not serve them is not exotic. A `.css` request answered with
+`text/plain` is downloaded and then ignored by Chromium in standards mode
+(`cssRules.length === 0`), and a webview resource answered with 401/404 is
+ignored as well. Both are host-side conditions the extension cannot see, and
+both look exactly like this: the inline rules paint, the linked ones do not.
+
+The panel head also declared no content security policy, so it inherited
+whatever the host applies by default. The sidebar declared one all along
+(`style-src ${webview.cspSource} 'unsafe-inline'`), which is why the sidebar
+kept its design while the panel lost it.
+
+### The fix
+
+- `scripts/build-panel-css.js` generates `media/css/panel.bundle.css`: the
+  thirty sheets in cascade order, copied verbatim, with the relative font paths
+  rewritten to the bundle's own folder. `npm run build:panel-css` regenerates
+  it, and `vscode:prepublish` runs it.
+- The panel head inlines that bundle and links no stylesheet at all. The
+  critical block stays in front of it: it is the first-paint subset and the
+  safety net for an install whose bundle file is missing.
+- The font paths in an inlined sheet resolve against the document, not against
+  `media/css`, so `src/controllers/webview/inlineCss.ts` rewrites them to
+  absolute webview URIs.
+- The panel, the guide and the sidebar each declare a content security policy,
+  so the host is never left to apply one of its own.
+- The guide carries its vendored grid and icon font in the document for the
+  same reason, and the sidebar carries the brand faces with its own stylesheet.
+
+### The gate this adds
+
+`test/test-panel-self-styled.js` renders the panel document with **no network
+at all** and asserts the design is there: the loading overlay is `position:
+fixed`, `.link-btn` is 10.5px with no border, `.icon-btn` is an inline flex
+control, the section heading is 18px, the empty-state copy is 12px, the
+masthead paints the brand gradient, and the icon classes and `@font-face` rules
+travel with the document. It also fails when the committed bundle no longer
+matches its sources.
+
+The rule this leaves behind: **a webview that must look the same everywhere
+carries its stylesheets in the document.** A linked stylesheet is a dependency
+on the host, and the host is not ours to fix.

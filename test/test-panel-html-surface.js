@@ -36,14 +36,11 @@ const EXPECTED_SCRIPT_ORDER = [
   'hostDispatchModule.js', 'air-flutter.js'
 ];
 
-const EXPECTED_LOCAL_CSS_ORDER = [
-  'fonts.css', 'theme.css', 'components.css', 'modals.css', 'modals-components.css', 'stepper.css', 'compat.css',
-  'signing-key.css', 'asset-assistant.css', 'code-cleanup.css', 'permission-manager.css',
-  'app-state.css', 'deep-link-studio.css', 'localhost-bridge.css', 'mcp-hub.css',
-  'storage-inspector.css', 'debug-overlays.css', 'mock-gps.css', 'apk-size.css',
-  'pub-health.css', 'build-runner.css', 'icon-splash.css', 'icon-splash-assets.css', 'device-environment.css',
-  'localization.css', 'ssl-doctor.css', 'panel-nav.css', 'app-identity.css', 'air-flutter.css', 'all.min.css'
-];
+// The panel carries its stylesheets in the document, so it links none: a host
+// that does not serve a linked stylesheet cannot leave the panel half styled.
+// The order of the sheets inside the bundle is pinned by
+// test/test-css-fouc-diagnose.js, which reads media/css/panel.bundle.css.
+const EXPECTED_LOCAL_CSS_ORDER = [];
 
 // sha256 over the sorted id list, one id per line. 862 ids, one duplicate.
 //
@@ -61,7 +58,11 @@ const EXPECTED_LOCAL_CSS_ORDER = [
 const EXPECTED_ID_COUNT = 878;
 // Re-pinned for the same change: #apkDeltaLine joined the APK size report.
 const EXPECTED_ID_HASH = 'd921057cca7b3e92afa8420690fd1b2cb4ff21f83ec5e6d830f8d5fe78a78476';
-const EXPECTED_HEAD_HASH = 'f6aacfe61400f05aafbf65244947930e4943e6789f7371c001c956d251584c7c';
+// Re-pinned when the panel stopped linking its stylesheets and started
+// carrying them in the document: the head gained a content security policy and
+// lost the thirty <link> tags. The embedded bundle is masked out of the hash,
+// so the hash only moves when the head itself changes.
+const EXPECTED_HEAD_HASH = '9165bd0a37e77a724dfad38bab507c1a54d345457c61bdc4692036b2aaeb9d65';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.
 const Module = require('module');
@@ -89,12 +90,14 @@ const html = getPanelWebviewContent({ extensionPath: repoRoot }, panel, '3.6.2')
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1].split('/').pop());
 assert.deepStrictEqual(scripts, EXPECTED_SCRIPT_ORDER, 'the webview script load order changed');
 
-// 2. Local stylesheets, in order (remote font/CDN links are not part of this contract).
+// 2. Local stylesheets. The panel links none: its design travels in the
+// document, so the panel looks the same whether or not the host serves a
+// linked stylesheet.
 const localCss = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g)]
   .map(tag => (/href="([^"]+)"/.exec(tag[0]) || [])[1] || '')
   .filter(href => href.startsWith('file:///'))
   .map(href => href.split('/').pop());
-assert.deepStrictEqual(localCss, EXPECTED_LOCAL_CSS_ORDER, 'the panel stylesheet order changed');
+assert.deepStrictEqual(localCss, EXPECTED_LOCAL_CSS_ORDER, 'the panel must not link a stylesheet');
 
 // 3. Element ids, as a multiset.
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);

@@ -20,10 +20,10 @@ Module._resolveFilename = function (r, ...a) {
 const { getPanelWebviewContent } = require(path.join(outDir, 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.js'));
 const { getSidebarWebviewHtml } = require(path.join(outDir, 'controllers', 'sidebar-controller', 'sidebarHtml.js'));
 
-console.log('--- Phase 1: Verifying Embedded Synchronous CSS in Webviews ---');
+console.log('--- Phase 1: Verifying the panel paints with the stylesheets in the document ---');
 
 // 1. Test Panel Webview Content
-const panelMock = { webview: { asWebviewUri: u => 'file:///' + u.fsPath.replace(/\\/g, '/') } };
+const panelMock = { webview: { asWebviewUri: u => 'file:///' + u.fsPath.replace(/\\/g, '/'), cspSource: 'file:' } };
 const panelHtml = getPanelWebviewContent({ extensionPath: repoRoot }, panelMock, '3.0.0');
 
 console.log(`Panel HTML length: ${panelHtml.length} characters`);
@@ -34,32 +34,50 @@ const cssContent = styleMatch[1];
 console.log(`Embedded CSS size in panel <head>: ${cssContent.length} characters`);
 
 // The critical block is the first-paint subset: the masthead, tab strip, layout, cards,
-// controls and type that the panel has to show before the external stylesheets arrive.
+// controls and type that the panel has to show before the rest of the bundle is parsed.
 // It is generated from the real stylesheets by tools/build-critical-css.js, so its values
-// are the cascade's own. The upper bound here is a size guard, not the old 2 KB cap that
-// let a raw first paint through: 60 KB would mean someone inlined the whole bundle again.
+// are the cascade's own.
 assert.ok(cssContent.includes('background: var(--vscode-editor-background'),
   'Embedded CSS must still paint the html background from the editor theme');
 assert.ok(cssContent.includes('font-family'), 'Embedded CSS must still set the body font stack');
 assert.ok(cssContent.length > 8000,
   `Embedded CSS must style the first paint, not just the page background (it is ${cssContent.length} characters)`);
-assert.ok(cssContent.length < 60000,
-  `Embedded CSS must stay a critical subset, not the whole bundle (it is ${cssContent.length} characters)`);
 for (const selector of ['.ff-masthead', '.ff-tabs', '.ff-col', '.btn', ':root']) {
   assert.ok(cssContent.includes(selector),
     `Embedded CSS must style ${selector} before the external stylesheets land`);
 }
 
-// The rules that used to be asserted here live in the linked stylesheets, so prove the head
-// still loads them, in order, before it closes.
+// The panel carries its whole design in the document, so a host that does not
+// serve a linked stylesheet cannot leave the panel half styled.
 const headHtml = panelHtml.slice(0, panelHtml.indexOf('</head>'));
-const linkedFiles = [...headHtml.matchAll(/<link[^>]+href="[^"]*\/media\/(css\/[^"]+|air-flutter\.css)"/g)].map(m => m[1]);
-for (const required of ['css/theme.css', 'css/components.css', 'css/modals.css', 'air-flutter.css']) {
-  assert.ok(linkedFiles.includes(required), `Panel head must link ${required} (it carries rules this document needs)`);
+const linkedStylesheets = [...headHtml.matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map(m => m[0]);
+assert.deepStrictEqual(linkedStylesheets, [],
+  `the panel must not depend on a linked stylesheet (it links: ${linkedStylesheets.join(' ')})`);
+
+const mustCarry = [
+  'css/theme.css', 'css/components.css', 'css/panel-nav.css', 'css/modals.css',
+  'air-flutter.css', 'vendor/fontawesome/css/all.min.css'
+];
+for (const sheet of mustCarry) {
+  assert.ok(cssContent.includes(`@air-flutter-bundle ${sheet}`),
+    `the panel document must carry ${sheet}`);
 }
-assert.ok(linkedFiles.indexOf('css/theme.css') < linkedFiles.indexOf('css/components.css'),
-  'theme.css must still be linked before components.css, so the tokens are defined first');
-console.log(`Panel stylesheets linked from the head: ${linkedFiles.length}`);
+
+// The rules that a half styled panel was missing: the component buttons, the
+// icon font and the loading overlay.
+for (const selector of ['.link-btn', '.icon-btn', '.panel-initial-loading', '.fa-rotate']) {
+  assert.ok(cssContent.includes(selector),
+    `the panel document must carry ${selector}, or the panel paints without it`);
+}
+console.log(`Panel stylesheets carried in the document: ${mustCarry.length}`);
+
+// The font files are fetched, so their paths have to be absolute: an inlined
+// sheet resolves a relative path against the document, not against media/css.
+const fontUrls = [...cssContent.matchAll(/url\((['"]?)([^'")]+)\1\)/g)].map(m => m[2]);
+const relativeFontUrls = fontUrls.filter(url => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) && !url.startsWith('#'));
+assert.deepStrictEqual(relativeFontUrls, [],
+  `every font path in the inlined sheet must be absolute (these are not: ${relativeFontUrls.join(', ')})`);
+console.log(`Font paths in the panel document: ${fontUrls.length}, all absolute`);
 
 // 2. Test Sidebar Webview Content
 const sidebarMock = { cspSource: 'vscode-webview-resource:' };
@@ -73,6 +91,11 @@ const sidebarCssContent = sidebarStyleMatch[1];
 console.log(`Embedded CSS size in sidebar <head>: ${sidebarCssContent.length} characters`);
 assert.ok(sidebarCssContent.includes('.sf-card'), 'Sidebar embedded CSS must contain .sf-card');
 assert.ok(sidebarCssContent.includes('.sf-primary'), 'Sidebar embedded CSS must contain .sf-primary');
+assert.ok(sidebarCssContent.includes('@font-face'), 'Sidebar embedded CSS must carry the brand faces');
+const sidebarFontUrls = [...sidebarCssContent.matchAll(/url\((['"]?)([^'")]+)\1\)/g)].map(m => m[2]);
+const sidebarRelativeUrls = sidebarFontUrls.filter(url => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) && !url.startsWith('#'));
+assert.deepStrictEqual(sidebarRelativeUrls, [],
+  `every font path in the inlined sidebar sheet must be absolute (these are not: ${sidebarRelativeUrls.join(', ')})`);
 
 // 3. JSDOM render test: Verify that upon synchronous parsing (zero network), buttons have class definitions
 const dom = new JSDOM(panelHtml, { pretendToBeVisual: true });
@@ -82,4 +105,4 @@ assert.ok(btn, 'DOM must render .btn-quiet element');
 const tab = doc.querySelector('.ff-tab');
 assert.ok(tab, 'DOM must render .ff-tab element');
 
-console.log('✅ PASS: All Webview synchronous CSS embedding tests passed with zero FOUC!');
+console.log('✅ PASS: the panel carries its design in the document - zero linked stylesheets, zero FOUC!');

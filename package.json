@@ -111,9 +111,10 @@
   ],
   "main": "./out/main.js",
   "scripts": {
-    "vscode:prepublish": "npm run setup && npm run build:sidebar-css && npm run compile",
+    "vscode:prepublish": "npm run setup && npm run build:sidebar-css && npm run build:panel-css && npm run compile",
     "setup": "npm install",
     "build:sidebar-css": "node scripts/build-sidebar-css.js",
+    "build:panel-css": "node scripts/build-panel-css.js",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "build": "npm run clean && npm run compile && npm run package",

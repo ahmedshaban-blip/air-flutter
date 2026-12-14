@@ -1,22 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import { readCssWithAbsoluteUrls } from '../../webview/inlineCss';
 
 /**
  * HTML Template for Device Setup & Troubleshooting Guide
  */
 export function getTroubleshootingContent(context: vscode.ExtensionContext, panel: vscode.WebviewPanel): string {
   const mediaPath = path.join(context.extensionPath, 'media');
-  const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
-  const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
-  // Bootstrap, bundled CSS only. The page uses its grid and alert classes and no
-  // Bootstrap JavaScript, so no script is vendored. Nothing here is fetched.
-  const iconFontCssUri = panel.webview.asWebviewUri(
-    vscode.Uri.file(path.join(mediaPath, 'vendor', 'fontawesome', 'css', 'all.min.css'))
-  );
-  const bootstrapUri = panel.webview.asWebviewUri(
-    vscode.Uri.file(path.join(mediaPath, 'vendor', 'bootstrap', 'bootstrap.min.css'))
-  );
 
   let embeddedTroubleCss = '';
   try {
@@ -26,10 +17,24 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
     if (fs.existsSync(compPath)) embeddedTroubleCss += fs.readFileSync(compPath, 'utf8') + '\n';
   } catch {}
 
+  // The guide is styled the way the panel is: the stylesheets live in the
+  // document, because a linked sheet only paints if the host serves it. The
+  // vendored grid and icon font come along so the guide keeps its layout and
+  // its icons whatever the host does with linked resources.
+  const embeddedBootstrapCss = readCssWithAbsoluteUrls(
+    panel,
+    path.join(mediaPath, 'vendor', 'bootstrap', 'bootstrap.min.css')
+  );
+  const embeddedIconFontCss = readCssWithAbsoluteUrls(
+    panel,
+    path.join(mediaPath, 'vendor', 'fontawesome', 'css', 'all.min.css')
+  );
+
   return `<!DOCTYPE html>
     <html lang="en">
     <head>
         <meta charset="UTF-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${panel.webview.cspSource} https: data:; style-src ${panel.webview.cspSource} 'unsafe-inline'; font-src ${panel.webview.cspSource}; script-src ${panel.webview.cspSource} 'unsafe-inline';">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Air Flutter - Device Setup Guide</title>
         <script>
@@ -54,15 +59,10 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
             }
             ${embeddedTroubleCss}
         </style>
-        <link rel="preload" as="style" href="${themeUri}">
-        <link href="${themeUri}" rel="stylesheet">
-        <link href="${componentsUri}" rel="stylesheet">
-        <link href="${bootstrapUri}" rel="stylesheet">
-        <link href="${iconFontCssUri}" rel="stylesheet">
-        <noscript>
-            <link href="${bootstrapUri}" rel="stylesheet">
-            <link href="${iconFontCssUri}" rel="stylesheet">
-        </noscript>
+        <style id="troubleshooting-vendor-css">
+            ${embeddedBootstrapCss}
+            ${embeddedIconFontCss}
+        </style>
     </head>
     <body>
         <div class="ff-shell guide">

@@ -35,6 +35,24 @@ export function getSidebarWebviewHtml(
     } catch {}
   }
 
+  // The brand faces are declared in media/css/fonts.css. The sidebar inlines
+  // them with its own stylesheet, because a linked sheet only paints if the
+  // host serves it, and a sidebar without its brand type is a different
+  // product than the one the design describes. The font files stay where they
+  // are, so the face paths are rewritten to absolute webview URIs.
+  let embeddedFontsCss = '';
+  if (extensionPath) {
+    try {
+      const fontsPath = path.join(extensionPath, 'media', 'css', 'fonts.css');
+      if (fs.existsSync(fontsPath)) {
+        const fontsBaseUri = String(styleUri).replace(/sidebar\.css$/, 'fonts/');
+        embeddedFontsCss = fs.readFileSync(fontsPath, 'utf8')
+          .replace(/url\((['"]?)\.\.\/fonts\/([^'")]+)\1\)/g, (match, quote, fileName) =>
+            `url(${quote}${fontsBaseUri}${fileName}${quote})`);
+      }
+    } catch {}
+  }
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -52,8 +70,9 @@ export function getSidebarWebviewHtml(
             color: var(--ink, var(--vscode-sideBar-foreground, #E4EDF0));
             font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
         }
-        ${embeddedSidebarCss}
-    </style>
+            ${embeddedSidebarCss}
+            ${embeddedFontsCss}
+        </style>
     <link href="${styleUri}" rel="stylesheet">
     ${fontsLink}
     ${iconsLink}
