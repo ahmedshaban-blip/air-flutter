@@ -509,9 +509,15 @@ async function asyncChecks() {
     assert.deepStrictEqual(result.errors, []);
     const kts = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
     assert.ok(kts.includes('applicationId = "com.acme.dev2"'));
-    assert.ok(kts.includes('resValue("string", "app_name", "Dev Two")'));
+    // The name is a resource file now: AGP 9 legacy DSL refuses a flavor that
+    // carries resValue ("contains custom resource values, but the feature is
+    // disabled"), so the tool writes src/<flavor>/res/values/strings.xml and
+    // strips any resValue line it wrote before.
+    assert.ok(!/resValue\("string", "app_name", "Dev Two"\)/.test(kts), 'the name is still written as a flavor resValue');
+    const devStrings = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'dev', 'res', 'values', 'strings.xml'), 'utf8');
+    assert.ok(/<string name="app_name">Dev Two<\/string>/.test(devStrings), devStrings);
     assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'prod flavor was changed');
-    assert.ok(kts.includes('resValue("string", "app_name", "My App Prod")'), 'prod label was changed');
+    assert.ok(kts.includes('resValue("string", "app_name", "My App Prod")'), 'the untouched flavor lost its own label');
     assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'base id was changed');
   });
 

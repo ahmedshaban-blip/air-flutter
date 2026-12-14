@@ -662,7 +662,15 @@ export class AppIdentityStudio {
           edits[edits.length - 1].variant = variant.name;
         }
         if (variant.displayName) {
+          // Keep the build script in step by dropping any resValue line this tool
+          // wrote in an earlier version, and put the name where Android reads it.
           push('android', gradleRel, 'displayName', flavor.currentDisplayName || '', variant.displayName);
+          edits[edits.length - 1].variant = variant.name;
+          const flavorStringsRel = `android/app/src/${variant.name}/res/values/strings.xml`;
+          const beforeName = fs.existsSync(path.join(projectPath, flavorStringsRel))
+            ? AppIdentityStudio.readRel(projectPath, flavorStringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || ''
+            : '';
+          push('android', flavorStringsRel, 'displayName', beforeName, variant.displayName);
           edits[edits.length - 1].variant = variant.name;
         }
       }
@@ -773,7 +781,7 @@ export class AppIdentityStudio {
           // file is the difference between a working build and a broken one.
           const seedOnly = /(^|\/)res\/values\/strings\.xml$/.test(rel) &&
             fileEdits.length > 0 &&
-            fileEdits.every(edit => edit.kind === 'labelReference');
+            fileEdits.every(edit => edit.kind === 'labelReference' || edit.kind === 'displayName');
           if (!seedOnly) throw readError;
           original = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n';
         }
@@ -785,6 +793,8 @@ export class AppIdentityStudio {
           fileEdits.forEach(edit => result.skipped.push(edit));
           continue;
         }
+        // A flavor resource file lives in a directory that may not exist yet.
+        await fs.promises.mkdir(path.dirname(full), { recursive: true });
         const backup = await backupBeforeWrite(full);
         if (backup) result.backups.push(path.relative(projectPath, backup).replace(/\\/g, '/'));
         await fs.promises.writeFile(full, next, 'utf8');
@@ -1394,27 +1404,16 @@ export class AppIdentityStudio {
       }
     }
     if (change.displayName) {
-      const call = kotlin
-        ? `resValue("string", "app_name", "${change.displayName}")`
-        : `resValue "string", "app_name", "${change.displayName}"`;
-      if (/resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']/.test(flavorBody)) {
-        flavorBody = flavorBody.replace(
-          /(resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']\s*,\s*["'])[^"']*(["'])/,
-          `$1${change.displayName}$2`
-        );
-      } else {
-        const indent = (flavorBody.match(/\n([ \t]+)\S/) || [, '            '])[1] as string;
-        flavorBody = `\n${indent}${call}` + flavorBody;
-      }
+      // The name itself goes into android/app/src/<flavor>/res/values/strings.xml.
+      // It used to be written as `resValue "string", "app_name"` here, but AGP 9
+      // with the legacy DSL refuses to configure a flavor that carries custom
+      // resource values ("Product Flavor dev contains custom resource values, but
+      // the feature is disabled"), so any line this tool wrote before is removed.
+      flavorBody = flavorBody.replace(/\n[ \t]*resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["'][^\n]*\n?/g, '\n');
     }
     return content.slice(0, flavors.bodyStart + openInBody + 1) + flavorBody + content.slice(flavors.bodyStart + closeInBody);
   }
 
-  /**
-   * Sets APP_DISPLAY_NAME on one named build configuration. The app's Info.plist
-   * has to read `$(APP_DISPLAY_NAME)` for the name to reach the home screen;
-   * `iosPlistUsesDisplayNameVariable` reports whether it does.
-   */
   /**
    * Gives every build configuration that carries a bundle id the
    * APP_DISPLAY_NAME build setting, without touching one that already has it.
@@ -1447,6 +1446,11 @@ export class AppIdentityStudio {
     return out;
   }
 
+  /**
+   * Sets APP_DISPLAY_NAME on one named build configuration. The app's Info.plist
+   * has to read `$(APP_DISPLAY_NAME)` for the name to reach the home screen;
+   * `iosPlistUsesDisplayNameVariable` reports whether it does.
+   */
   public static setConfigurationDisplayName(content: string, config: string, value: string): string {
     if (!AppIdentityStudio.isUniqueIosConfiguration(content, config)) return content;
     const range = AppIdentityStudio.findIosConfigurationBlock(content, config);
