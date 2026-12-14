@@ -48,6 +48,42 @@
     overflow-wrap: anywhere;
 }
 
+/* Each value says which platforms it belongs to, and platforms that share a
+   value are named once. Compact enough that four distinct values still read as
+   one line rather than a paragraph. */
+.app-identity-ribbon-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+
+/* Two groups on one line need a boundary the eye can find: a 6px gap made the
+   second platform list read as part of the first value. */
+.app-identity-ribbon-item + .app-identity-ribbon-item {
+    padding-left: 12px;
+    border-left: 1px solid var(--well-rule);
+}
+
+.app-identity-ribbon-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.app-identity-ribbon-plat {
+    font-family: var(--font-cond);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--well-muted);
+}
+
+.app-identity-ribbon-sep {
+    color: var(--well-muted);
+}
+
 .app-identity-ribbon-value[data-state="empty"] {
     color: var(--well-muted);
     font-style: italic;

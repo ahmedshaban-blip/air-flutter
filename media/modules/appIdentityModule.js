@@ -115,24 +115,72 @@
                 nameInput.placeholder = `current: ${snapshot.displayNames[0]}`;
             }
 
-            this.renderRibbon(snapshot.appIds || [], snapshot.displayNames || []);
+            this.renderRibbon(snapshot.appIds || [], snapshot.displayNames || [], platforms);
             this.renderPlatformList(platforms);
             this.renderValidation();
             this.requestPlan();
         }
 
-        /** The "Identity Ribbon": the current identifiers, large, in mono. */
-        renderRibbon(appIds, names) {
+        /**
+         * The "Identity Ribbon": the current identifiers, large, in mono.
+         *
+         * A bare list of values joined by a middot said nothing about which
+         * platform each one belonged to, so a project whose Android id and iOS
+         * bundle id differ read as two values with no owner. Every value now
+         * carries the platforms it belongs to, and platforms that share a value
+         * are named once instead of repeating it.
+         */
+        renderRibbon(appIds, names, platforms) {
             const idRow = document.getElementById('appIdentityRibbonId');
             const nameRow = document.getElementById('appIdentityRibbonName');
-            if (idRow) {
-                idRow.textContent = appIds.length ? appIds.join('   ·   ') : 'No bundle identifier found';
-                idRow.dataset.state = appIds.length ? 'found' : 'empty';
+            this.renderRibbonRow(idRow, platforms, 'currentAppId', appIds, 'No bundle identifier found');
+            this.renderRibbonRow(nameRow, platforms, 'currentDisplayName', names, 'No display name found');
+        }
+
+        /** value -> [platform labels], in the order the platforms are listed. */
+        groupPlatformValues(platforms, field) {
+            const groups = new Map();
+            (platforms || []).forEach(p => {
+                const value = String(p[field] || '').trim();
+                if (!value) return;
+                const label = PLATFORM_LABELS[p.platform] || p.platform;
+                if (!groups.has(value)) groups.set(value, []);
+                groups.get(value).push(label);
+            });
+            return groups;
+        }
+
+        renderRibbonRow(row, platforms, field, fallbackValues, emptyText) {
+            if (!row) return;
+            let groups = this.groupPlatformValues(platforms, field);
+            if (!groups.size) {
+                // Older snapshots can arrive without per-platform rows: fall back
+                // to the bare values rather than claiming there is nothing.
+                (fallbackValues || []).forEach(value => {
+                    const text = String(value || '').trim();
+                    if (!text) return;
+                    if (!groups.has(text)) groups.set(text, []);
+                });
             }
-            if (nameRow) {
-                nameRow.textContent = names.length ? names.join('   ·   ') : 'No display name found';
-                nameRow.dataset.state = names.length ? 'found' : 'empty';
+            if (!groups.size) {
+                row.textContent = emptyText;
+                row.dataset.state = 'empty';
+                return;
             }
+            row.dataset.state = 'found';
+            const total = Array.from(groups.values()).reduce((n, labels) => n + labels.length, 0);
+            if (groups.size === 1) {
+                const [value, labels] = Array.from(groups.entries())[0];
+                row.innerHTML = `<span class="app-identity-ribbon-plat">${this.escapeHtml(labels.length === total && total > 1 ? 'all platforms' : labels.join(', ') || 'this platform')}</span>`
+                    + `<span class="app-identity-ribbon-sep">·</span><span>${this.escapeHtml(value)}</span>`;
+                return;
+            }
+            row.innerHTML = Array.from(groups.entries()).map(([value, labels]) =>
+                `<span class="app-identity-ribbon-item">`
+                + `<span class="app-identity-ribbon-plat">${this.escapeHtml(labels.join(', '))}</span>`
+                + `<span class="app-identity-ribbon-sep">·</span><span>${this.escapeHtml(value)}</span>`
+                + `</span>`
+            ).join('');
         }
 
         renderPlatformList(platforms) {
