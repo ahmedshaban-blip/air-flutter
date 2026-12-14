@@ -368,6 +368,15 @@
 @media (max-width: 760px) {
     .permission-manager-layout,
     .permission-runtime-layout {
-        grid-template-columns: 1fr;
+        /* minmax(0, 1fr), not 1fr: the catalog's chip row is wider than the
+           panel at this width, and a bare 1fr track grows to its content's
+           min-content size, which pushed the whole column past the frame. */
+        grid-template-columns: minmax(0, 1fr);
     }
+}
+
+/* A grid child never gets to widen its track: it wraps or scrolls instead. */
+.permission-manager-layout > *,
+.permission-runtime-layout > * {
+    min-width: 0;
 }
