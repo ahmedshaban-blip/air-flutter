@@ -72,6 +72,111 @@ export class AndroidDeviceManager {
     await this.requireOnlineDevice(endpoint)
   }
 
+  /**
+   * Android 11+ wireless pairing without a cable: `adb pair <host>:<pairPort> <code>`.
+   *
+   * The pairing port is not the debugging port. It appears in the phone's
+   * Wireless debugging > Pair device with pairing code dialog and stops
+   * answering the moment that dialog closes, which makes a stale port the most
+   * common failure. adb's own lines never say which cause applies, so each
+   * failure is translated into one sentence a person can act on.
+   */
+  public async pairDevice(host: string, pairPort: string, code: string): Promise<string> {
+    const targetHost = String(host || '').trim()
+    const targetPort = String(pairPort || '').trim()
+    const pairingCode = String(code || '').trim()
+
+    if (!targetHost) {
+      throw new Error('Enter the phone address shown in the pairing dialog.')
+    }
+    if (!/^\d{1,5}$/.test(targetPort)) {
+      throw new Error('The pairing port is the number in the pairing dialog, for example 37123.')
+    }
+    if (!/^\d{6}$/.test(pairingCode)) {
+      throw new Error('The pairing code is the 6 digits shown in the pairing dialog.')
+    }
+
+    let output = ''
+    try {
+      const { stdout, stderr } = await this.runADB(
+        ['pair', `${targetHost}:${targetPort}`, pairingCode],
+        30000
+      )
+      output = `${stdout}\n${stderr}`.trim()
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error)
+      throw new Error(this.explainPairFailure(raw, targetHost, targetPort))
+    }
+
+    if (!/successfully paired/i.test(output)) {
+      throw new Error(this.explainPairFailure(output, targetHost, targetPort))
+    }
+    return output
+  }
+
+  private explainPairFailure(raw: string, host: string, port: string): string {
+    const text = String(raw || '').trim() || 'adb returned no output'
+    if (/incorrect|wrong (?:code|password)|authenticat/i.test(text)) {
+      return `The phone rejected the code for ${host}:${port}. Read the 6 digits again from the pairing dialog and type them while it is still open — the code changes every time it opens.`
+    }
+    if (/refused|connection reset/i.test(text)) {
+      return `Nothing is listening on port ${port} at ${host}. That port belongs to the pairing dialog and changes every time it opens, so open Wireless debugging > Pair device with pairing code again and use the port shown now.`
+    }
+    if (/no route to host|unreachable|host is down/i.test(text)) {
+      return `This computer cannot reach ${host} at all. The phone and this computer have to be on the same network, and guest or corporate Wi-Fi that isolates clients will block pairing — if that is the network, join a normal one or use a hotspot.`
+    }
+    if (/timed out|timeout|did not respond/i.test(text)) {
+      return `${host}:${port} did not answer within 30 seconds. Check that the phone is on the same network and that no VPN is sending this computer's traffic elsewhere.`
+    }
+    return `Pairing failed: ${text}`
+  }
+
+  /**
+   * After a successful pair the debugging port is found the way discovery finds
+   * it: mDNS first, because Android 11+ randomises it, then the usual 5555.
+   */
+  public async connectAfterPairing(host: string, fallbackPort = '5555'): Promise<string> {
+    const targetHost = String(host || '').trim()
+    const fallback = String(fallbackPort || '5555').trim()
+    let endpoint = ''
+
+    try {
+      const { devices } = await this.discoverNetworkDevicesDetailed()
+      const advertised = devices.find(device => device.ip === targetHost && device.port)
+      if (advertised && advertised.port) {
+        endpoint = `${targetHost}:${advertised.port}`
+      }
+    } catch {
+      endpoint = ''
+    }
+    if (!endpoint) {
+      endpoint = `${targetHost}:${fallback}`
+    }
+
+    try {
+      await this.connectNetworkDevice(endpoint)
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error)
+      throw new Error(`The phone is paired, but ${endpoint} did not answer (${raw}). Keep Wireless debugging on, then press Connect on its row.`)
+    }
+    return endpoint
+  }
+
+  /**
+   * The proof that a device is usable: a real adb round trip against that exact
+   * serial. Returns the model string exactly as the phone reports it.
+   */
+  public async verifyPairedDevice(serial: string): Promise<string> {
+    this.validateSerial(serial)
+    await this.requireOnlineDevice(serial)
+    const { stdout } = await this.runADB(['-s', serial, 'shell', 'getprop', 'ro.product.model'], 15000)
+    const model = stdout.trim()
+    if (!model) {
+      throw new Error(`adb reached ${serial} but the phone did not report a model.`)
+    }
+    return model
+  }
+
   public async connectUSBDevice(
     serial: string,
     port = '5555'

@@ -701,3 +701,47 @@ kbd {
     font-size: 12px;
     line-height: 1.4;
 }
+
+
+/* Wireless pairing without a cable. auto-fit keeps the four fields on one line
+   when the column is wide and folds them to a single column when it is not, so
+   nothing is ever clipped at 700 px or at 900 px. */
+.pair-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.pair-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pair-field > span {
+    font-size: 11px;
+    opacity: .72;
+}
+
+.pair-field input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.pair-status {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.pair-status:empty {
+    display: none;
+}
+
+.pair-status.is-busy { opacity: .8; }
+.pair-status.is-ok { color: var(--ok, #2ea043); }
+.pair-status.is-error { color: var(--danger, #f85149); }

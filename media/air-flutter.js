@@ -44,6 +44,7 @@ class AirFlutterWebview {
             this.bindDeviceActions('usbDevicesList');
             this.bindDeviceActions('networkDevicesList');
             this.bindDeviceActions('devicesList');
+            this.bindPairingCard();
             this.initWorkflowModal();
             this.initFlavorsModal();
             this.initAppIdentityModal?.();
@@ -590,6 +591,44 @@ class AirFlutterWebview {
         clearTimeout(this.armedDisconnectTimer);
     }
 
+    bindPairingCard() {
+        const button = document.getElementById('pairDeviceBtn');
+        if (!button || button.dataset.bound === '1') {
+            return;
+        }
+        button.dataset.bound = '1';
+        button.addEventListener('click', () => {
+            const value = (id) => (document.getElementById(id)?.value || '').trim();
+            const line = document.getElementById('pairStatusLine');
+            if (line) {
+                line.className = 'pair-status is-busy';
+                line.textContent = 'Pairing… this can take a few seconds.';
+            }
+            button.disabled = true;
+            button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Pairing…';
+            this.sendMessage('pairDevice', {
+                host: value('pairHostInput'),
+                port: value('pairPortInput'),
+                code: value('pairCodeInput'),
+                connectPort: value('pairConnectPortInput')
+            });
+        });
+    }
+
+    renderPairResult(message) {
+        const button = document.getElementById('pairDeviceBtn');
+        if (button) {
+            button.disabled = false;
+            button.innerHTML = '<i class="fas fa-link"></i> Pair and connect';
+        }
+        const line = document.getElementById('pairStatusLine');
+        if (!line) {
+            return;
+        }
+        line.className = 'pair-status ' + (message.ok ? 'is-ok' : 'is-error');
+        line.textContent = message.message || '';
+    }
+
     handleMessage(message) {
         try {
             // Let the per-tab Refresh button release its busy state on the
@@ -817,6 +856,14 @@ mixinModule(AirFlutterWebview, window.AirFlutterHostDispatchModule);
 // Feature constructors request host data immediately, so receive replies before initialization begins.
 window.addEventListener('message', event => {
     window.airFlutterApp?.handleMessage(event.data);
+});
+
+// The pairing card's outcome belongs next to the card, not only in the global
+// status strip, so a failed pair says what to do right where the fields are.
+window.addEventListener('message', event => {
+    if (event.data && event.data.command === 'pairResult') {
+        window.airFlutterApp?.renderPairResult?.(event.data);
+    }
 });
 
 // Initialize the webview

@@ -98,6 +98,36 @@ export function getPanelShellHtml(options: { localhostPresetButtons: string; ext
                             </div>
                         </div>
 
+                        <div class="ff-group" aria-label="Pair without a cable">
+                            <div class="ff-subhead">
+                                <h3>Pair without a cable</h3>
+                                <span class="ff-pill">Android 11+</span>
+                            </div>
+                            <p class="device-hint">On the phone: Developer options &gt; Wireless debugging &gt; Pair device with pairing code. It shows an address, a port and a 6-digit code, and both stay valid only while that dialog is open.</p>
+                            <div class="pair-grid">
+                                <label class="pair-field" for="pairHostInput">
+                                    <span>Phone address</span>
+                                    <input id="pairHostInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
+                                </label>
+                                <label class="pair-field" for="pairPortInput">
+                                    <span>Pairing port</span>
+                                    <input id="pairPortInput" type="text" inputmode="numeric" autocomplete="off" placeholder="37123">
+                                </label>
+                                <label class="pair-field" for="pairCodeInput">
+                                    <span>6-digit code</span>
+                                    <input id="pairCodeInput" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="123456">
+                                </label>
+                                <label class="pair-field" for="pairConnectPortInput">
+                                    <span>Debug port after pairing</span>
+                                    <input id="pairConnectPortInput" type="text" inputmode="numeric" autocomplete="off" placeholder="5555">
+                                </label>
+                            </div>
+                            <button class="btn btn-primary btn-block" id="pairDeviceBtn" type="button">
+                                <i class="fas fa-link"></i> Pair and connect
+                            </button>
+                            <div id="pairStatusLine" class="pair-status" role="status" aria-live="polite"></div>
+                        </div>
+
                         <div class="ff-group">
                             <div class="ff-subhead">
                                 <h3>On this network</h3>

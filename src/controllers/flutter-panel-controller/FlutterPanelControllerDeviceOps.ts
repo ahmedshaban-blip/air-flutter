@@ -578,6 +578,49 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
     }
   }
 
+  /**
+   * Pairing without a cable. Nothing here claims success until adb has paired,
+   * connected, and answered a getprop on that exact serial — a device that only
+   * "connected" is not proof that it is usable.
+   */
+  protected async handlePairDevice(
+    host: string,
+    port: string,
+    code: string,
+    connectPort?: string
+  ) {
+    this.postStatus(`🔄 Pairing with ${host}…`, 'info')
+    try {
+      await this.deviceManager.pairDevice(host, port, code)
+      this.postStatus('🔗 Paired. Finding the debugging port…', 'info')
+      const endpoint = await this.deviceManager.connectAfterPairing(host, connectPort || '5555')
+      const model = await this.deviceManager.verifyPairedDevice(endpoint)
+      const [ipAddress, debuggingPort] = endpoint.split(':')
+      await this.context.globalState.update(appStateKeys.lastUsedIP(), ipAddress)
+      await this.context.globalState.update(appStateKeys.lastUsedPort(), debuggingPort)
+      await this.rememberConnectedDevice(ipAddress, debuggingPort)
+      const message = `${model} is paired and answering adb at ${endpoint}.`
+      this.postStatus(`✅ ${message}`, 'success')
+      this.currentPanel?.webview.postMessage({
+        command: 'pairResult',
+        ok: true,
+        model,
+        endpoint,
+        message
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      this.postStatus(`❌ Pairing failed: ${errorMessage}`, 'error')
+      this.currentPanel?.webview.postMessage({
+        command: 'pairResult',
+        ok: false,
+        message: errorMessage
+      })
+    } finally {
+      await this.refreshConnectedDevices()
+    }
+  }
+
   protected async handleMirrorDevice(
     deviceId: string,
     options: MirrorOptions = {}

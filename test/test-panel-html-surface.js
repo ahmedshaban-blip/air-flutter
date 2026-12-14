@@ -57,8 +57,8 @@ const EXPECTED_LOCAL_CSS_ORDER = [
 // The net rise is 7 because the same commit removed the ids of the old,
 // detached size row. Those elements are the preview blocks this panel now keys
 // on: the block that takes focus, its readout and the hint row under it.
-const EXPECTED_ID_COUNT = 862;
-const EXPECTED_ID_HASH = '7d58c77d03f2fac12d9d40ebadf7bd1151dc25cd74e04e535b3d54b44d0643d0';
+const EXPECTED_ID_COUNT = 868;
+const EXPECTED_ID_HASH = 'ed3a9d7ac740ad57ffa5d352625422d310b397dcb1a8bdcd1547d84e5d0bfe25';
 const EXPECTED_HEAD_HASH = 'f6aacfe61400f05aafbf65244947930e4943e6789f7371c001c956d251584c7c';
 
 // The panel builder imports `vscode`; the harness supplies the minimum it uses.
