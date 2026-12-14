@@ -3,6 +3,8 @@
         initLocalhostBridge() {
             this.localhostBridgeDevices = [];
             this.localhostBridgeRules = [];
+            // The select follows the active phone until the user picks a target themselves.
+            this.localhostBridgeTargetPicked = false;
 
             document.querySelectorAll('[data-localhost-port]').forEach(button => {
                 button.addEventListener('click', () => {
@@ -39,6 +41,7 @@
             });
 
             document.getElementById('localhostBridgeDevice')?.addEventListener('change', event => {
+                this.localhostBridgeTargetPicked = true;
                 const removeAll = document.getElementById('removeAllLocalhostBridgesBtn');
                 if (removeAll) {
                     removeAll.disabled = !this.localhostBridgeRules.some(
@@ -90,7 +93,7 @@
             }
         }
 
-        renderLocalhostBridgeState(devices, rules) {
+        renderLocalhostBridgeState(devices, rules, activeId) {
             this.localhostBridgeDevices = devices;
             this.localhostBridgeRules = rules;
             const select = document.getElementById('localhostBridgeDevice');
@@ -110,8 +113,17 @@
                         option.textContent = `${device.name} — ${device.id}`;
                         select.append(option);
                     });
-                    if (devices.some(device => device.id === previous)) {
+                    const activeOnline = Boolean(activeId)
+                        && devices.some(device => device.id === activeId);
+                    const previousOnline = Boolean(previous)
+                        && devices.some(device => device.id === previous);
+                    if (!this.localhostBridgeTargetPicked && activeOnline) {
+                        // Point the bridge at the same phone the rest of the panel talks to.
+                        select.value = activeId;
+                    } else if (previousOnline) {
                         select.value = previous;
+                    } else if (activeOnline) {
+                        select.value = activeId;
                     }
                 }
             }

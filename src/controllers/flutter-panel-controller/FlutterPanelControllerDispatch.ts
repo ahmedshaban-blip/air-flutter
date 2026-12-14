@@ -372,7 +372,7 @@ export class FlutterPanelControllerDispatch {
               await this.handleConnectNetworkDevice(message.endpoint);
         return true;
       case 'setActiveDevice':
-              await this.handleSetActiveDevice(message.id);
+              await this.handleSetActiveDevice(message.id, message.force === true);
         return true;
       case 'pairDevice':
               await this.handlePairDevice(message.host, message.port, message.code, message.connectPort);

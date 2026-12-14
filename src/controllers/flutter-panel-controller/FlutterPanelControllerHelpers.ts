@@ -14,6 +14,7 @@ import { getTroubleshootingContent } from './views/troubleshootingHtml';
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { AndroidDeviceManager } from '../../domain/android-device-manager';
+import * as globalStateKeys from '../../config/global-state-keys';
 interface Device {
   id: string;
   name: string;
@@ -40,6 +41,13 @@ export abstract class FlutterPanelControllerHelpers extends FlutterPanelControll
   protected usbDevices: Device[] = [];
 
   protected getActiveDeviceSerial(): string | undefined {
+    // The phone the user picked wins while it is still online. Otherwise fall back
+    // to the first online device, so a single-phone setup never has to choose.
+    const stored = this.context.globalState.get<string>(globalStateKeys.activeDeviceSerial());
+    const online = [...this.connectedDevices, ...this.usbDevices].filter(d => d.status === 'online');
+    if (stored && online.some(d => d.id === stored)) {
+      return stored;
+    }
     return this.connectedDevices.find(d => d.status === 'online')?.id ||
       this.usbDevices.find(d => d.status === 'online')?.id;
   }
@@ -52,7 +60,8 @@ export abstract class FlutterPanelControllerHelpers extends FlutterPanelControll
     this.currentPanel?.webview.postMessage({
       command: 'localhostBridgeState',
       devices: this.getBridgeDevices(),
-      rules: this.localhostBridge.getRules()
+      rules: this.localhostBridge.getRules(),
+      activeId: this.getActiveDeviceSerial()
     });
   }
 

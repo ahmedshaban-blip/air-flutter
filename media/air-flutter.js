@@ -73,6 +73,7 @@ class AirFlutterWebview {
             this.initSslDoctor?.();
             this.initPanelNav?.();
             this.initModalController?.();
+            this.bindActiveDeviceSwitch?.();
 
             const setupGuideBtn = document.querySelector('button[onclick*="showTroubleshootingGuide"]');
             if (setupGuideBtn) {
@@ -691,6 +692,48 @@ class AirFlutterWebview {
         });
     }
 
+    // Switching the active phone while a mirror runs is the one switch that needs a
+    // word from the user: the mirror would keep showing the old phone.
+    showActiveDeviceSwitch(data) {
+        const modal = document.getElementById('activeDeviceSwitchModal');
+        if (!modal) {
+            return;
+        }
+        this.pendingActiveDevice = data && data.id;
+        const text = document.getElementById('activeDeviceSwitchText');
+        if (text) {
+            text.textContent = (data.name || data.id) + ' is not the phone being mirrored. Switching stops the mirror on ' + data.mirroring + '.';
+        }
+        modal.hidden = false;
+    }
+
+    hideActiveDeviceSwitch() {
+        const modal = document.getElementById('activeDeviceSwitchModal');
+        if (modal) {
+            modal.hidden = true;
+        }
+        this.pendingActiveDevice = null;
+    }
+
+    confirmActiveDeviceSwitch() {
+        const id = this.pendingActiveDevice;
+        this.hideActiveDeviceSwitch();
+        if (id) {
+            this.sendMessage('setActiveDevice', { id, force: true });
+        }
+    }
+
+    bindActiveDeviceSwitch() {
+        const modal = document.getElementById('activeDeviceSwitchModal');
+        if (!modal || modal.dataset.bound === '1') {
+            return;
+        }
+        modal.dataset.bound = '1';
+        document.getElementById('activeDeviceSwitchConfirmBtn')?.addEventListener('click', () => this.confirmActiveDeviceSwitch());
+        document.getElementById('activeDeviceSwitchCancelBtn')?.addEventListener('click', () => this.hideActiveDeviceSwitch());
+        document.getElementById('activeDeviceSwitchCloseBtn')?.addEventListener('click', () => this.hideActiveDeviceSwitch());
+    }
+
     handleMessage(message) {
         try {
             // Let the per-tab Refresh button release its busy state on the
@@ -934,6 +977,9 @@ window.addEventListener('message', event => {
     }
     if (event.data && event.data.command === 'activeDeviceChanged') {
         window.airFlutterApp?.renderActiveDevice?.(null, event.data.id);
+    }
+    if (event.data && event.data.command === 'confirmActiveDeviceSwitch') {
+        window.airFlutterApp?.showActiveDeviceSwitch?.(event.data);
     }
 });
 

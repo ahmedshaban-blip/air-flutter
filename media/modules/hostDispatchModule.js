@@ -295,7 +295,7 @@ window.AirFlutterHostDispatchModule = {
                     this.renderDeepLinkPresets(message.presets);
                     break;
                 case 'localhostBridgeState':
-                    this.renderLocalhostBridgeState(message.devices || [], message.rules || []);
+                    this.renderLocalhostBridgeState(message.devices || [], message.rules || [], message.activeId || '');
                     break;
                 case 'buildRunnerLog':
                     this.handleBuildRunnerLog?.(message.chunk, message.isError);

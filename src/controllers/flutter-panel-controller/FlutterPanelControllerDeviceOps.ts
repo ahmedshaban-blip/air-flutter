@@ -647,7 +647,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
    * is running needs the user's word first: the mirror would keep showing the old
    * phone while the buttons talked to the new one.
    */
-  protected async handleSetActiveDevice(deviceId: string) {
+  protected async handleSetActiveDevice(deviceId: string, force = false) {
     const device = this.connectedDevices.find(item => item.id === deviceId);
     if (!device) {
       this.postStatus('That phone is not connected any more. Refresh the list and pick another.', 'error');
@@ -655,7 +655,7 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       return;
     }
     const mirrored = this.screenMirrorManager.getActiveDeviceSerial();
-    if (mirrored && mirrored !== deviceId) {
+    if (mirrored && mirrored !== deviceId && !force) {
       this.currentPanel?.webview.postMessage({
         command: 'confirmActiveDeviceSwitch',
         id: deviceId,
@@ -664,9 +664,16 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       });
       return;
     }
+    if (mirrored && mirrored !== deviceId) {
+      // The user said yes to stopping the mirror: leaving it running would show one
+      // phone while every button acted on another.
+      await this.stopMirroring().catch(() => undefined);
+    }
     await this.context.globalState.update(appStateKeys.activeDeviceSerial(), deviceId);
     this.postStatus(`✅ ${device.name} is the active device.`, 'success');
     this.currentPanel?.webview.postMessage({ command: 'activeDeviceChanged', id: deviceId });
+    // Re-render the bridge select too, so it points at the phone the panel now talks to.
+    this.pushLocalhostBridgeState();
   }
 
   protected async handleMirrorDevice(

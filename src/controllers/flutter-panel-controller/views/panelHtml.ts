@@ -14,6 +14,7 @@ import { getDebugOverlaysModalHtml } from './modals/debugOverlaysModalHtml';
 import { getMockGpsModalHtml } from './modals/mockGpsModalHtml';
 import { getApkSizeModalHtml } from './modals/apkSizeModalHtml';
 import { getPubHealthModalHtml } from './modals/pubHealthModalHtml';
+import { getActiveDeviceSwitchModalHtml } from './modals/activeDeviceSwitchModalHtml';
 import { getBuildRunnerViewHtml } from './tabs/buildRunnerViewHtml';
 import { getIconSplashViewHtml } from './tabs/iconSplashViewHtml';
 import { getDeviceEnvironmentViewHtml } from './tabs/deviceEnvironmentViewHtml';
@@ -79,6 +80,7 @@ ${getDebugOverlaysModalHtml()}
 ${getMockGpsModalHtml()}
 ${getApkSizeModalHtml()}
 ${getPubHealthModalHtml()}
+${getActiveDeviceSwitchModalHtml()}
 
         <script>
             // Define the bridge IMMEDIATELY, not inside DOMContentLoaded.
