@@ -60,6 +60,12 @@ export function getAppIdentityModalHtml(): string {
                         <div class="app-identity-platform-list" id="appIdentityPlatformList" role="group" aria-label="Target platforms"></div>
                     </div>
 
+                    <div class="app-identity-variant-head">
+                        <span class="app-identity-variant-title">Flavors &amp; configurations</span>
+                        <span class="app-identity-variant-hint">Set an id or name for one flavor or build configuration. An empty field keeps what is on disk, and any variant you leave alone is not touched.</span>
+                    </div>
+                    <div id="appIdentityVariantList" class="app-identity-variant-list"></div>
+
                     <label class="app-identity-option" for="appIdentityRenameSource">
                         <input type="checkbox" id="appIdentityRenameSource" checked />
                         <span>

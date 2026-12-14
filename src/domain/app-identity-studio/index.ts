@@ -20,6 +20,28 @@ export type IdentityPlatform = 'android' | 'ios' | 'macos' | 'windows' | 'linux'
 
 export const IDENTITY_PLATFORMS: IdentityPlatform[] = ['android', 'ios', 'macos', 'windows', 'linux', 'web'];
 
+/** One flavor (Android) or build configuration (iOS) and what it currently carries. */
+export interface IdentityVariant {
+  platform: IdentityPlatform;
+  /** Android product flavor name, or iOS build configuration name. */
+  name: string;
+  currentAppId?: string;
+  currentDisplayName?: string;
+  /** True when the app id is written as a build variable the studio cannot resolve. */
+  appIdFromVariable?: boolean;
+  /** Where this variant's identity lives, relative to the project root. */
+  files: string[];
+  notes?: string;
+}
+
+/** A targeted change to one variant, leaving every other variant untouched. */
+export interface VariantIdentityRequest {
+  platform: IdentityPlatform;
+  name: string;
+  appId?: string;
+  displayName?: string;
+}
+
 /** A single file the studio intends to change, shown to the user before apply. */
 export interface PlannedEdit {
   platform: IdentityPlatform;
@@ -33,6 +55,8 @@ export interface PlannedEdit {
   after: string;
   /** True when before === after; kept so the UI can show "unchanged". */
   noop: boolean;
+  /** Set when the edit targets one flavor (Android) or build configuration (iOS). */
+  variant?: string;
 }
 
 export interface PlatformIdentity {
@@ -49,6 +73,8 @@ export interface PlatformIdentity {
   currentDisplayName?: string;
   /** Notes about the platform (e.g. web has no real bundle id). */
   notes?: string;
+  /** Android product flavors / iOS build configurations discovered in the project. */
+  variants?: IdentityVariant[];
 }
 
 export interface IdentitySnapshot {
@@ -71,6 +97,11 @@ export interface ApplyIdentityRequest {
   displayName?: string;
   /** Android only: also rename Kotlin/Java source package folders. */
   renameAndroidSource?: boolean;
+  /**
+   * Targeted per-variant changes. Each entry rewrites only that flavor or build
+   * configuration; variants not listed here are left exactly as they are.
+   */
+  variants?: VariantIdentityRequest[];
 }
 
 export interface ApplyIdentityResult {
@@ -197,11 +228,19 @@ export class AppIdentityStudio {
         const gradlePath = AppIdentityStudio.androidGradlePath(projectPath);
         const gradle = gradlePath ? read(path.relative(projectPath, gradlePath).replace(/\\/g, '/')) : undefined;
         const manifest = read('android/app/src/main/AndroidManifest.xml');
-        const appId = gradle ? AppIdentityStudio.extractApplicationId(gradle) : undefined;
+        const appId = gradle ? AppIdentityStudio.extractBaseApplicationId(gradle) : undefined;
         const namespace = gradle ? AppIdentityStudio.extractNamespace(gradle) : undefined;
         const label = manifest ? AppIdentityStudio.extractAndroidLabel(manifest) : undefined;
         if (!gradlePath) warnings.push('android/app/build.gradle not found; Android applicationId cannot be detected.');
-        return { platform, available: true, files, currentAppId: appId, currentNamespace: namespace, currentDisplayName: label };
+        return {
+          platform,
+          available: true,
+          files,
+          currentAppId: appId,
+          currentNamespace: namespace,
+          currentDisplayName: label,
+          variants: gradle ? AppIdentityStudio.readAndroidFlavors(gradle) : undefined
+        };
       }
       case 'ios': {
         const pbxproj = read('ios/Runner.xcodeproj/project.pbxproj');
@@ -211,7 +250,16 @@ export class AppIdentityStudio {
           ? AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') ||
             AppIdentityStudio.extractPlistString(plist, 'CFBundleName')
           : undefined;
-        return { platform, available: true, files, currentAppId: bundleId, currentDisplayName: display };
+        return {
+          platform,
+          available: true,
+          files,
+          currentAppId: bundleId,
+          currentDisplayName: display,
+          variants: read('ios/Runner.xcodeproj/project.pbxproj')
+            ? AppIdentityStudio.readIosConfigurations(read('ios/Runner.xcodeproj/project.pbxproj') as string)
+            : undefined
+        };
       }
       case 'macos': {
         const xcconfig = read('macos/Runner/Configs/AppInfo.xcconfig');
@@ -220,7 +268,16 @@ export class AppIdentityStudio {
         const productName = xcconfig ? AppIdentityStudio.extractXcconfigValue(xcconfig, 'PRODUCT_NAME') : undefined;
         const display = productName ||
           (plist ? AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || AppIdentityStudio.extractPlistString(plist, 'CFBundleName') : undefined);
-        return { platform, available: true, files, currentAppId: bundleId, currentDisplayName: display };
+        return {
+          platform,
+          available: true,
+          files,
+          currentAppId: bundleId,
+          currentDisplayName: display,
+          variants: read('ios/Runner.xcodeproj/project.pbxproj')
+            ? AppIdentityStudio.readIosConfigurations(read('ios/Runner.xcodeproj/project.pbxproj') as string)
+            : undefined
+        };
       }
       case 'windows': {
         const rc = read('windows/runner/Runner.rc');
@@ -282,6 +339,20 @@ export class AppIdentityStudio {
     return undefined;
   }
 
+  /** The id the app is built with by default: defaultConfig, else outside flavors. */
+  public static extractBaseApplicationId(content: string): string | undefined {
+    const defaultConfig = AppIdentityStudio.findBlock(content, /defaultConfig\s*\{/);
+    if (defaultConfig) {
+      const body = content.slice(defaultConfig.bodyStart, defaultConfig.bodyEnd);
+      const match = body.match(/applicationId\s*(?:=)?\s*["']([^"']+)["']/);
+      if (match) return match[1].trim();
+    }
+    const flavors = AppIdentityStudio.findBlock(content, /productFlavors\s*\{/);
+    const head = flavors ? content.slice(0, flavors.open) : content;
+    const match = head.match(/applicationId\s*(?:=)?\s*["']([^"']+)["']/);
+    return match ? match[1].trim() : undefined;
+  }
+
   /** Reads the AGP `namespace` from a Groovy or Kotlin DSL build script. */
   public static extractNamespace(content: string): string | undefined {
     const pattern = /namespace\s*(?:=)?\s*["']([^"']+)["']/;
@@ -294,6 +365,14 @@ export class AppIdentityStudio {
     return Array.from(content.matchAll(/applicationId(?:Suffix)?\s*(?:=)?\s*["']([^"']+)["']/g))
       .map(m => m[1].trim())
       .filter(Boolean);
+  }
+
+  /** True when the manifest's label points at a string resource, not a literal. */
+  public static androidLabelIsResourceRef(manifest: string): boolean {
+    const application = manifest.match(/<application\b[^>]*>/i);
+    if (!application) return false;
+    const label = AppIdentityStudio.readXmlAttribute(application[0], 'android:label') || '';
+    return label.startsWith('@');
   }
 
   public static extractAndroidLabel(manifest: string): string | undefined {
@@ -452,7 +531,7 @@ export class AppIdentityStudio {
     if (selected.has('android')) {
       const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
       if (gradleRel && request.appId) {
-        push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractApplicationId(c) || '') || '', request.appId);
+        push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractBaseApplicationId(c) || '') || '', request.appId);
       }
       const manifestRel = 'android/app/src/main/AndroidManifest.xml';
       if (fs.existsSync(path.join(projectPath, manifestRel))) {
@@ -461,7 +540,10 @@ export class AppIdentityStudio {
         if (request.appId && currentPackage) {
           push('android', manifestRel, 'appId', currentPackage, request.appId);
         }
-        if (request.displayName) {
+        // A label that points at @string/app_name belongs to the resource, and a
+        // flavor overrides it with resValue. Writing a literal here would kill
+        // every per-flavor name, so the resource is the only thing that moves.
+        if (request.displayName && !AppIdentityStudio.androidLabelIsResourceRef(manifest)) {
           push('android', manifestRel, 'displayName', AppIdentityStudio.extractAndroidLabel(manifest) || '', request.displayName);
         }
       }
@@ -515,6 +597,41 @@ export class AppIdentityStudio {
           // write, or the file reads as "still to change" after a clean apply.
           const after = /\.RunnerTests\s*$/.test(before) ? `${request.appId}.RunnerTests` : request.appId;
           push('macos', macPbxRel, 'appId', before, after);
+        }
+      }
+    }
+
+    // Targeted per-variant edits: only the named flavor / configuration moves.
+    for (const variant of request.variants || []) {
+      if (variant.platform === 'android') {
+        const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
+        if (!gradleRel) continue;
+        const gradle = AppIdentityStudio.readRel(projectPath, gradleRel, c => c) || '';
+        const flavor = AppIdentityStudio.readAndroidFlavors(gradle).find(f => f.name === variant.name);
+        if (!flavor) continue;
+        if (variant.appId) {
+          push('android', gradleRel, 'appId', flavor.currentAppId || '', variant.appId);
+          edits[edits.length - 1].variant = variant.name;
+        }
+        if (variant.displayName) {
+          push('android', gradleRel, 'displayName', flavor.currentDisplayName || '', variant.displayName);
+          edits[edits.length - 1].variant = variant.name;
+        }
+      }
+      if (variant.platform === 'ios') {
+        const pbxRel = 'ios/Runner.xcodeproj/project.pbxproj';
+        if (!fs.existsSync(path.join(projectPath, pbxRel))) continue;
+        const pbx = AppIdentityStudio.readRel(projectPath, pbxRel, c => c) || '';
+        if (!AppIdentityStudio.isUniqueIosConfiguration(pbx, variant.name)) continue;
+        const config = AppIdentityStudio.readIosConfigurations(pbx).find(v => v.name === variant.name);
+        if (!config) continue;
+        if (variant.appId) {
+          push('ios', pbxRel, 'appId', config.currentAppId || '', variant.appId);
+          edits[edits.length - 1].variant = variant.name;
+        }
+        if (variant.displayName) {
+          push('ios', pbxRel, 'displayName', config.currentDisplayName || '', variant.displayName);
+          edits[edits.length - 1].variant = variant.name;
         }
       }
     }
@@ -642,12 +759,20 @@ export class AppIdentityStudio {
       return AppIdentityStudio.setStringResource(content, 'app_name', edit.after);
     }
     if (relativePath.endsWith('build.gradle') || relativePath.endsWith('build.gradle.kts')) {
-      return AppIdentityStudio.setApplicationId(content, edit.after);
-    }
-    if (relativePath.endsWith('build.gradle.kts')) {
-      return AppIdentityStudio.setApplicationId(content, edit.after);
+      if (edit.variant) {
+        const change: { appId?: string; displayName?: string } = {};
+        if (kind === 'appId') change.appId = edit.after;
+        else change.displayName = edit.after;
+        return AppIdentityStudio.setFlavorIdentity(content, edit.variant, change);
+      }
+      return AppIdentityStudio.setBaseApplicationId(content, edit.after);
     }
     if (relativePath.endsWith('project.pbxproj')) {
+      if (edit.variant) {
+        return kind === 'displayName'
+          ? AppIdentityStudio.setConfigurationDisplayName(content, edit.variant, edit.after)
+          : AppIdentityStudio.setConfigurationBundleId(content, edit.variant, edit.after);
+      }
       return AppIdentityStudio.setBundleId(content, edit.after);
     }
     if (relativePath.endsWith('Info.plist')) {
@@ -975,4 +1100,278 @@ export class AppIdentityStudio {
   public static escapeJson(value: string): string {
     return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   }
+
+  // --- variant discovery: Android flavors, iOS build configurations --------
+
+  /** Index of the `}` that closes the block opened at `openIndex`, or -1. */
+  private static blockEnd(content: string, openIndex: number): number {
+    let depth = 0;
+    for (let i = openIndex; i < content.length; i += 1) {
+      const ch = content[i];
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The `{ ... }` body of the first `header {` block, and where it sits. */
+  private static findBlock(
+    content: string,
+    header: RegExp
+  ): { bodyStart: number; bodyEnd: number; open: number; close: number } | null {
+    const match = header.exec(content);
+    if (!match) return null;
+    const open = content.indexOf('{', match.index + match[0].length - 1);
+    if (open < 0) return null;
+    const close = AppIdentityStudio.blockEnd(content, open);
+    if (close < 0) return null;
+    return { bodyStart: open + 1, bodyEnd: close, open, close };
+  }
+
+  /**
+   * Android product flavors, with the id and label each one carries.
+   *
+   * Handles both DSLs: `dev { ... }` in Groovy and `create("dev") { ... }` or
+   * `register("dev") { ... }` in Kotlin DSL. A flavor that inherits the base id
+   * (no applicationId of its own) reports no currentAppId.
+   */
+  public static readAndroidFlavors(gradle: string): IdentityVariant[] {
+    const flavors = AppIdentityStudio.findBlock(gradle, /productFlavors\s*\{/);
+    if (!flavors) return [];
+    const body = gradle.slice(flavors.bodyStart, flavors.bodyEnd);
+    const out: IdentityVariant[] = [];
+    const header = /(?:create|register|maybeCreate)\s*\(\s*["']([\w.-]+)["']\s*\)\s*\{|(?:^|\n)[ \t]*([A-Za-z_][\w.-]*)[ \t]*\{/g;
+    let match: RegExpExecArray | null;
+    while ((match = header.exec(body)) !== null) {
+      const name = (match[1] || match[2] || '').trim();
+      if (!name) continue;
+      const openInBody = body.indexOf('{', match.index + match[0].length - 1);
+      if (openInBody < 0) continue;
+      const closeInBody = AppIdentityStudio.blockEnd(body, openInBody);
+      if (closeInBody < 0) continue;
+      const flavorBody = body.slice(openInBody + 1, closeInBody);
+      const idMatch = flavorBody.match(/applicationId\s*(?:=)?\s*["']([^"']+)["']/);
+      const suffixMatch = flavorBody.match(/applicationIdSuffix\s*(?:=)?\s*["']([^"']+)["']/);
+      const labelMatch = flavorBody.match(
+        /resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']\s*,\s*["']([^"']*)["']/
+      );
+      out.push({
+        platform: 'android',
+        name,
+        currentAppId: idMatch ? idMatch[1] : undefined,
+        currentDisplayName: labelMatch ? labelMatch[1] : undefined,
+        files: ['android/app/build.gradle'],
+        notes: suffixMatch ? `applicationIdSuffix ${suffixMatch[1]}` : undefined
+      });
+      header.lastIndex = openInBody + (closeInBody - openInBody);
+    }
+    return out;
+  }
+
+  /** The text of a block that sits at its own nesting level, nested blocks removed. */
+  private static directContent(content: string, open: number, close: number): string {
+    let out = '';
+    let depth = 0;
+    for (let i = open + 1; i < close; i += 1) {
+      const ch = content[i];
+      if (ch === '{') { depth += 1; continue; }
+      if (ch === '}') { depth -= 1; continue; }
+      if (depth === 0) out += ch;
+    }
+    return out;
+  }
+
+  /** The `{ ... }` range of the XCBuildConfiguration block named `name`, if any. */
+  public static findIosConfigurationBlock(pbx: string, name: string): { open: number; close: number } | null {
+    const nameRe = new RegExp(`name\\s*=\\s*${AppIdentityStudio.escapeRegExp(name)}\\s*;`, 'g');
+    let match: RegExpExecArray | null;
+    while ((match = nameRe.exec(pbx)) !== null) {
+      // Every `= {` before the name, outermost first. The configuration is the
+      // first one whose own level carries both the isa and this name; the
+      // top-level objects block carries neither at its own level.
+      let idx = pbx.indexOf('= {');
+      while (idx >= 0 && idx < match.index) {
+        const open = pbx.indexOf('{', idx);
+        const close = AppIdentityStudio.blockEnd(pbx, open);
+        if (close > match.index) {
+          const own = AppIdentityStudio.directContent(pbx, open, close);
+          if (/isa\s*=\s*XCBuildConfiguration/.test(own) && own.includes(match[0])) {
+            return { open, close };
+          }
+        }
+        idx = pbx.indexOf('= {', idx + 1);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * iOS build configurations that carry a bundle id of their own.
+   *
+   * A configuration name that appears on more than one target (Flutter's stock
+   * Debug/Release/Profile exist on Runner and RunnerTests) is reported as
+   * ambiguous: the studio will not guess which target the user meant.
+   */
+  public static readIosConfigurations(pbx: string): IdentityVariant[] {
+    const out: IdentityVariant[] = [];
+    let idx = pbx.indexOf('= {');
+    while (idx >= 0) {
+      const open = pbx.indexOf('{', idx);
+      if (open < 0) break;
+      const close = AppIdentityStudio.blockEnd(pbx, open);
+      if (close < 0) break;
+      const own = AppIdentityStudio.directContent(pbx, open, close);
+      if (/isa\s*=\s*XCBuildConfiguration/.test(own)) {
+        const nameMatch = own.match(/name\s*=\s*([A-Za-z0-9_.-]+)\s*;/);
+        const block = pbx.slice(open, close);
+        const idMatch = block.match(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\r\n]*)"?\s*;/);
+        if (nameMatch && idMatch) {
+          const labelMatch = block.match(/APP_DISPLAY_NAME\s*=\s*"?([^";\r\n]*)"?\s*;/);
+          const value = idMatch[1].trim();
+          const isVariable = value.includes('$(');
+          out.push({
+            platform: 'ios',
+            name: nameMatch[1],
+            currentAppId: isVariable ? undefined : value,
+            currentDisplayName: labelMatch ? labelMatch[1].trim() : undefined,
+            appIdFromVariable: isVariable,
+            files: ['ios/Runner.xcodeproj/project.pbxproj'],
+            notes: isVariable ? `bundle id comes from ${value}` : undefined
+          });
+        }
+      }
+      idx = pbx.indexOf('= {', idx + 1);
+    }
+    return out;
+  }
+
+  /** True when a configuration name is unique among the blocks that carry an id. */
+  public static isUniqueIosConfiguration(pbx: string, name: string): boolean {
+    return AppIdentityStudio.readIosConfigurations(pbx).filter(v => v.name === name).length === 1;
+  }
+
+  // --- targeted writers ----------------------------------------------------
+
+  /**
+   * Sets the app id the app is built with by default: the `defaultConfig` block
+   * when there is one, and `namespace` at the android block level. Product
+   * flavors are left alone - they carry their own ids.
+   */
+  public static setBaseApplicationId(content: string, value: string): string {
+    let next = content;
+    const defaultConfig = AppIdentityStudio.findBlock(next, /defaultConfig\s*\{/);
+    if (defaultConfig) {
+      const body = next.slice(defaultConfig.bodyStart, defaultConfig.bodyEnd);
+      const patched = body.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/, `$1${value}$2`);
+      next = next.slice(0, defaultConfig.bodyStart) + patched + next.slice(defaultConfig.bodyEnd);
+    } else {
+      // No defaultConfig: the first id outside productFlavors is the base one.
+      const flavors = AppIdentityStudio.findBlock(next, /productFlavors\s*\{/);
+      const idRe = /(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/;
+      const head = flavors ? next.slice(0, flavors.open) : next;
+      const match = idRe.exec(head);
+      if (match) {
+        const at = match.index;
+        next = next.slice(0, at) + match[0].replace(idRe, `$1${value}$2`) + next.slice(at + match[0].length);
+      }
+    }
+    return next.replace(/(\bnamespace\s*(?:=)?\s*["'])[^"']*(["'])/, `$1${value}$2`);
+  }
+
+  /**
+   * Rewrites one flavor's id and/or label, leaving every other flavor and the
+   * base config untouched. The label is written as `resValue "string",
+   * "app_name"`, which is what a per-flavor launcher name reads.
+   */
+  public static setFlavorIdentity(
+    content: string,
+    flavor: string,
+    change: { appId?: string; displayName?: string }
+  ): string {
+    const flavors = AppIdentityStudio.findBlock(content, /productFlavors\s*\{/);
+    if (!flavors) return content;
+    const body = content.slice(flavors.bodyStart, flavors.bodyEnd);
+    const header = new RegExp(
+      `(?:create|register|maybeCreate)\\s*\\(\\s*["']${AppIdentityStudio.escapeRegExp(flavor)}["']\\s*\\)\\s*\\{|(?:^|\\n)[ \\t]*${AppIdentityStudio.escapeRegExp(flavor)}[ \\t]*\\{`
+    );
+    const found = header.exec(body);
+    if (!found) return content;
+    const openInBody = body.indexOf('{', found.index + found[0].length - 1);
+    const closeInBody = AppIdentityStudio.blockEnd(body, openInBody);
+    if (openInBody < 0 || closeInBody < 0) return content;
+    let flavorBody = body.slice(openInBody + 1, closeInBody);
+    // `create("x") {` is Kotlin DSL; `x {` is Groovy.
+    const kotlin = /(?:create|register|maybeCreate)\s*\(/.test(found[0]);
+    if (change.appId) {
+      if (/applicationId\s*(?:=)?\s*["']/.test(flavorBody)) {
+        flavorBody = flavorBody.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/, `$1${change.appId}$2`);
+      } else {
+        const indent = (flavorBody.match(/\n([ \t]+)\S/) || [, '            '])[1] as string;
+        flavorBody = `\n${indent}applicationId = "${change.appId}"` + flavorBody;
+      }
+    }
+    if (change.displayName) {
+      const call = kotlin
+        ? `resValue("string", "app_name", "${change.displayName}")`
+        : `resValue "string", "app_name", "${change.displayName}"`;
+      if (/resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']/.test(flavorBody)) {
+        flavorBody = flavorBody.replace(
+          /(resValue\s*\(?\s*["']string["']\s*,\s*["']app_name["']\s*,\s*["'])[^"']*(["'])/,
+          `$1${change.displayName}$2`
+        );
+      } else {
+        const indent = (flavorBody.match(/\n([ \t]+)\S/) || [, '            '])[1] as string;
+        flavorBody = `\n${indent}${call}` + flavorBody;
+      }
+    }
+    return content.slice(0, flavors.bodyStart + openInBody + 1) + flavorBody + content.slice(flavors.bodyStart + closeInBody);
+  }
+
+  /**
+   * Sets APP_DISPLAY_NAME on one named build configuration. The app's Info.plist
+   * has to read `$(APP_DISPLAY_NAME)` for the name to reach the home screen;
+   * `iosPlistUsesDisplayNameVariable` reports whether it does.
+   */
+  public static setConfigurationDisplayName(content: string, config: string, value: string): string {
+    if (!AppIdentityStudio.isUniqueIosConfiguration(content, config)) return content;
+    const range = AppIdentityStudio.findIosConfigurationBlock(content, config);
+    if (!range) return content;
+    const block = content.slice(range.open, range.close);
+    const patched = /APP_DISPLAY_NAME\s*=\s*"?/.test(block)
+      ? block.replace(/(APP_DISPLAY_NAME\s*=\s*"?)[^";\r\n]*("?\s*;)/, `$1${value}$2`)
+      : block.replace(/(buildSettings\s*=\s*\{)/, `$1\n\t\t\t\tAPP_DISPLAY_NAME = "${value}";`);
+    return content.slice(0, range.open) + patched + content.slice(range.close);
+  }
+
+  /** True when the iOS Info.plist takes its display name from APP_DISPLAY_NAME. */
+  public static iosPlistUsesDisplayNameVariable(projectPath: string): boolean {
+    try {
+      const plist = fs.readFileSync(path.join(projectPath, 'ios', 'Runner', 'Info.plist'), 'utf8');
+      const value = AppIdentityStudio.extractPlistString(plist, 'CFBundleDisplayName') || '';
+      return value.includes('$(APP_DISPLAY_NAME)') || value.includes('${APP_DISPLAY_NAME}');
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Rewrites the bundle id of one named build configuration, and only that one.
+   * Returns the content unchanged when the name is ambiguous across targets.
+   */
+  public static setConfigurationBundleId(content: string, config: string, value: string): string {
+    if (!AppIdentityStudio.isUniqueIosConfiguration(content, config)) return content;
+    const range = AppIdentityStudio.findIosConfigurationBlock(content, config);
+    if (!range) return content;
+    const block = content.slice(range.open, range.close);
+    const patched = block.replace(
+      /(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?)[^";\r\n]*("?\s*;)/,
+      `$1${value}$2`
+    );
+    return content.slice(0, range.open) + patched + content.slice(range.close);
+  }
+
+
 }

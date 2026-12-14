@@ -472,6 +472,149 @@ async function asyncChecks() {
     assert.strictEqual(macEdits.length, 1);
     assert.strictEqual(macEdits[0].noop, true, 'macOS pbxproj still reads as changed after a clean apply');
   });
+
+
+  await okAsync('discovers Android flavors written in Kotlin DSL', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const snapshot = AppIdentityStudio.read(root);
+    const android = snapshot.platforms.find(p => p.platform === 'android');
+    const names = (android.variants || []).map(v => v.name).sort();
+    assert.deepStrictEqual(names, ['dev', 'prod']);
+    const dev = android.variants.find(v => v.name === 'dev');
+    assert.strictEqual(dev.currentAppId, 'com.example.myApp.dev');
+    assert.strictEqual(dev.currentDisplayName, 'My App Dev');
+  });
+
+  await okAsync('a base app id change leaves every flavor exactly as it was', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], appId: 'com.acme.base' });
+    assert.deepStrictEqual(result.errors, []);
+    const kts = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
+    assert.ok(kts.includes('applicationId = "com.acme.base"'), 'defaultConfig not updated');
+    assert.ok(kts.includes('applicationId = "com.example.myApp.dev"'), 'dev flavor id was changed');
+    assert.ok(kts.includes('resValue("string", "app_name", "My App Dev")'), 'dev flavor label was changed');
+    assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'prod flavor id was changed');
+  });
+
+  await okAsync('a targeted flavor change touches only that flavor', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android'],
+      variants: [{ platform: 'android', name: 'dev', appId: 'com.acme.dev2', displayName: 'Dev Two' }]
+    });
+    assert.deepStrictEqual(result.errors, []);
+    const kts = fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
+    assert.ok(kts.includes('applicationId = "com.acme.dev2"'));
+    assert.ok(kts.includes('resValue("string", "app_name", "Dev Two")'));
+    assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'prod flavor was changed');
+    assert.ok(kts.includes('resValue("string", "app_name", "My App Prod")'), 'prod label was changed');
+    assert.ok(kts.includes('applicationId = "com.example.myApp"'), 'base id was changed');
+  });
+
+  await okAsync('a manifest label that points at @string/app_name is never replaced by a literal', async () => {
+    const root = mkProject();
+    addKtsFlavors(root);
+    const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+    const manifest = fs.readFileSync(manifestPath, 'utf8').replace(/android:label="[^"]*"/, 'android:label="@string/app_name"');
+    fs.writeFileSync(manifestPath, manifest, 'utf8');
+    await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], displayName: 'Acme Base' });
+    const after = fs.readFileSync(manifestPath, 'utf8');
+    assert.ok(after.includes('android:label="@string/app_name"'), 'the resource reference was replaced');
+    const strings = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml'), 'utf8');
+    assert.ok(strings.includes('Acme Base'), 'the base label resource was not updated');
+  });
+
+  await okAsync('an iOS configuration with a unique name is rewritten, its siblings are not', async () => {
+    const root = mkProject();
+    addIosFlavorConfigurations(root);
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['ios'],
+      variants: [{ platform: 'ios', name: 'Debug-dev', appId: 'com.acme.dev2', displayName: 'Dev Two iOS' }]
+    });
+    assert.deepStrictEqual(result.errors, []);
+    const pbx = fs.readFileSync(path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj'), 'utf8');
+    assert.ok(pbx.includes('PRODUCT_BUNDLE_IDENTIFIER = com.acme.dev2;'));
+    assert.ok(pbx.includes('APP_DISPLAY_NAME = "Dev Two iOS";'));
+    assert.ok(pbx.includes('PRODUCT_BUNDLE_IDENTIFIER = com.example.myApp.dev;'), 'Release-dev was changed');
+    assert.ok(pbx.includes('APP_DISPLAY_NAME = "My App Dev";'), 'Release-dev label was changed');
+  });
+
+  await okAsync('an ambiguous iOS configuration name is refused rather than guessed', async () => {
+    const root = mkProject();
+    addIosFlavorConfigurations(root);
+    const pbxPath = path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj');
+    const before = fs.readFileSync(pbxPath, 'utf8');
+    const plan = AppIdentityStudio.plan({
+      projectPath: root,
+      platforms: ['ios'],
+      variants: [{ platform: 'ios', name: 'Debug', appId: 'com.acme.zzz' }]
+    });
+    assert.strictEqual(plan.filter(e => e.variant === 'Debug').length, 0, 'planned an edit for an ambiguous name');
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['ios'],
+      variants: [{ platform: 'ios', name: 'Debug', appId: 'com.acme.zzz' }]
+    });
+    assert.deepStrictEqual(result.errors, []);
+    assert.strictEqual(fs.readFileSync(pbxPath, 'utf8'), before, 'the pbxproj changed for an ambiguous name');
+  });
+}
+
+function addKtsFlavors(root) {
+  const ktsPath = path.join(root, 'android', 'app', 'build.gradle.kts');
+  let kts = fs.readFileSync(ktsPath, 'utf8');
+  const flavors = `    flavorDimensions += "env"
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationId = "com.example.myApp.dev"
+            resValue("string", "app_name", "My App Dev")
+        }
+        create("prod") {
+            dimension = "env"
+            applicationId = "com.example.myApp"
+            resValue("string", "app_name", "My App Prod")
+        }
+    }
+
+`;
+  // Insert inside the android block, right after defaultConfig.
+  const anchor = kts.match(/defaultConfig\s*\{[^}]*\}\n/);
+  if (!anchor) throw new Error('test fixture has no defaultConfig to hang flavors on');
+  const at = anchor.index + anchor[0].length;
+  kts = kts.slice(0, at) + flavors + kts.slice(at);
+  fs.writeFileSync(ktsPath, kts, 'utf8');
+  const resDir = path.join(root, 'android', 'app', 'src', 'main', 'res', 'values');
+  fs.mkdirSync(resDir, { recursive: true });
+  fs.writeFileSync(path.join(resDir, 'strings.xml'), '<resources>\n    <string name="app_name">My App</string>\n</resources>\n', 'utf8');
+}
+
+function addIosFlavorConfigurations(root) {
+  const pbxPath = path.join(root, 'ios', 'Runner.xcodeproj', 'project.pbxproj');
+  // A configuration-aware project: Runner and RunnerTests each have Debug, so
+  // "Debug" is ambiguous, and the flavor configurations have unique names.
+  const blocks = [
+    ['A0000001', 'Debug', 'com.example.myApp'],
+    ['A0000002', 'Release', 'com.example.myApp'],
+    ['B0000001', 'Debug', 'com.example.myApp.RunnerTests'],
+    ['B0000002', 'Release', 'com.example.myApp.RunnerTests'],
+    ['AA000001', 'Debug-dev', 'com.example.myApp.dev', 'My App Dev'],
+    ['AA000002', 'Release-dev', 'com.example.myApp.dev', 'My App Dev'],
+    ['AA000003', 'Debug-prod', 'com.example.myApp', 'My App Prod']
+  ];
+  let body = '// !$*UTF8*$!\n{\n\tobjects = {\n';
+  for (const [id, name, bundle, label] of blocks) {
+    body += `\t\t${id} /* ${name} */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n`;
+    if (label) body += `\t\t\t\tAPP_DISPLAY_NAME = "${label}";\n`;
+    body += `\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = ${bundle};\n\t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";\n\t\t\t};\n\t\t\tname = ${name};\n\t\t};\n`;
+  }
+  body += '\t};\n}\n';
+  fs.writeFileSync(pbxPath, body, 'utf8');
 }
 
 asyncChecks()

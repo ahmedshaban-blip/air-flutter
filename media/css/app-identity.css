@@ -373,3 +373,83 @@
         transition: none;
     }
 }
+
+/* --- Per-flavor / per-configuration rows ---------------------------------- */
+.app-identity-variant-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+    margin: 14px 0 6px;
+}
+
+.app-identity-variant-title {
+    font-family: var(--font-cond);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+
+.app-identity-variant-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.app-identity-variant-list {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.app-identity-variant {
+    display: grid;
+    grid-template-columns: minmax(120px, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+}
+
+.app-identity-variant-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.app-identity-variant-kind {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+}
+
+.app-identity-variant-note {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.app-identity-variant input {
+    min-width: 0;
+    width: 100%;
+    font-size: 11px;
+}
+
+.app-identity-variant-empty {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+@media (max-width: 760px) {
+    .app-identity-variant {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -159,8 +159,46 @@
                     chip.classList.toggle('is-selected', this.identitySelected.has(platform));
                     chip.setAttribute('aria-pressed', this.identitySelected.has(platform) ? 'true' : 'false');
                     this.renderValidation();
+                    this.renderVariantList();
                     this.requestPlan();
                 });
+            });
+
+            this.renderVariantList();
+        }
+
+        /**
+         * One row per flavor (Android) or build configuration (iOS) on the
+         * selected platforms. A row with both fields empty is not sent, so the
+         * variants the user does not touch are left exactly as they are.
+         */
+        renderVariantList() {
+            const list = document.getElementById('appIdentityVariantList');
+            if (!list) return;
+            const platforms = (this.identityPlatforms || []).filter(p => this.identitySelected.has(p.platform));
+            const rows = [];
+            platforms.forEach(p => {
+                (p.variants || []).forEach(v => {
+                    const label = p.platform === 'android' ? 'flavor' : 'configuration';
+                    rows.push(`
+                        <div class="app-identity-variant" data-platform="${p.platform}" data-variant="${this.escapeHtml(v.name)}">
+                            <span class="app-identity-variant-name">
+                                <span class="app-identity-variant-kind">${label}</span>
+                                <span class="mono">${this.escapeHtml(v.name)}</span>
+                                ${v.notes ? `<span class="app-identity-variant-note">${this.escapeHtml(v.notes)}</span>` : ''}
+                            </span>
+                            <input type="text" class="mono" data-field="appId" spellcheck="false" autocomplete="off"
+                                   placeholder="${this.escapeHtml(v.currentAppId || 'app id')}" aria-label="${this.escapeHtml(v.name)} app id" />
+                            <input type="text" data-field="displayName" spellcheck="false" autocomplete="off"
+                                   placeholder="${this.escapeHtml(v.currentDisplayName || 'display name')}" aria-label="${this.escapeHtml(v.name)} display name" />
+                        </div>`);
+                });
+            });
+            list.innerHTML = rows.length
+                ? rows.join('')
+                : '<p class="app-identity-variant-empty">This project has no Android flavors or iOS build configurations to target.</p>';
+            list.querySelectorAll('input').forEach(input => {
+                input.addEventListener('input', () => this.requestPlan());
             });
         }
 
