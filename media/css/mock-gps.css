@@ -43,8 +43,14 @@
 
 .gps-form-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    /* minmax(0, 1fr): a bare 1fr track grows to the field's min-content width,
+       which pushed the third column past the modal card (585px in a 538px grid). */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
+}
+
+.gps-form-grid > * {
+    min-width: 0;
 }
 
 .gps-actions-bar {
