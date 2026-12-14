@@ -671,7 +671,10 @@ samp {
         grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
     }
 
-    .ff-col:last-child {
+    /* Only a real third column drops to its own row. A tab with two sections
+       keeps both columns side by side, so the panel never leaves half of
+       itself empty on the right. */
+    .ff-col:nth-child(3):last-child {
         grid-column: 1 / -1;
         border-left: 0;
         border-top: 1px solid var(--border-hairline);
