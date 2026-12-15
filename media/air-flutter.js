@@ -1,1043 +1,1006 @@
-// Air Flutter Webview JavaScript
-console.log('🔄 Air Flutter JS loading...');
+/* global acquireVsCodeApi */
+(function () {
+  const vscode = acquireVsCodeApi();
 
-class AirFlutterWebview {
-    constructor() {
-        this.isExecuting = false; // Prevent duplicate execution
-        this.activeOperations = new Map();
-        this.mirroringState = { isMirroring: false, displayOff: false, serial: null };
-        this.initializeEventListeners();
-        this.initializeToasts();
-        console.log('✅ Air Flutter Webview initialized');
+  let state = {
+    project: null,
+    projects: [],
+    selectedDeviceId: null,
+    selectedRunMode: 'debug',
+    selectedFlavor: null,
+    flavors: [],
+    flutterConfig: null,
+    appIdentity: null,
+    assets: null,
+    localization: null,
+    pubHealth: null,
+    permissions: null,
+    runtimePermissions: null,
+    codeCleanup: null,
+    buildRunnerRunning: false,
+    apkAnalysis: null,
+    storageData: null,
+    deviceEnv: null,
+    proxyState: null,
+    deepLinks: null,
+    screenPower: null,
+    workflows: null,
+    mcpStatus: null,
+    debugOverlays: null,
+    mockGpsLocation: null,
+    recentGpsLocations: [],
+    mirrorProfile: null,
+    compatReport: null,
+    connectedDevices: [],
+    networkDevices: [],
+    isDiscovering: false,
+    isRunning: false,
+    isMirroring: false,
+    isRecording: false,
+    isPairing: false,
+    isConnecting: false,
+    isAutoReconnecting: false,
+    reconnectAttempts: 0,
+    lastManualIp: '',
+    lastManualPort: 5555,
+    error: null,
+    toolchain: null,
+  };
+
+  let editingDeviceIdentity = null;
+  let editingDeviceDraft = '';
+
+  const $ = (id) => document.getElementById(id);
+
+  const el = {
+    projectName: $('projectName'),
+    projectBadge: $('projectBadge'),
+    projectSelect: $('projectSelect'),
+    deviceCountBadge: $('deviceCountBadge'),
+    devicesList: $('devicesList'),
+    networkDevicesList: $('networkDevicesList'),
+    networkCountBadge: $('networkCountBadge'),
+    scanNetworkBtn: $('scanNetworkBtn'),
+    deviceSelect: $('deviceSelect'),
+    runBtn: $('runBtn'),
+    stopBtn: $('stopBtn'),
+    reloadBtn: $('reloadBtn'),
+    restartBtn: $('restartBtn'),
+    mirrorBtn: $('mirrorBtn'),
+    mirrorBtnLabel: $('mirrorBtnLabel'),
+    screenshotBtn: $('screenshotBtn'),
+    recordBtn: $('recordBtn'),
+    recordBtnLabel: $('recordBtnLabel'),
+    wirelessDebugBtn: $('wirelessDebugBtn'),
+    pairIp: $('pairIp'),
+    pairPort: $('pairPort'),
+    pairCode: $('pairCode'),
+    pairConnectPort: $('pairConnectPort'),
+    pairConnectBtn: $('pairConnectBtn'),
+    connectIp: $('connectIp'),
+    connectPort: $('connectPort'),
+    connectBtn: $('connectBtn'),
+    connectUsbBtn: $('connectUsbBtn'),
+    disconnectBtn: $('disconnectBtn'),
+    refreshBtn: $('refreshBtn'),
+    settingsBtn: $('settingsBtn'),
+    troubleshootBtn: $('troubleshootBtn'),
+    clearLogBtn: $('clearLogBtn'),
+    logOutput: $('logOutput'),
+    errorBanner: $('errorBanner'),
+    statusText: $('statusText'),
+    toolchainCard: $('toolchainCard'),
+    toolchainBadge: $('toolchainBadge'),
+    toolchainList: $('toolchainList'),
+    refreshToolchainBtn: $('refreshToolchainBtn'),
+    appIdentityCard: $('appIdentityCard'),
+    appIdentityBadge: $('appIdentityBadge'),
+    appNameInput: $('appNameInput'),
+    appPackageInput: $('appPackageInput'),
+    appIconPreview: $('appIconPreview'),
+    appIconPathLabel: $('appIconPathLabel'),
+    pickAppIconBtn: $('pickAppIconBtn'),
+    applyAppIdentityBtn: $('applyAppIdentityBtn'),
+    refreshAppIdentityBtn: $('refreshAppIdentityBtn'),
+    appIdentityStatus: $('appIdentityStatus'),
+    assetAssistantCard: $('assetAssistantCard'),
+    assetBadge: $('assetBadge'),
+    assetStatsRow: $('assetStatsRow'),
+    addAssetFilesBtn: $('addAssetFilesBtn'),
+    addAssetFolderBtn: $('addAssetFolderBtn'),
+    declareAllAssetsBtn: $('declareAllAssetsBtn'),
+    cleanUnusedAssetsBtn: $('cleanUnusedAssetsBtn'),
+    refreshAssetsBtn: $('refreshAssetsBtn'),
+    assetFilterRow: $('assetFilterRow'),
+    assetSearchInput: $('assetSearchInput'),
+    assetList: $('assetList'),
+    assetAssistantStatus: $('assetAssistantStatus'),
+    localizationCard: $('localizationCard'),
+    localizationBadge: $('localizationBadge'),
+    l10nStatsRow: $('l10nStatsRow'),
+    l10nLocaleChips: $('l10nLocaleChips'),
+    newLocaleInput: $('newLocaleInput'),
+    addLocaleBtn: $('addLocaleBtn'),
+    generateL10nBtn: $('generateL10nBtn'),
+    refreshL10nBtn: $('refreshL10nBtn'),
+    newL10nKeyInput: $('newL10nKeyInput'),
+    newL10nValueInput: $('newL10nValueInput'),
+    addL10nKeyBtn: $('addL10nKeyBtn'),
+    l10nFilterRow: $('l10nFilterRow'),
+    l10nSearchInput: $('l10nSearchInput'),
+    l10nKeysList: $('l10nKeysList'),
+    l10nStatus: $('l10nStatus'),
+    pubHealthCard: $('pubHealthCard'),
+    pubHealthBadge: $('pubHealthBadge'),
+    pubStatsRow: $('pubStatsRow'),
+    pubGetBtn: $('pubGetBtn'),
+    pubUpgradeBtn: $('pubUpgradeBtn'),
+    pubOutdatedBtn: $('pubOutdatedBtn'),
+    pubCleanGetBtn: $('pubCleanGetBtn'),
+    refreshPubBtn: $('refreshPubBtn'),
+    newPackageInput: $('newPackageInput'),
+    newPackageDevCheck: $('newPackageDevCheck'),
+    addPackageBtn: $('addPackageBtn'),
+    pubFilterRow: $('pubFilterRow'),
+    pubSearchInput: $('pubSearchInput'),
+    pubPackagesList: $('pubPackagesList'),
+    pubHealthStatus: $('pubHealthStatus'),
+    permissionCard: $('permissionCard'),
+    permissionBadge: $('permissionBadge'),
+    permStatsRow: $('permStatsRow'),
+    refreshPermBtn: $('refreshPermBtn'),
+    permPresetRow: $('permPresetRow'),
+    permPlatformTabs: $('permPlatformTabs'),
+    permSearchInput: $('permSearchInput'),
+    permCatalogList: $('permCatalogList'),
+    runtimePermSection: $('runtimePermSection'),
+    runtimePermList: $('runtimePermList'),
+    grantAllRuntimeBtn: $('grantAllRuntimeBtn'),
+    openAppSettingsBtn: $('openAppSettingsBtn'),
+    permissionStatus: $('permissionStatus'),
+    codeCleanupCard: $('codeCleanupCard'),
+    codeCleanupBadge: $('codeCleanupBadge'),
+    cleanupStatsRow: $('cleanupStatsRow'),
+    scanCleanupBtn: $('scanCleanupBtn'),
+    cleanDartFixesBtn: $('cleanDartFixesBtn'),
+    cleanUnusedAssetsCodeBtn: $('cleanUnusedAssetsCodeBtn'),
+    cleanUnusedPackagesBtn: $('cleanUnusedPackagesBtn'),
+    cleanAllIssuesBtn: $('cleanAllIssuesBtn'),
+    cleanupIssuesList: $('cleanupIssuesList'),
+    codeCleanupStatus: $('codeCleanupStatus'),
+    buildRunnerCard: $('buildRunnerCard'),
+    buildRunnerBadge: $('buildRunnerBadge'),
+    brBuildBtn: $('brBuildBtn'),
+    brWatchBtn: $('brWatchBtn'),
+    brCleanBtn: $('brCleanBtn'),
+    brStopBtn: $('brStopBtn'),
+    gradleCleanBtn: $('gradleCleanBtn'),
+    flutterCleanBtn: $('flutterCleanBtn'),
+    buildRunnerStatus: $('buildRunnerStatus'),
+    apkSizeCard: $('apkSizeCard'),
+    apkSizeBadge: $('apkSizeBadge'),
+    analyzeApkBtn: $('analyzeApkBtn'),
+    buildAnalyzeApkBtn: $('buildAnalyzeApkBtn'),
+    apkSizeResults: $('apkSizeResults'),
+    storageInspectorCard: $('storageInspectorCard'),
+    storageInspectorBadge: $('storageInspectorBadge'),
+    refreshStorageBtn: $('refreshStorageBtn'),
+    exportStorageJsonBtn: $('exportStorageJsonBtn'),
+    clearAppCacheBtn: $('clearAppCacheBtn'),
+    clearAppDataBtn: $('clearAppDataBtn'),
+    forceStopAppBtn: $('forceStopAppBtn'),
+    restartAppDeviceBtn: $('restartAppDeviceBtn'),
+    uninstallAppBtn: $('uninstallAppBtn'),
+    storageNewKeyInput: $('storageNewKeyInput'),
+    storageNewTypeSelect: $('storageNewTypeSelect'),
+    storageNewValInput: $('storageNewValInput'),
+    storageAddPrefBtn: $('storageAddPrefBtn'),
+    storagePrefsList: $('storagePrefsList'),
+    storageInspectorStatus: $('storageInspectorStatus'),
+    deviceEnvCard: $('deviceEnvCard'),
+    deviceEnvBadge: $('deviceEnvBadge'),
+    refreshDeviceEnvBtn: $('refreshDeviceEnvBtn'),
+    resetDeviceEnvBtn: $('resetDeviceEnvBtn'),
+    envThemeLightBtn: $('envThemeLightBtn'),
+    envThemeDarkBtn: $('envThemeDarkBtn'),
+    envFontScaleGroup: $('envFontScaleGroup'),
+    envLocaleGroup: $('envLocaleGroup'),
+    envAnimScaleGroup: $('envAnimScaleGroup'),
+    envDemoModeCheck: $('envDemoModeCheck'),
+    envTalkBackCheck: $('envTalkBackCheck'),
+    envLayoutBoundsCheck: $('envLayoutBoundsCheck'),
+    deviceEnvStatus: $('deviceEnvStatus'),
+    proxyCard: $('proxyCard'),
+    proxyBadge: $('proxyBadge'),
+    refreshProxyBtn: $('refreshProxyBtn'),
+    resetNetworkAllBtn: $('resetNetworkAllBtn'),
+    proxyHostInput: $('proxyHostInput'),
+    proxyPortInput: $('proxyPortInput'),
+    applyProxyBtn: $('applyProxyBtn'),
+    clearProxyBtn: $('clearProxyBtn'),
+    netWifiCheck: $('netWifiCheck'),
+    netMobileDataCheck: $('netMobileDataCheck'),
+    netAirplaneCheck: $('netAirplaneCheck'),
+    netThrottleGroup: $('netThrottleGroup'),
+    proxyStatus: $('proxyStatus'),
+    flavorsCard: $('flavorsCard'),
+    flavorsBadge: $('flavorsBadge'),
+    refreshFlavorsBtn: $('refreshFlavorsBtn'),
+    flavorPillsRow: $('flavorPillsRow'),
+    flutterConfigRow: $('flutterConfigRow'),
+    deepLinkCard: $('deepLinkCard'),
+    deepLinkBadge: $('deepLinkBadge'),
+    refreshDeepLinksBtn: $('refreshDeepLinksBtn'),
+    deepLinkInput: $('deepLinkInput'),
+    launchDeepLinkBtn: $('launchDeepLinkBtn'),
+    deepLinkSchemesList: $('deepLinkSchemesList'),
+    screenPowerCard: $('screenPowerCard'),
+    screenPowerBadge: $('screenPowerBadge'),
+    wakeScreenBtn: $('wakeScreenBtn'),
+    sleepScreenBtn: $('sleepScreenBtn'),
+    togglePowerBtn: $('togglePowerBtn'),
+    stayAwakeCheck: $('stayAwakeCheck'),
+    workflowCard: $('workflowCard'),
+    workflowBadge: $('workflowBadge'),
+    refreshWorkflowsBtn: $('refreshWorkflowsBtn'),
+    wfPresetGroup: $('wfPresetGroup'),
+    wfNameInput: $('wfNameInput'),
+    wfBranchInput: $('wfBranchInput'),
+    wfFlutterVerInput: $('wfFlutterVerInput'),
+    wfFlavorInput: $('wfFlavorInput'),
+    wfTestCheck: $('wfTestCheck'),
+    wfAnalyzeCheck: $('wfAnalyzeCheck'),
+    wfApkCheck: $('wfApkCheck'),
+    wfAabCheck: $('wfAabCheck'),
+    wfIosCheck: $('wfIosCheck'),
+    wfWebCheck: $('wfWebCheck'),
+    wfDeployTarget: $('wfDeployTarget'),
+    generateWorkflowBtn: $('generateWorkflowBtn'),
+    importWorkflowBtn: $('importWorkflowBtn'),
+    existingWorkflowsList: $('existingWorkflowsList'),
+    workflowStatus: $('workflowStatus'),
+    mcpHubCard: $('mcpHubCard'),
+    mcpHubBadge: $('mcpHubBadge'),
+    refreshMcpBtn: $('refreshMcpBtn'),
+    mcpBridgeBox: $('mcpBridgeBox'),
+    mcpClientsList: $('mcpClientsList'),
+    mcpInspectorBox: $('mcpInspectorBox'),
+    mcpHubStatus: $('mcpHubStatus'),
+    debugOverlaysCard: $('debugOverlaysCard'),
+    debugOverlaysBadge: $('debugOverlaysBadge'),
+    refreshDebugOverlaysBtn: $('refreshDebugOverlaysBtn'),
+    resetDebugOverlaysBtn: $('resetDebugOverlaysBtn'),
+    overlayLayoutBounds: $('overlayLayoutBounds'),
+    overlayGpuOverdraw: $('overlayGpuOverdraw'),
+    overlayGpuProfile: $('overlayGpuProfile'),
+    overlayShowTouches: $('overlayShowTouches'),
+    overlayPointerLocation: $('overlayPointerLocation'),
+    mockGpsCard: $('mockGpsCard'),
+    mockGpsBadge: $('mockGpsBadge'),
+    refreshMockGpsBtn: $('refreshMockGpsBtn'),
+    clearMockGpsBtn: $('clearMockGpsBtn'),
+    gpsPresetGroup: $('gpsPresetGroup'),
+    gpsLatInput: $('gpsLatInput'),
+    gpsLngInput: $('gpsLngInput'),
+    setMockGpsBtn: $('setMockGpsBtn'),
+    mockGpsStatus: $('mockGpsStatus'),
+    mirrorProfileGroup: $('mirrorProfileGroup'),
+    compatCard: $('compatCard'),
+    compatBadge: $('compatBadge'),
+    refreshCompatBtn: $('refreshCompatBtn'),
+    copyCompatBtn: $('copyCompatBtn'),
+    compatResults: $('compatResults'),
+    signingKeyCard: $('signingKeyCard'),
+    signingAliasInput: $('signingAliasInput'),
+    signingStorePassInput: $('signingStorePassInput'),
+    signingKeyPassInput: $('signingKeyPassInput'),
+    signingCnInput: $('signingCnInput'),
+    signingOrgInput: $('signingOrgInput'),
+    generateSigningKeyBtn: $('generateSigningKeyBtn'),
+    signingKeyStatus: $('signingKeyStatus'),
+    sslDoctorCard: $('sslDoctorCard'),
+    sslHostInput: $('sslHostInput'),
+    sslPortInput: $('sslPortInput'),
+    runSslDoctorBtn: $('runSslDoctorBtn'),
+    sslDoctorResults: $('sslDoctorResults'),
+    pushNotifCard: $('pushNotifCard'),
+    notifTitleInput: $('notifTitleInput'),
+    notifBodyInput: $('notifBodyInput'),
+    notifChannelInput: $('notifChannelInput'),
+    sendNotifBtn: $('sendNotifBtn'),
+    pushNotifStatus: $('pushNotifStatus'),
+  };
+
+  function post(command, payload = {}) {
+    vscode.postMessage({ command, ...payload });
+  }
+
+  const mod = window.AirFlutterModules || {};
+  const createDeps = (extra = {}) => ({
+    state,
+    el,
+    post,
+    escapeHtml,
+    formatBytes,
+    setBusy,
+    ...extra,
+  });
+
+  function appendLog(line, isError = false) {
+    const empty = el.logOutput.querySelector('.log-empty');
+    if (empty) empty.remove();
+    const div = document.createElement('div');
+    div.className = 'log-line' + (isError ? ' error' : '');
+    div.textContent = line;
+    el.logOutput.appendChild(div);
+    while (el.logOutput.children.length > 250) {
+      el.logOutput.removeChild(el.logOutput.firstChild);
     }
+    el.logOutput.scrollTop = el.logOutput.scrollHeight;
+  }
 
-    initializeEventListeners() {
-        try {
-            const refreshBtn = document.getElementById('refreshDevicesBtn');
-            if (refreshBtn) {
-                refreshBtn.addEventListener('click', () => {
-                    if (!this.isExecuting) {
-                        this.refreshDevices();
-                    }
-                });
-            }
+  function clearLogs() {
+    el.logOutput.innerHTML = '<div class="log-empty">Logs cleared.</div>';
+  }
 
-            const refreshUsbBtn = document.getElementById('refreshUsbDevicesBtn');
-            if (refreshUsbBtn) {
-                refreshUsbBtn.addEventListener('click', () => this.refreshDevices(refreshUsbBtn));
-            }
-
-            const setScrcpyPathBtn = document.getElementById('setScrcpyPathBtn');
-            if (setScrcpyPathBtn) {
-                setScrcpyPathBtn.addEventListener('click', () => {
-                    this.sendMessage('setScrcpyPath', {});
-                });
-            }
-
-            const stopMirrorBtn = document.getElementById('stopMirrorBtn');
-            if (stopMirrorBtn) {
-                stopMirrorBtn.addEventListener('click', () => {
-                    this.stopMirroring();
-                });
-            }
-
-            this.bindDeviceActions('usbDevicesList');
-            this.bindDeviceActions('networkDevicesList');
-            this.bindDeviceActions('devicesList');
-            this.bindPairingCard();
-            this.initWorkflowModal();
-            this.initFlavorsModal();
-            this.initAppIdentityModal?.();
-            this.initProxyModal();
-            this.initRecording();
-            this.initAgentScaffoldModal();
-            this.initCompatDoctorModal();
-            this.initSigningKeyModal();
-            this.initAssetAssistant();
-            this.initCodeCleanup();
-            this.initPermissionManager();
-            this.initAppStateWiper();
-            this.initDeepLinkStudio();
-            this.initLocalhostBridge();
-            this.initMirrorSetupModal();
-            this.initMcpModal();
-            this.initStorageInspector?.();
-            this.initDebugOverlays?.();
-            this.initMockGps?.();
-            this.initApkSize?.();
-            this.initPubHealth?.();
-            this.initBuildRunner?.();
-            this.initIconSplash?.();
-            this.initDeviceEnvironment?.();
-            this.initLocalization?.();
-            this.initSslDoctor?.();
-            this.initPanelNav?.();
-            this.initModalController?.();
-            this.bindActiveDeviceSwitch?.();
-
-            const setupGuideBtn = document.querySelector('button[onclick*="showTroubleshootingGuide"]');
-            if (setupGuideBtn) {
-                setupGuideBtn.removeAttribute('onclick');
-                setupGuideBtn.addEventListener('click', () => this.showTroubleshootingGuide());
-            }
-
-            // Wire every command row to the extension host.
-            const commandButtons = document.querySelectorAll('button[onclick*="airFlutter.executeFlutterCommand"]');
-            commandButtons.forEach(button => {
-                const onclickAttr = button.getAttribute('onclick');
-                if (!onclickAttr) {
-                    return;
-                }
-                const match = onclickAttr.match(/airFlutter\.executeFlutterCommand\('([^']+)'\)/);
-                if (!match || !match[1]) {
-                    return;
-                }
-                const commandId = match[1];
-                button.dataset.command = commandId;
-                button.removeAttribute('onclick');
-                button.addEventListener('click', () => this.executeFlutterCommand(commandId));
-            });
-
-            const clearStatusBtn = document.getElementById('clearStatusBtn');
-            if (clearStatusBtn) {
-                clearStatusBtn.addEventListener('click', () => this.clearStatusMessages());
-            }
-        } catch (error) {
-            console.error('❌ Error initializing event listeners:', error);
-        }
+  function setBusy(btn, busy, busyLabel) {
+    if (!btn) return;
+    if (busy) {
+      if (!btn.dataset.origHtml) {
+        btn.dataset.origHtml = btn.innerHTML;
+      }
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      if (busyLabel) {
+        btn.innerHTML = '<span class="spinner"></span> ' + busyLabel;
+      }
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('is-busy');
+      if (btn.dataset.origHtml) {
+        btn.innerHTML = btn.dataset.origHtml;
+      }
     }
+  }
 
-    refreshDevices(triggerButton) {
-        const refreshBtn = triggerButton || document.getElementById('refreshDevicesBtn');
-        if (!refreshBtn) {
-            return;
-        }
-        if (!refreshBtn.dataset.idleHtml) refreshBtn.dataset.idleHtml = refreshBtn.innerHTML;
-        refreshBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span>';
-        refreshBtn.disabled = true;
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-        this.sendMessage('refreshDevices', {});
+  function startDeviceRename(identity, currentName) {
+    editingDeviceIdentity = identity;
+    editingDeviceDraft = currentName || '';
+    renderDevices();
+    renderNetworkDevices();
+    const input = document.querySelector('.device-rename-input');
+    if (input) {
+      input.focus();
+      input.select();
     }
+  }
 
-    executeFlutterCommand(commandId) {
-        if (this.isExecuting) {
-            console.log('Command already executing, skipping:', commandId);
-            return;
-        }
+  function commitDeviceRename(identity, value) {
+    editingDeviceIdentity = null;
+    editingDeviceDraft = '';
+    post('renameDevice', { identity, alias: String(value || '').trim() });
+    renderDevices();
+    renderNetworkDevices();
+  }
 
-        this.isExecuting = true;
-        console.log('Executing Flutter command:', commandId);
+  function cancelDeviceRename() {
+    editingDeviceIdentity = null;
+    editingDeviceDraft = '';
+    renderDevices();
+    renderNetworkDevices();
+  }
 
-        this.addStatusMessage(`Executing Flutter command: ${commandId}`, 'info');
-        this.sendMessage('runFlutterCommand', { commandId });
-
-        let buttons = Array.from(document.querySelectorAll(`[data-command="${commandId}"]`));
-        if (buttons.length === 0) {
-            buttons = Array.from(document.querySelectorAll('button')).filter(btn => {
-                const onclick = btn.getAttribute('onclick');
-                return onclick && onclick.includes(`executeFlutterCommand('${commandId}')`);
-            });
-        }
-
-        buttons.forEach(button => {
-            if (!button.dataset.idleHtml) button.dataset.idleHtml = button.innerHTML;
-            button.classList.add('is-running');
-            button.disabled = true;
-        });
+  function buildDeviceMeta(d, extraParts = []) {
+    const parts = [];
+    if (d.alias && d.model && d.model !== d.alias) {
+      parts.push(d.model);
     }
-
-    updateDevicesList(devices) {
-        const devicesList = document.getElementById('devicesList');
-        if (!devicesList) {
-            return;
-        }
-
-        if (!devices || devices.length === 0) {
-            devicesList.innerHTML = `
-                <p class="empty"><i class="fas fa-mobile-screen"></i><span>No device connected</span></p>
-            `;
-            if (this.updateDeepLinkDevices) this.updateDeepLinkDevices([]);
-            return;
-        }
-
-        devicesList.innerHTML = devices.map(device => {
-            const offline = device.status !== 'online' ? 'disabled' : '';
-            const controlsActiveMirror = this.mirroringState.isMirroring && this.mirroringState.serial === device.id;
-            const shouldTurnDisplayOff = controlsActiveMirror && !this.mirroringState.displayOff;
-            const displayAction = controlsActiveMirror ? 'toggle-display' : 'wake';
-            const displayTitle = shouldTurnDisplayOff ? 'Turn display off' : 'Wake screen';
-            const displayDescription = shouldTurnDisplayOff ? 'Keep mirror running' : 'Turn this display on';
-            const isArmed = this.isDisconnectArmed(device.id);
-            return `
-            <div class="device">
-                <div class="device-row">
-                    <span class="dot ${device.status}" aria-hidden="true"></span>
-                    <div class="device-id">
-                        <h4>${this.escapeHtml(device.name)}${device.transport === 'emulator' ? '<span class="device-kind-badge">Emulator</span>' : ''}</h4>
-                        <span class="mono">${this.escapeHtml(device.id)} · ${this.escapeHtml(device.transport)}</span>
-                        <span class="device-state ${device.status}">${device.status}</span>
-                    </div>
-                    <div class="device-actions">
-                        <button class="icon-btn icon-btn-danger${isArmed ? ' is-armed' : ''}" data-device-action="disconnect" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" title="${isArmed ? 'Click again to confirm — you will need USB to reconnect' : 'Disconnect'}" aria-label="${isArmed ? 'Confirm disconnect' : 'Disconnect'}" ${device.transport !== 'wireless' ? 'disabled' : ''}>
-                            <i class="fas fa-unlink"></i>
-                        </button>
-                        <button class="btn btn-quiet btn-xs" type="button" data-device-action="disconnect" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" ${device.transport !== 'wireless' ? 'disabled' : ''}>${isArmed ? 'Confirm disconnect' : 'Disconnect'}</button>
-                    </div>
-                </div>
-                <div class="device-mirror">
-                    <button class="mirror-btn" data-device-action="mirror" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" title="Standard mirroring: Display on PC & phone" ${offline}>
-                        <span class="mirror-btn-title">Mirror</span>
-                        <span class="mirror-btn-desc">Display on PC & phone</span>
-                    </button>
-                    <button class="mirror-btn" data-device-action="mirror-keys" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" title="Eco mode: Phone dark, keyboard active" ${offline}>
-                        <span class="mirror-btn-title">Screen Off + Keys</span>
-                        <span class="mirror-btn-desc">Phone dark, keyboard active</span>
-                    </button>
-                    <button class="mirror-btn" data-display-power-control data-device-online="${device.status === 'online'}" data-device-action="${displayAction}" data-device-id="${this.escapeHtml(device.id)}" title="${displayTitle}" ${offline}>
-                        <span class="mirror-btn-title">${displayTitle}</span>
-                        <span class="mirror-btn-desc">${displayDescription}</span>
-                    </button>
-                </div>
-            </div>
-        `;
-        }).join('');
-        if (this.updateDeepLinkDevices) this.updateDeepLinkDevices(devices);
+    const addr = d.endpoint || (d.ip && d.port ? `${d.ip}:${d.port}` : d.id || '');
+    if (addr) {
+      parts.push(addr);
     }
-
-    updateUsbDevicesList(devices) {
-        const devicesList = document.getElementById('usbDevicesList');
-        if (!devicesList) {
-            return;
-        }
-
-        if (!devices || devices.length === 0) {
-            devicesList.innerHTML = `
-                <p class="empty"><i class="fas fa-usb"></i><span>No USB device attached</span></p>
-            `;
-            return;
-        }
-
-        devicesList.innerHTML = devices.map(device => `
-            <div class="device">
-                <div class="device-id">
-                    <h4>${this.escapeHtml(device.name)}</h4>
-                    <span class="mono">${this.escapeHtml(device.id)}</span>
-                </div>
-                <button class="btn btn-primary btn-block" data-device-action="connect-usb" data-device-id="${this.escapeHtml(device.id)}" ${device.status !== 'online' ? 'disabled' : ''}>
-                    <i class="fas fa-wifi"></i> ${device.status === 'unauthorized' ? 'Authorize on phone' : 'Connect wirelessly'}
-                </button>
-            </div>
-        `).join('');
+    for (const item of extraParts) {
+      if (item) {
+        parts.push(item);
+      }
     }
+    return parts.join(' \u00B7 ');
+  }
 
-    updateNetworkDevicesList(devices, note, connectedCount = 0) {
-        const devicesList = document.getElementById('networkDevicesList');
-        if (!devicesList) {
-            return;
-        }
-
-        // A missing tool is a note in the section, never a dead refresh.
-        const noteHtml = note
-            ? `<p class="device-note"><i class="fas fa-circle-info"></i><span>${this.escapeHtml(note)}</span>
-                 <button class="btn btn-quiet btn-xs" type="button" data-device-action="setup-guide">Setup guide</button></p>`
-            : '';
-
-        if (!devices || devices.length === 0) {
-            // A connected phone is deliberately not repeated here. Saying where it went
-            // matters more than the empty state looking tidy.
-            const connectedHint = connectedCount > 0
-                ? `<p class="device-hint">${connectedCount === 1 ? 'Your connected device is shown in Connected above.' : `Your ${connectedCount} connected devices are shown in Connected above.`}</p>`
-                : '';
-            devicesList.innerHTML = noteHtml + `
-                <p class="empty"><i class="fas fa-wifi"></i><span>No device found on this network</span></p>
-                ${connectedHint}
-                <p class="device-hint">Nothing remembered yet. A phone you connect to is kept here for next time.</p>
-            `;
-            return;
-        }
-
-        const stateLabel = (state) => {
-            if (state === 'device') { return 'authorised'; }
-            if (state === 'unauthorized') { return 'not authorised'; }
-            if (state === 'offline') { return 'offline'; }
-            return 'adb state unknown';
-        };
-
-        devicesList.innerHTML = devices.map(device => {
-            const address = device.ip
-                ? device.ip + (device.port ? ':' + device.port : '')
-                : device.endpoint;
-            const facts = [];
-            if (device.vendor) { facts.push(this.escapeHtml(device.vendor)); }
-            if (device.mac) { facts.push(this.escapeHtml(device.mac)); }
-            if (device.adbState) { facts.push(stateLabel(device.adbState)); }
-            const badge = device.lastConnected
-                ? '<span class="ff-pill ff-pill-accent">Last used</span>'
-                : '';
-            // A row the network is not advertising right now, kept because we have
-            // connected to this phone before. Say so, so it never looks live.
-            const rememberedBadge = device.remembered
-                ? '<span class="ff-pill">Remembered</span>'
-                : '';
-            // Forget is offered only on a remembered row, and the host refuses to drop a
-            // live connection, so this can never cut off a phone that is working.
-            const forgetButton = device.remembered
-                ? `<button class="btn btn-quiet btn-xs" type="button" data-device-action="forget" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}">Forget</button>`
-                : '';
-            return `
-            <div class="device">
-                <div class="device-id">
-                    <h4>${this.escapeHtml(device.name)}${badge}${rememberedBadge}</h4>
-                    <span class="mono">${this.escapeHtml(address)}</span>
-                    ${facts.length ? `<span class="device-facts">${facts.join(' \u00b7 ')}</span>` : ''}
-                </div>
-                <button class="btn btn-primary btn-block" data-device-action="connect-network" data-device-endpoint="${this.escapeHtml(device.endpoint)}">
-                    <i class="fas fa-link"></i> Connect
-                </button>
-                ${forgetButton}
-            </div>
-        `;
-        }).join('');
+  function renderRenameControl(identity, currentLabel) {
+    if (!identity) {
+      return '';
     }
+    return `<button class="icon-btn rename-device-btn" data-action="rename-device" data-identity="${escapeHtml(
+      identity,
+    )}" data-current="${escapeHtml(currentLabel)}" title="Rename device" aria-label="Rename device">\u270E</button>`;
+  }
 
-    bindDeviceActions(containerId) {
-        const container = document.getElementById(containerId);
-        if (!container) {
-            return;
-        }
+  function renderInlineRenameInput(identity, currentValue) {
+    return `<input type="text" class="device-rename-input" data-identity="${escapeHtml(
+      identity,
+    )}" value="${escapeHtml(currentValue)}" placeholder="Device name (empty to reset)" aria-label="Device custom name" />`;
+  }
 
-        container.addEventListener('click', event => {
-            const button = event.target.closest('button[data-device-action]');
-            if (!button || button.disabled) {
-                return;
-            }
-
-            const deviceId = button.dataset.deviceId;
-            const endpoint = button.dataset.deviceEndpoint;
-            const action = button.dataset.deviceAction;
-
-            if (action === 'forget') {
-                this.sendMessage('forgetDevice', { deviceId });
-            } else if (action === 'connect-usb') {
-                button.disabled = true;
-                button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Connecting…';
-                this.sendMessage('connectUsbDevice', { deviceId });
-            } else if (action === 'mirror') {
-                this.openMirrorSetup(deviceId, button.dataset.deviceName, 'screen');
-            } else if (action === 'mirror-off') {
-                this.openMirrorSetup(deviceId, button.dataset.deviceName, 'screen-off');
-            } else if (action === 'mirror-keys') {
-                this.openMirrorSetup(deviceId, button.dataset.deviceName, 'keyboard');
-            } else if (action === 'wake') {
-                button.disabled = true;
-                button.innerHTML = '<span class="af-spinner af-spinner-sm"></span>';
-                this.sendMessage('wakeDevice', { deviceId });
-                this.addStatusMessage(`Waking screen: ${deviceId}`, 'info');
-                setTimeout(() => { button.disabled = false; button.innerHTML = '<span class="mirror-btn-title">Wake screen</span>'; }, 1500);
-            } else if (action === 'toggle-display') {
-                button.disabled = true;
-                button.innerHTML = '<span class="af-spinner af-spinner-sm"></span>';
-                this.sendMessage('toggleMirrorDisplay', { deviceId });
-                this.addStatusMessage(
-                    this.mirroringState.displayOff ? `Waking screen: ${deviceId}` : `Turning display off: ${deviceId}`,
-                    'info'
-                );
-            } else if (action === 'mirror-virtual') {
-                this.sendMessage('mirrorDevice', { deviceId, mode: 'virtual-display' });
-            } else if (action === 'disconnect') {
-                // Losing wireless ADB is the failure this product exists to
-                // prevent, so make it a two-click action rather than one. The
-                // armed state is keyed by device id and survives the list
-                // re-render that device polling performs.
-                const deviceName = button.dataset.deviceName || deviceId;
-                if (!this.isDisconnectArmed(deviceId)) {
-                    this.armDisconnect(deviceId, deviceName);
-                    button.innerHTML = '<span class="mirror-btn-title">Confirm</span>';
-                    button.classList.add('is-armed');
-                    button.setAttribute('aria-label', 'Confirm disconnect');
-                    button.setAttribute('title', 'Click again to confirm — you will need USB to reconnect');
-                    this.addStatusMessage(`Click again to disconnect ${deviceName} — you'll need USB to reconnect.`, 'warn');
-                    return;
-                }
-                this.disarmDisconnect(deviceId);
-                button.disabled = true;
-                button.innerHTML = '<span class="af-spinner af-spinner-sm"></span>';
-                this.sendMessage('disconnectDevice', { deviceId });
-                this.addStatusMessage(`Disconnecting device: ${deviceId}`, 'info');
-            } else if (action === 'connect-network') {
-                button.disabled = true;
-                button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Connecting…';
-                this.sendMessage('connectNetworkDevice', { endpoint });
-            } else if (action === 'setup-guide') {
-                if (typeof window.showTroubleshootingGuide === 'function') {
-                    window.showTroubleshootingGuide();
-                }
-            }
-        });
-    }
-
-    escapeHtml(value) {
-        return String(value ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
-
-    showTroubleshootingGuide() {
-        this.sendMessage('showTroubleshootingGuide', {});
-        this.addStatusMessage('Opening device setup guide', 'info');
-    }
-
-    stopMirroring() {
-        const stopMirrorBtn = document.getElementById('stopMirrorBtn');
-        if (stopMirrorBtn) {
-            stopMirrorBtn.disabled = true;
-            stopMirrorBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Stopping…';
-        }
-        this.sendMessage('stopMirroring', {});
-        this.addStatusMessage('Stopping screen mirroring…', 'info');
-    }
-
-    updateMirroringState(state) {
-        this.mirroringState = {
-            isMirroring: Boolean(state && state.isMirroring),
-            displayOff: Boolean(state && state.displayOff),
-            serial: state && state.serial ? state.serial : null
-        };
-        this.isMirroring = this.mirroringState.isMirroring;
-        const stopMirrorBtn = document.getElementById('stopMirrorBtn');
-        if (stopMirrorBtn) {
-            if (this.isMirroring) {
-                stopMirrorBtn.classList.remove('btn-quiet');
-                stopMirrorBtn.classList.add('btn-danger', 'is-active-mirror');
-                stopMirrorBtn.innerHTML = '<i class="fas fa-stop"></i> Stop Mirroring (Active)';
-                stopMirrorBtn.disabled = false;
-                stopMirrorBtn.title = 'Active screen mirroring session. Click to stop.';
-            } else {
-                stopMirrorBtn.classList.add('btn-quiet');
-                stopMirrorBtn.classList.remove('btn-danger', 'is-active-mirror');
-                stopMirrorBtn.innerHTML = '<i class="fas fa-stop"></i> Stop mirroring';
-                stopMirrorBtn.disabled = true;
-                stopMirrorBtn.title = 'No active screen mirroring session';
-            }
-        }
-
-        document.querySelectorAll('#devicesList button[data-display-power-control]').forEach(button => {
-            const title = button.querySelector('.mirror-btn-title');
-            const description = button.querySelector('.mirror-btn-desc');
-            if (!title || !description) {
-                return;
-            }
-            const controlsActiveMirror = this.mirroringState.isMirroring &&
-                button.dataset.deviceId === this.mirroringState.serial;
-            const shouldTurnOff = controlsActiveMirror && !this.mirroringState.displayOff;
-            button.dataset.deviceAction = controlsActiveMirror ? 'toggle-display' : 'wake';
-            button.title = shouldTurnOff ? 'Turn display off' : 'Wake screen';
-            title.textContent = shouldTurnOff ? 'Turn display off' : 'Wake screen';
-            description.textContent = shouldTurnOff ? 'Keep mirror running' : 'Turn this display on';
-            button.disabled = button.dataset.deviceOnline !== 'true';
-        });
-    }
-
-    // Status log
-    addStatusMessage(message, type = 'info') {
-        const statusContainer = document.getElementById('statusMessages');
-        if (!statusContainer) {
-            return;
-        }
-
-        const levels = {
-            info: { tag: 'INFO', className: 'log-info' },
-            success: { tag: 'OK', className: 'log-success' },
-            warning: { tag: 'WARN', className: 'log-warning' },
-            error: { tag: 'ERR', className: 'log-error' }
-        };
-        const level = levels[type] || levels.info;
-        const timestamp = new Date().toLocaleTimeString([], { hour12: false });
-        const text = String(message ?? '').replace(/^[\p{Extended_Pictographic}\u200d\ufe0f]+\s*/u, '');
-
-        const placeholder = statusContainer.querySelector('.log-empty');
-        if (placeholder) {
-            placeholder.remove();
-        }
-
-        const statusLine = document.createElement('div');
-        statusLine.className = `log-line ${level.className}`;
-        statusLine.innerHTML = `
-            <span class="log-time">${this.escapeHtml(timestamp)}</span>
-            <span class="log-tag">${level.tag}</span>
-            <span class="log-text">${this.escapeHtml(text)}</span>
-        `;
-
-        statusContainer.appendChild(statusLine);
-        statusContainer.scrollTop = statusContainer.scrollHeight;
-
-        if (statusContainer.children.length > 60) {
-            statusContainer.removeChild(statusContainer.firstChild);
-        }
-    }
-
-    clearStatusMessages() {
-        const statusContainer = document.getElementById('statusMessages');
-        if (!statusContainer) {
-            return;
-        }
-        statusContainer.innerHTML = '<p class="log-empty">Log cleared</p>';
-    }
-
-    sendMessage(command, data) {
-        try {
-            if (window.vscode) {
-                window.vscode.postMessage({
-                    command: command,
-                    ...data
-                });
-            } else {
-                console.log('VSCode message (FALLBACK):', { command, ...data });
-                this.addStatusMessage('Running without the extension host', 'warning');
-            }
-        } catch (error) {
-            console.error('❌ Error sending message to extension:', error);
-            this.addStatusMessage(`Failed to send message: ${error.message}`, 'error');
-        }
-    }
-
-    initializeToasts() {
-        document.querySelectorAll('.toast').forEach(toast => {
-            const closeButton = toast.querySelector('[data-toast-close], .toast-close');
-            if (closeButton) {
-                closeButton.addEventListener('click', () => toast.classList.remove('is-visible'));
-            }
-        });
-    }
-
-    showToast(message, type = 'success') {
-        const isError = type === 'error';
-        const toast = document.getElementById(isError ? 'errorToast' : 'successToast');
-        const body = document.getElementById(isError ? 'errorToastBody' : 'successToastBody');
-        if (!toast || !body) {
-            return;
-        }
-
-        body.textContent = message;
-        toast.classList.add('is-visible');
-
-        clearTimeout(this.toastTimer);
-        this.toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 4200);
-    }
-
-    // Two-click confirmation for a destructive action. The first click arms the
-    // button (relabelled with the consequence), the second performs it; the arm
-    // expires after a few seconds. Returns true when the action should run now.
-    armDestructiveAction(button, armedHtml, idleHtml, windowMs = 4000) {
-        if (!button) return false;
-        if (button.dataset.armed === 'true') {
-            clearTimeout(Number(button.dataset.armTimer));
-            delete button.dataset.armed;
-            return true;
-        }
-        button.dataset.armed = 'true';
-        const idle = idleHtml || button.innerHTML;
-        if (!button.dataset.armIdleLabel) {
-            button.dataset.armIdleLabel = button.getAttribute('aria-label') || '';
-            button.dataset.armIdleTitle = button.getAttribute('title') || '';
-        }
-        button.innerHTML = armedHtml;
-        button.classList.add('is-armed');
-        // The accessible name must carry the consequence at the confirm step,
-        // not just the visible label.
-        button.setAttribute('aria-label', 'Confirm action');
-        button.setAttribute('title', 'Click again to confirm');
-        const timer = setTimeout(() => {
-            if (button.dataset.armed === 'true') {
-                delete button.dataset.armed;
-                button.innerHTML = idle;
-                button.classList.remove('is-armed');
-                if (button.dataset.armIdleLabel) button.setAttribute('aria-label', button.dataset.armIdleLabel);
-                if (button.dataset.armIdleTitle) button.setAttribute('title', button.dataset.armIdleTitle);
-            }
-        }, windowMs);
-        button.dataset.armTimer = String(timer);
-        return false;
-    }
-
-    // Device-keyed arm state for the disconnect control. Keying by device id
-    // (not by DOM node) means the arm survives the full list re-render that
-    // device polling performs every few seconds.
-    isDisconnectArmed(deviceId) {
-        return this.armedDisconnect && this.armedDisconnect.id === deviceId && Date.now() < this.armedDisconnect.until;
-    }
-
-    armDisconnect(deviceId, deviceName) {
-        this.armedDisconnect = { id: deviceId, name: deviceName, until: Date.now() + 5000 };
-        clearTimeout(this.armedDisconnectTimer);
-        this.armedDisconnectTimer = setTimeout(() => {
-            this.armedDisconnect = null;
-            // Re-render so the button returns to its idle look if still visible.
-            const list = document.getElementById('devicesList');
-            const button = list && list.querySelector(`[data-device-action="disconnect"][data-device-id="${deviceId}"]`);
-            if (button) {
-                button.classList.remove('is-armed');
-                button.setAttribute('aria-label', 'Disconnect');
-                button.setAttribute('title', 'Disconnect');
-            }
-        }, 5000);
-    }
-
-    disarmDisconnect(deviceId) {
-        if (deviceId && this.armedDisconnect && this.armedDisconnect.id !== deviceId) return;
-        this.armedDisconnect = null;
-        clearTimeout(this.armedDisconnectTimer);
-    }
-
-    bindPairingCard() {
-        const button = document.getElementById('pairDeviceBtn');
-        if (!button || button.dataset.bound === '1') {
-            return;
-        }
-        button.dataset.bound = '1';
-        button.addEventListener('click', () => {
-            const value = (id) => (document.getElementById(id)?.value || '').trim();
-            const line = document.getElementById('pairStatusLine');
-            if (line) {
-                line.className = 'pair-status is-busy';
-                line.textContent = 'Pairing… this can take a few seconds.';
-            }
-            button.disabled = true;
-            button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Pairing…';
-            // The host reports on every path it can see. If it never reports at
-            // all - a hung adb, a host that threw before its own catch - this is
-            // what gets the button out of the spinner. Nothing on this panel may
-            // stay in a loading state because a message never arrived.
-            clearTimeout(this.pairWatchdog);
-            this.pairWatchdog = setTimeout(() => {
-                this.renderPairResult({
-                    ok: false,
-                    message: 'Nothing came back from the pairing command within 90 seconds. It is either still running or it stopped without reporting. Open Wireless debugging > Pair device with pairing code again for a fresh port and code, then retry; if it keeps happening, run adb kill-server once and try again.'
-                });
-            }, 90000);
-            this.sendMessage('pairDevice', {
-                host: value('pairHostInput'),
-                port: value('pairPortInput'),
-                code: value('pairCodeInput'),
-                connectPort: value('pairConnectPortInput')
-            });
-        });
-    }
-
-    // Pairing is two commands and a port hunt, not one call. Without this the
-    // line said "Pairing… this can take a few seconds" for the whole 30 to 80
-    // seconds, which reads as a hang even when every step is working.
-    renderPairProgress(message) {
-        const line = document.getElementById('pairStatusLine');
-        if (!line || !message || !message.message) {
-            return;
-        }
-        line.className = 'pair-status is-busy';
-        line.textContent = message.message;
-    }
-
-    renderPairResult(message) {
-        clearTimeout(this.pairWatchdog);
-        this.pairWatchdog = null;
-        const button = document.getElementById('pairDeviceBtn');
-        if (button) {
-            button.disabled = false;
-            button.innerHTML = '<i class="fas fa-link"></i> Pair and connect';
-        }
-        const line = document.getElementById('pairStatusLine');
-        if (!line) {
-            return;
-        }
-        line.className = 'pair-status ' + (message.ok ? 'is-ok' : 'is-error');
-        line.textContent = message.message || '';
-        // Keep the endpoint on the line so the device-list refresh can retire the
-        // sentence the moment that device stops being connected.
-        if (message.ok && message.endpoint) {
-            line.dataset.endpoint = message.endpoint;
-        } else {
-            delete line.dataset.endpoint;
-        }
-    }
-
-    // The status line describes a moment. The device list is the truth, so every
-    // refresh tells this line which devices are still connected; when the one it
-    // names has gone, the line says so instead of repeating an old success.
-    syncPairStatus(connected) {
-        const line = document.getElementById('pairStatusLine');
-        if (!line || !line.dataset.endpoint) {
-            return;
-        }
-        const endpoint = line.dataset.endpoint;
-        const list = Array.isArray(connected) ? connected : [];
-        if (list.indexOf(endpoint) !== -1) {
-            return;
-        }
-        delete line.dataset.endpoint;
-        line.className = 'pair-status';
-        line.textContent = endpoint + ' is not connected any more. Pair it again, or use Connect under On this network.';
-    }
-
-    // The active device is the one every command goes to. One chip per connected
-    // phone, the chosen one marked, so two phones on one desk are never a guess.
-    renderActiveDevice(devices, activeId) {
-        if (Array.isArray(devices)) {
-            this.lastDeviceList = devices;
-        }
-        const list = this.lastDeviceList || [];
-        const row = document.getElementById('activeDeviceRow');
-        const pill = document.getElementById('activeDeviceCount');
-        if (pill) {
-            pill.textContent = list.length ? list.length + ' connected' : 'None';
-        }
-        if (!row) {
-            return;
-        }
-        row.textContent = '';
-        if (!list.length) {
-            const empty = document.createElement('p');
-            empty.className = 'empty';
-            empty.textContent = 'Connect or pair a phone and it becomes the active device.';
-            row.appendChild(empty);
-            return;
-        }
-        list.forEach(device => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'active-device-chip' + (device.id === activeId ? ' is-active' : '');
-            chip.dataset.deviceId = device.id;
-            chip.textContent = device.name || device.id;
-            chip.setAttribute('title', device.id);
-            chip.addEventListener('click', () => {
-                this.sendMessage('setActiveDevice', { id: device.id });
-            });
-            row.appendChild(chip);
-        });
-    }
-
-    // Switching the active phone while a mirror runs is the one switch that needs a
-    // word from the user: the mirror would keep showing the old phone.
-    showActiveDeviceSwitch(data) {
-        const modal = document.getElementById('activeDeviceSwitchModal');
-        if (!modal) {
-            return;
-        }
-        this.pendingActiveDevice = data && data.id;
-        const text = document.getElementById('activeDeviceSwitchText');
-        if (text) {
-            text.textContent = (data.name || data.id) + ' is not the phone being mirrored. Switching stops the mirror on ' + data.mirroring + '.';
-        }
-        modal.hidden = false;
-    }
-
-    hideActiveDeviceSwitch() {
-        const modal = document.getElementById('activeDeviceSwitchModal');
-        if (modal) {
-            modal.hidden = true;
-        }
-        this.pendingActiveDevice = null;
-    }
-
-    confirmActiveDeviceSwitch() {
-        const id = this.pendingActiveDevice;
-        this.hideActiveDeviceSwitch();
-        if (id) {
-            this.sendMessage('setActiveDevice', { id, force: true });
-        }
-    }
-
-    bindActiveDeviceSwitch() {
-        const modal = document.getElementById('activeDeviceSwitchModal');
-        if (!modal || modal.dataset.bound === '1') {
-            return;
-        }
-        modal.dataset.bound = '1';
-        document.getElementById('activeDeviceSwitchConfirmBtn')?.addEventListener('click', () => this.confirmActiveDeviceSwitch());
-        document.getElementById('activeDeviceSwitchCancelBtn')?.addEventListener('click', () => this.hideActiveDeviceSwitch());
-        document.getElementById('activeDeviceSwitchCloseBtn')?.addEventListener('click', () => this.hideActiveDeviceSwitch());
-    }
-
-    handleMessage(message) {
-        try {
-            // Let the per-tab Refresh button release its busy state on the
-            // reply that matches the tab it dispatched (if one is pending).
-            if (this.refreshBusyTab && typeof this.noteCommandReply === 'function') {
-                this.noteCommandReply(message.command);
-            }
-            this.dispatchHostMessage(message);
-        } catch (error) {
-            console.error('❌ Error handling message from extension:', error);
-        }
-    }
-
-    setOperationLoading(message) {
-        if (message.operation === 'initialLoad') {
-            this.setPanelInitialLoading(message.loading === true);
-            return;
-        }
-        const id = String(message.operationId || message.operation || 'operation');
-        if (message.loading) {
-            this.activeOperations.set(id, {
-                operation: message.operation,
-                target: message.target
-            });
-        } else {
-            this.activeOperations.delete(id);
-            this.resetOperationControl(message.operation, message.target);
-        }
-
-        const indicator = document.getElementById('globalOperationIndicator');
-        const label = document.getElementById('globalOperationLabel');
-        if (!indicator || !label) return;
-        const active = Array.from(this.activeOperations.values()).at(-1);
-        indicator.hidden = !active;
-        document.body.setAttribute('aria-busy', active ? 'true' : 'false');
-        if (active) label.textContent = this.operationLabel(active.operation, active.target);
-    }
-
-    setPanelInitialLoading(loading) {
-        const overlay = document.getElementById('panelInitialLoading');
-        const shell = document.querySelector('.ff-shell');
-        if (overlay) overlay.hidden = !loading;
-        if (shell) {
-            shell.toggleAttribute('inert', loading);
-            shell.inert = loading;
-        }
-        document.body.setAttribute('aria-busy', loading ? 'true' : 'false');
-    }
-
-    operationLabel(operation, target) {
-        const labels = {
-            openWorkflowModal: 'Opening workflow generator…',
-            selectWorkflowProject: 'Selecting Flutter project…',
-            openSigningKeyModal: 'Opening signing key tool…',
-            selectSigningKeyProject: 'Selecting Flutter project…',
-            openFlavorsModal: 'Detecting Flutter flavors…',
-            selectFlavorsProject: 'Selecting Flutter project…',
-            openProxyModal: 'Reading network settings…',
-            openAgentScaffoldModal: 'Opening agent scaffolder…',
-            selectAgentScaffoldProject: 'Selecting project directory…',
-            openCompatDoctorModal: 'Scanning compatibility…',
-            selectCompatProject: 'Selecting Flutter project…',
-            connectDevice: 'Connecting to device…',
-            refreshDevices: 'Refreshing devices…',
-            connectUsbDevice: 'Enabling wireless ADB…',
-            connectNetworkDevice: 'Connecting wirelessly…',
-            disconnectDevice: 'Disconnecting device…',
-            mirrorDevice: 'Starting screen mirroring…',
-            wakeDevice: 'Updating phone display…',
-            stopMirroring: 'Stopping screen mirroring…',
-            installApk: 'Installing APK…',
-            sendText: 'Sending text to phone…',
-            setScrcpyPath: 'Checking scrcpy…',
-            generateWorkflow: 'Generating workflow…',
-            createSigningKey: 'Creating signing key…',
-            detectFlavors: 'Detecting Flutter flavors…',
-            setupFlavors: 'Setting up Flutter flavors…',
-            runFlavor: 'Running Flutter flavor…',
-            buildFlavorApk: 'Building flavor APK…',
-            buildAllFlavors: 'Building all flavor APKs…',
-            getNetworkState: 'Reading network settings…',
-            setProxy: 'Applying HTTP proxy…',
-            clearProxy: 'Clearing HTTP proxy…',
-            setPrivateDns: 'Applying Private DNS…',
-            clearPrivateDns: 'Clearing Private DNS…',
-            toggleScreenRecording: 'Updating screen recording…',
-            generateAgentScaffold: 'Scaffolding AI agents…',
-            runCompatDoctorScan: 'Scanning compatibility…',
-            applyCompatUpgrades: 'Applying compatibility upgrades…',
-            applyCustomStack: 'Applying custom build stack…',
-            scanAssets: 'Scanning assets…',
-            scanAndSyncAssets: 'Scanning and syncing assets…',
-            generateAssetConstants: 'Generating asset constants…',
-            deleteUnusedAsset: 'Deleting asset and rescanning…',
-            runCodeCleanupScan: 'Analyzing code and packages…',
-            deleteUnusedDartFile: 'Deleting file and rescanning…',
-            loadAndroidPermissions: 'Reading Android permissions…',
-            addAndroidPermissions: 'Updating Android permissions…',
-            loadPermissions: 'Reading permissions…',
-            addPermissions: 'Updating permissions…',
-            clearAppCache: 'Clearing app cache…',
-            resetAppDatabases: 'Resetting app databases…',
-            factoryResetApp: 'Resetting app data…',
-            clearAllAppData: 'Clearing all app data…',
-            pickAppPackage: 'Loading app packages…',
-            dispatchDeepLink: 'Dispatching deep link…',
-            applyLocalhostBridge: 'Linking localhost port…',
-            refreshLocalhostBridge: 'Refreshing localhost ports…',
-            removeLocalhostBridge: 'Removing localhost port…',
-            removeAllLocalhostBridges: 'Removing localhost ports…'
-        };
-        if (operation === 'runFlutterCommand') {
-            const commands = {
-                runFlutterDoctor: 'Running Flutter Doctor…',
-                getPackages: 'Getting Flutter packages…',
-                upgradePackages: 'Upgrading Flutter packages…',
-                cleanProject: 'Cleaning Flutter project…',
-                runApp: 'Running Flutter app…',
-                buildAPK: 'Building APK…',
-                buildAAB: 'Building App Bundle…'
-            };
-            return commands[target] || 'Running Flutter command…';
-        }
-        return labels[operation] || 'Working…';
-    }
-
-    resetOperationControl(operation, target) {
-        if (operation === 'refreshDevices') {
-            ['refreshDevicesBtn', 'refreshUsbDevicesBtn'].forEach(id => {
-                const button = document.getElementById(id);
-                if (!button) return;
-                if (button.dataset.idleHtml) button.innerHTML = button.dataset.idleHtml;
-                button.disabled = false;
-            });
-        }
-        if (operation === 'runFlutterCommand') {
-            document.querySelectorAll(`[data-command="${target}"]`).forEach(button => {
-                if (button.dataset.idleHtml) button.innerHTML = button.dataset.idleHtml;
-                button.classList.remove('is-running');
-                button.disabled = false;
-            });
-            this.isExecuting = false;
-        }
-
-        const controls = {
-            generateWorkflow: ['generateWorkflowSubmitBtn', '<i class="fas fa-magic"></i> Generate Workflow'],
-            generateAgentScaffold: ['scaffoldSubmitBtn', '<i class="fas fa-robot"></i> Generate Agent(s)'],
-            setupFlavors: ['setupFlavorsBtn', '<i class="fas fa-wand-magic-sparkles"></i> Setup Flavors (dev, staging, prod)'],
-            buildFlavorApk: ['buildFlavorApkBtn', '<i class="fas fa-box"></i> Build APK'],
-            buildAllFlavors: ['buildAllFlavorsBtn', '<i class="fas fa-boxes-stacked"></i> Build All Flavors']
-        };
-        const control = controls[operation];
-        if (control) {
-            const button = document.getElementById(control[0]);
-            if (button) {
-                button.disabled = false;
-                button.innerHTML = control[1];
-            }
-        }
-    }
-
-}
-
-// Mix in submodule capabilities
-function mixinModule(targetClass, moduleClass) {
-    if (!moduleClass) return;
-    const proto = moduleClass.prototype || moduleClass;
-    for (const prop of Object.getOwnPropertyNames(proto)) {
-        if (prop !== 'constructor') {
-            targetClass.prototype[prop] = proto[prop];
-        }
-    }
-}
-
-mixinModule(AirFlutterWebview, window.AirFlutterWorkflowModule);
-mixinModule(AirFlutterWebview, window.AirFlutterFlavorsModule);
-mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityModule);
-mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityApplyModule);
-mixinModule(AirFlutterWebview, window.AirFlutterProxyModule);
-mixinModule(AirFlutterWebview, window.AirFlutterRecorderModule);
-mixinModule(AirFlutterWebview, window.AirFlutterAgentScaffoldModule);
-mixinModule(AirFlutterWebview, window.AirFlutterCompatDoctorModule);
-mixinModule(AirFlutterWebview, window.AirFlutterSigningKeyModule);
-mixinModule(AirFlutterWebview, window.AirFlutterAssetAssistantModule);
-mixinModule(AirFlutterWebview, window.AirFlutterCodeCleanupModule);
-mixinModule(AirFlutterWebview, window.AirFlutterPermissionManagerModule);
-mixinModule(AirFlutterWebview, window.AirFlutterAppStateModule);
-mixinModule(AirFlutterWebview, window.AirFlutterDeepLinkStudioModule);
-mixinModule(AirFlutterWebview, window.AirFlutterLocalhostBridgeModule);
-mixinModule(AirFlutterWebview, window.AirFlutterMirrorSetupModule);
-mixinModule(AirFlutterWebview, window.AirFlutterMcpModule);
-mixinModule(AirFlutterWebview, window.AirFlutterMcpCompanionModule);
-mixinModule(AirFlutterWebview, window.AirFlutterMcpWizardModule);
-mixinModule(AirFlutterWebview, window.AirFlutterStorageInspectorModule);
-mixinModule(AirFlutterWebview, window.AirFlutterDebugOverlaysModule);
-mixinModule(AirFlutterWebview, window.AirFlutterMockGpsModule);
-mixinModule(AirFlutterWebview, window.AirFlutterApkSizeModule);
-mixinModule(AirFlutterWebview, window.AirFlutterPubHealthModule);
-mixinModule(AirFlutterWebview, window.AirFlutterBuildRunnerModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashBindModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashConversionModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashPreviewModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashOptionsModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashDarkModeModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashTransformModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashInspectionModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashSourceModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashTransformStageModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashPreviewStageModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashGradientModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashExportModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashRecordModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashStudioModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashPaintModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashApplyModule);
-mixinModule(AirFlutterWebview, window.AirFlutterIconSplashSourceStageModule);
-mixinModule(AirFlutterWebview, window.AirFlutterDeviceEnvironmentModule);
-mixinModule(AirFlutterWebview, window.AirFlutterLocalizationModule);
-mixinModule(AirFlutterWebview, window.AirFlutterSslDoctorModule);
-mixinModule(AirFlutterWebview, window.AirFlutterPanelNavModule);
-mixinModule(AirFlutterWebview, window.AirFlutterModalController);
-mixinModule(AirFlutterWebview, window.AirFlutterHostDispatchModule);
-
-// Feature constructors request host data immediately, so receive replies before initialization begins.
-window.addEventListener('message', event => {
-    window.airFlutterApp?.handleMessage(event.data);
-});
-
-// The pairing card's outcome belongs next to the card, not only in the global
-// status strip, so a failed pair says what to do right where the fields are.
-window.addEventListener('message', event => {
-    if (event.data && event.data.command === 'pairResult') {
-        window.airFlutterApp?.renderPairResult?.(event.data);
-    }
-    if (event.data && event.data.command === 'pairProgress') {
-        window.airFlutterApp?.renderPairProgress?.(event.data);
-    }
-    if (event.data && event.data.command === 'pairStatusSync') {
-        window.airFlutterApp?.syncPairStatus?.(event.data.connected);
-    }
-    if (event.data && event.data.command === 'updateDevices') {
-        window.airFlutterApp?.renderActiveDevice?.(event.data.devices, event.data.activeId);
-    }
-    if (event.data && event.data.command === 'activeDeviceChanged') {
-        window.airFlutterApp?.renderActiveDevice?.(null, event.data.id);
-    }
-    if (event.data && event.data.command === 'confirmActiveDeviceSwitch') {
-        window.airFlutterApp?.showActiveDeviceSwitch?.(event.data);
-    }
-});
-
-// Initialize the webview
-const airFlutter = new AirFlutterWebview();
-
-// The panel's inline script later replaces `window.airFlutter` with a small
-// bridge object, which would hide every method mixed into this instance.
-// Expose the real instance under a reserved name so the bridge (and any future
-// inline code) can delegate to the actual implementation.
-window.airFlutterApp = airFlutter;
-
-airFlutter.sendMessage('panelReady', {});
-
-// Hydration can post the device lists before these listeners exist, and a dropped
-// message leaves the panel showing its static markup until the user hits Refresh.
-// Ask again now that the handlers are attached.
-airFlutter.refreshDevices();
-
-// Refresh when the panel regains focus.
-window.addEventListener('focus', () => {
-    setTimeout(() => {
-        airFlutter.refreshDevices();
-    }, 500);
-});
-
-// Ctrl/Cmd + R refreshes the device list.
-document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+  function wireInlineRenameInput(container) {
+    if (!container) return;
+    const input = container.querySelector('.device-rename-input');
+    if (!input) return;
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
         e.preventDefault();
-        airFlutter.refreshDevices();
+        commitDeviceRename(input.dataset.identity, input.value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelDeviceRename();
+      }
+    });
+  }
+
+  function renderDevices() {
+    const devices = state.connectedDevices || [];
+    el.deviceCountBadge.textContent = String(devices.length);
+
+    if (devices.length === 0) {
+      el.devicesList.innerHTML =
+        '<div class="empty-state">No Android devices connected. Connect over Wi-Fi below or plug in USB.</div>';
+    } else {
+      el.devicesList.innerHTML = devices
+        .map((d) => {
+          const isSelected = d.selected;
+          const badgeClass =
+            d.type === 'wireless'
+              ? 'badge-wifi'
+              : d.type === 'usb'
+              ? 'badge-usb'
+              : d.type === 'emulator'
+              ? 'badge-emu'
+              : 'badge-other';
+          const badgeLabel =
+            d.type === 'wireless'
+              ? 'WI-FI'
+              : d.type === 'usb'
+              ? 'USB'
+              : d.type === 'emulator'
+              ? 'EMU'
+              : (d.platform || 'DEV').toUpperCase();
+          const isEditing = Boolean(d.identity) && editingDeviceIdentity === d.identity;
+          const currentLabel = d.alias || d.model || d.name;
+          const nameHtml = isEditing
+            ? renderInlineRenameInput(d.identity, editingDeviceDraft)
+            : `<div class="device-name">${escapeHtml(d.name)}</div>`;
+          const metaText = buildDeviceMeta(d);
+          return `
+            <div class="device-item ${isSelected ? 'selected' : ''}" data-device-id="${escapeHtml(d.id)}">
+              <span class="device-dot"></span>
+              <div class="device-info">
+                ${nameHtml}
+                <div class="device-meta">${escapeHtml(metaText)}</div>
+              </div>
+              ${renderRenameControl(d.identity, currentLabel)}
+              <span class="device-type-badge ${badgeClass}">${badgeLabel}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      el.devicesList.querySelectorAll('.device-item').forEach((node) => {
+        node.addEventListener('click', () => {
+          if (editingDeviceIdentity) return;
+          post('selectDevice', { deviceId: node.dataset.deviceId });
+        });
+      });
+
+      el.devicesList.querySelectorAll('[data-action="rename-device"]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          startDeviceRename(btn.dataset.identity, btn.dataset.current);
+        });
+      });
+
+      wireInlineRenameInput(el.devicesList);
     }
-});
+
+    const prev = el.deviceSelect.value;
+    el.deviceSelect.innerHTML =
+      devices.length === 0
+        ? '<option value="">No connected devices</option>'
+        : devices
+            .map(
+              (d) =>
+                `<option value="${escapeHtml(d.id)}" ${d.selected ? 'selected' : ''}>${escapeHtml(
+                  d.name,
+                )} (${escapeHtml(d.id)})</option>`,
+            )
+            .join('');
+    if (state.selectedDeviceId) {
+      el.deviceSelect.value = state.selectedDeviceId;
+    } else if (prev) {
+      el.deviceSelect.value = prev;
+    }
+  }
+
+  function renderNetworkDevices() {
+    if (!el.networkDevicesList) return;
+    const rows = state.networkDevices || [];
+    if (el.networkCountBadge) {
+      el.networkCountBadge.textContent = String(rows.length);
+    }
+    if (el.scanNetworkBtn) {
+      setBusy(el.scanNetworkBtn, Boolean(state.isDiscovering));
+    }
+
+    if (rows.length === 0) {
+      el.networkDevicesList.innerHTML = state.isDiscovering
+        ? '<div class="empty-state">Scanning local network for phones...</div>'
+        : '<div class="empty-state">No phones discovered yet. Enable Wireless Debugging on your phone or connect once via USB.</div>';
+      return;
+    }
+
+    el.networkDevicesList.innerHTML = rows
+      .map((d) => {
+        const isConnected = d.status === 'connected';
+        const isOnline = d.status === 'online';
+        const dotClass = isConnected
+          ? 'dot-connected'
+          : isOnline
+          ? 'dot-online'
+          : 'dot-remembered';
+        const statusLabel = isConnected ? 'Connected' : isOnline ? 'Online' : 'Saved';
+        const statusClass = isConnected
+          ? 'badge-connected'
+          : isOnline
+          ? 'badge-wifi'
+          : 'badge-other';
+
+        const actionBtn = isConnected
+          ? `<button class="btn btn-xs btn-secondary" data-action="disconnect" data-endpoint="${escapeHtml(
+              d.endpoint,
+            )}" title="Disconnect">Disconnect</button>`
+          : `<button class="btn btn-xs btn-primary" data-action="connect" data-ip="${escapeHtml(
+              d.ip,
+            )}" data-port="${d.port}" title="Connect wirelessly">Connect</button>`;
+
+        const autoBtn = d.remembered
+          ? `<button class="icon-btn ${d.autoReconnect ? 'is-pinned' : ''}" data-action="toggle-auto" data-identity="${escapeHtml(
+              d.identity,
+            )}" data-auto="${d.autoReconnect ? '1' : '0'}" title="${
+              d.autoReconnect ? 'Auto-reconnect ON (click to disable)' : 'Enable auto-reconnect'
+            }">\u26A1</button>`
+          : '';
+
+        const forgetBtn = d.remembered
+          ? `<button class="icon-btn" data-action="forget" data-identity="${escapeHtml(
+              d.identity,
+            )}" title="Forget device">\u2715</button>`
+          : '';
+
+        const isEditing = Boolean(d.identity) && editingDeviceIdentity === d.identity;
+        const currentLabel = d.alias || d.model || d.name;
+        const nameHtml = isEditing
+          ? renderInlineRenameInput(d.identity, editingDeviceDraft)
+          : `<div class="device-name">${escapeHtml(d.name)}</div>`;
+        const metaText = buildDeviceMeta(d, [statusLabel]);
+
+        return `
+          <div class="device-item network-device-item ${isConnected ? 'selected' : ''}">
+            <span class="device-dot ${dotClass}"></span>
+            <div class="device-info">
+              ${nameHtml}
+              <div class="device-meta">${escapeHtml(metaText)}</div>
+            </div>
+            <div class="network-device-actions">
+              ${actionBtn}
+              ${renderRenameControl(d.identity, currentLabel)}
+              ${autoBtn}
+              ${forgetBtn}
+            </div>
+            <span class="device-type-badge ${statusClass}">${statusLabel.toUpperCase()}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    el.networkDevicesList.querySelectorAll('[data-action="connect"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setBusy(btn, true, 'Connecting...');
+        post('connectNetworkDevice', {
+          ip: btn.dataset.ip,
+          port: Number(btn.dataset.port || 5555),
+        });
+      });
+    });
+
+    el.networkDevicesList.querySelectorAll('[data-action="disconnect"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        post('disconnectDevice', { endpoint: btn.dataset.endpoint });
+      });
+    });
+
+    el.networkDevicesList.querySelectorAll('[data-action="rename-device"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startDeviceRename(btn.dataset.identity, btn.dataset.current);
+      });
+    });
+
+    el.networkDevicesList.querySelectorAll('[data-action="toggle-auto"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = btn.dataset.auto !== '1';
+        post('toggleAutoReconnectDevice', {
+          identity: btn.dataset.identity,
+          autoReconnect: next,
+        });
+      });
+    });
+
+    el.networkDevicesList.querySelectorAll('[data-action="forget"]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        post('forgetRememberedDevice', { identity: btn.dataset.identity });
+      });
+    });
+
+    wireInlineRenameInput(el.networkDevicesList);
+  }
+
+  function renderProject() {
+    const projects = state.projects || [];
+    if (projects.length > 1) {
+      el.projectSelect.classList.remove('hidden');
+      el.projectSelect.innerHTML = projects
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.path)}" ${
+              state.project && p.path === state.project.path ? 'selected' : ''
+            }>${escapeHtml(p.name)}</option>`,
+        )
+        .join('');
+    } else {
+      el.projectSelect.classList.add('hidden');
+    }
+
+    if (state.project) {
+      el.projectName.textContent = state.project.name;
+      el.projectBadge.textContent = 'Flutter';
+      el.projectBadge.className = 'badge badge-ok';
+    } else {
+      el.projectName.textContent = 'No Flutter project';
+      el.projectBadge.textContent = 'Not detected';
+      el.projectBadge.className = 'badge badge-muted';
+    }
+  }
+
+  function renderToolchain() {
+    const tc = state.toolchain;
+    if (!tc) return;
+
+    if (tc.allInstalled) {
+      el.toolchainBadge.textContent = 'All Ready';
+      el.toolchainBadge.className = 'badge badge-ok';
+    } else {
+      el.toolchainBadge.textContent = `${tc.missingCount} Missing`;
+      el.toolchainBadge.className = 'badge badge-warn';
+    }
+
+    el.toolchainList.innerHTML = (tc.tools || [])
+      .map((t) => {
+        const statusCls = t.installed ? 'tc-ok' : 'tc-missing';
+        const statusIcon = t.installed ? '\u2713' : '!';
+        const versionStr = t.installed ? escapeHtml(t.version || 'Installed') : 'Not installed';
+        const actionHtml = t.installed
+          ? ''
+          : `<button class="btn btn-xs btn-primary tc-install-btn" data-tool="${escapeHtml(
+              t.id,
+            )}">${escapeHtml(t.installLabel || 'Install')}</button>`;
+        return `
+          <div class="tc-item ${statusCls}">
+            <span class="tc-icon">${statusIcon}</span>
+            <div class="tc-info">
+              <div class="tc-name">${escapeHtml(t.name)}</div>
+              <div class="tc-meta">${versionStr} &middot; ${escapeHtml(t.description)}</div>
+            </div>
+            ${actionHtml}
+          </div>
+        `;
+      })
+      .join('');
+
+    el.toolchainList.querySelectorAll('.tc-install-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        post('installTool', { toolId: btn.dataset.tool });
+      });
+    });
+  }
+
+  const appIdentityMod = mod.createAppIdentityModule
+    ? mod.createAppIdentityModule(createDeps())
+    : null;
+  const assetAssistantMod = mod.createAssetAssistantModule
+    ? mod.createAssetAssistantModule(createDeps())
+    : null;
+  const localizationMod = mod.createLocalizationModule
+    ? mod.createLocalizationModule(createDeps())
+    : null;
+  const pubHealthMod = mod.createPubHealthModule
+    ? mod.createPubHealthModule(createDeps())
+    : null;
+  const permissionManagerMod = mod.createPermissionManagerModule
+    ? mod.createPermissionManagerModule(createDeps())
+    : null;
+  const codeCleanupMod = mod.createCodeCleanupModule
+    ? mod.createCodeCleanupModule(createDeps())
+    : null;
+  const buildRunnerMod = mod.createBuildRunnerModule
+    ? mod.createBuildRunnerModule(createDeps())
+    : null;
+  const apkSizeMod = mod.createApkSizeModule ? mod.createApkSizeModule(createDeps()) : null;
+  const storageInspectorMod = mod.createStorageInspectorModule
+    ? mod.createStorageInspectorModule(createDeps())
+    : null;
+  const deviceEnvironmentMod = mod.createDeviceEnvironmentModule
+    ? mod.createDeviceEnvironmentModule(createDeps())
+    : null;
+  const proxyMod = mod.createProxyModule ? mod.createProxyModule(createDeps()) : null;
+  const flavorsMod = mod.createFlavorsModule ? mod.createFlavorsModule(createDeps()) : null;
+  const deepLinkStudioMod = mod.createDeepLinkStudioModule
+    ? mod.createDeepLinkStudioModule(createDeps())
+    : null;
+  const screenPowerMod = mod.createScreenPowerModule
+    ? mod.createScreenPowerModule(createDeps())
+    : null;
+  const workflowMod = mod.createWorkflowModule ? mod.createWorkflowModule(createDeps()) : null;
+  const mcpHubMod = mod.createMcpHubModule ? mod.createMcpHubModule(createDeps()) : null;
+  const debugOverlaysMod = mod.createDebugOverlaysModule
+    ? mod.createDebugOverlaysModule(createDeps())
+    : null;
+  const mockGpsMod = mod.createMockGpsModule ? mod.createMockGpsModule(createDeps()) : null;
+  const mirrorSetupMod = mod.createMirrorSetupModule
+    ? mod.createMirrorSetupModule(createDeps())
+    : null;
+  const compatDoctorMod = mod.createCompatDoctorModule
+    ? mod.createCompatDoctorModule(createDeps())
+    : null;
+  const signingKeyMod = mod.createSigningKeyModule
+    ? mod.createSigningKeyModule(createDeps())
+    : null;
+  const sslDoctorMod = mod.createSslDoctorModule
+    ? mod.createSslDoctorModule(createDeps())
+    : null;
+
+  function renderAppIdentity() {
+    if (appIdentityMod) appIdentityMod.render();
+  }
+
+  function renderAssets() {
+    if (assetAssistantMod) assetAssistantMod.render();
+  }
+
+  function renderLocalization() {
+    if (localizationMod) localizationMod.render();
+  }
+
+  function renderPubHealth() {
+    if (pubHealthMod) pubHealthMod.render();
+  }
+
+  function renderPermissions() {
+    if (permissionManagerMod) permissionManagerMod.render();
+  }
+
+  function renderCodeCleanup() {
+    if (codeCleanupMod) codeCleanupMod.render();
+  }
+
+  function renderBuildRunner() {
+    if (buildRunnerMod) buildRunnerMod.render();
+  }
+
+  function renderApkSize() {
+    if (apkSizeMod) apkSizeMod.render();
+  }
+
+  function renderStorageInspector() {
+    if (storageInspectorMod) storageInspectorMod.render();
+  }
+
+  function renderDeviceEnv() {
+    if (deviceEnvironmentMod) deviceEnvironmentMod.render();
+  }
+
+  function renderProxyState() {
+    if (proxyMod) proxyMod.render();
+  }
+
+  function renderFlavors() {
+    if (flavorsMod) flavorsMod.render();
+  }
+
+  function renderDeepLinks() {
+    if (deepLinkStudioMod) deepLinkStudioMod.render();
+  }
+
+  function renderScreenPower() {
+    if (screenPowerMod) screenPowerMod.render();
+  }
+
+  function renderWorkflows() {
+    if (workflowMod) workflowMod.render();
+  }
+
+  function renderMcpStatus() {
+    if (mcpHubMod) mcpHubMod.render();
+  }
+
+  function renderDebugOverlays() {
+    if (debugOverlaysMod) debugOverlaysMod.render();
+  }
+
+  function renderMockGps() {
+    if (mockGpsMod) mockGpsMod.render();
+  }
+
+  function renderMirrorProfile() {
+    if (mirrorSetupMod) mirrorSetupMod.render();
+  }
+
+  function renderCompatReport() {
+    if (compatDoctorMod) compatDoctorMod.render();
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    let val = bytes;
+    while (val >= 1024 && i < units.length - 1) {
+      val /= 1024;
+      i++;
+    }
+    return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  function renderControls() {
+    const hasDevice = Boolean(state.selectedDeviceId) || (state.connectedDevices || []).length > 0;
+    const hasProject = Boolean(state.project);
+
+    el.runBtn.disabled = !hasDevice || !hasProject || state.isRunning;
+    el.stopBtn.disabled = !state.isRunning;
+    el.reloadBtn.disabled = !state.isRunning;
+    el.restartBtn.disabled = !state.isRunning;
+
+    el.mirrorBtn.disabled = !hasDevice;
+    el.screenshotBtn.disabled = !hasDevice;
+    el.recordBtn.disabled = !hasDevice;
+    if (el.wirelessDebugBtn) {
+      el.wirelessDebugBtn.disabled = !hasDevice;
+    }
+
+    if (state.isMirroring) {
+      el.mirrorBtn.classList.add('is-active');
+      el.mirrorBtnLabel.textContent = 'Stop Mirror';
+    } else {
+      el.mirrorBtn.classList.remove('is-active');
+      el.mirrorBtnLabel.textContent = 'Mirror Screen';
+    }
+
+    if (state.isRecording) {
+      el.recordBtn.classList.add('is-recording');
+      el.recordBtnLabel.textContent = 'Stop Rec';
+    } else {
+      el.recordBtn.classList.remove('is-recording');
+      el.recordBtnLabel.textContent = 'Record';
+    }
+
+    setBusy(el.pairConnectBtn, state.isPairing, 'Pairing...');
+    setBusy(el.connectBtn, state.isConnecting, 'Connecting...');
+    setBusy(el.connectUsbBtn, state.isConnecting, 'Enabling...');
+
+    document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === state.selectedRunMode);
+    });
+
+    if (state.lastManualIp && !el.connectIp.value) {
+      el.connectIp.value = state.lastManualIp;
+    }
+    if (state.lastManualPort && !el.connectPort.value) {
+      el.connectPort.value = String(state.lastManualPort);
+    }
+
+    if (state.error) {
+      el.errorBanner.textContent = state.error;
+      el.errorBanner.classList.remove('hidden');
+    } else {
+      el.errorBanner.classList.add('hidden');
+    }
+
+    if (state.isRunning) {
+      el.statusText.textContent = 'App Running';
+    } else if (state.isAutoReconnecting) {
+      el.statusText.textContent = `Reconnecting (${state.reconnectAttempts})...`;
+    } else if (hasDevice) {
+      el.statusText.textContent = 'Device Ready';
+    } else {
+      el.statusText.textContent = 'Waiting for Device';
+    }
+  }
+
+  function applyState(patch) {
+    Object.assign(state, patch);
+    if (patch.clearLogs) clearLogs();
+    if (patch.log) appendLog(patch.log, Boolean(patch.isError));
+    renderProject();
+    renderToolchain();
+    renderAppIdentity();
+    renderAssets();
+    renderLocalization();
+    renderPubHealth();
+    renderPermissions();
+    renderCodeCleanup();
+    renderBuildRunner();
+    renderApkSize();
+    renderStorageInspector();
+    renderDeviceEnv();
+    renderProxyState();
+    renderFlavors();
+    renderDeepLinks();
+    renderScreenPower();
+    renderWorkflows();
+    renderMcpStatus();
+    renderDebugOverlays();
+    renderMockGps();
+    renderMirrorProfile();
+    renderCompatReport();
+    renderDevices();
+    renderNetworkDevices();
+    renderControls();
+  }
+
+  if (mod.wireHostDispatch) {
+    mod.wireHostDispatch({
+      el,
+      post,
+      setBusy,
+      applyState,
+      modules: {
+        appIdentityMod,
+        assetAssistantMod,
+        localizationMod,
+        pubHealthMod,
+        permissionManagerMod,
+        codeCleanupMod,
+        buildRunnerMod,
+        apkSizeMod,
+        storageInspectorMod,
+        deviceEnvironmentMod,
+        proxyMod,
+        flavorsMod,
+        deepLinkStudioMod,
+        screenPowerMod,
+        workflowMod,
+        mcpHubMod,
+        debugOverlaysMod,
+        mockGpsMod,
+        mirrorSetupMod,
+        compatDoctorMod,
+        signingKeyMod,
+        sslDoctorMod,
+      },
+    });
+  }
+
+  post('ready');
+})();
