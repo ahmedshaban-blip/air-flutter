@@ -1,235 +1,315 @@
-/**
- * Remembered devices: the phones the user has actually connected to, kept under a
- * stable identity rather than an address.
- *
- * A phone that reboots, rejoins Wi-Fi or hands out a new DHCP lease keeps its mDNS
- * service name (and, failing that, its MAC), so remembering by identity is what makes
- * "connect to my phone" work tomorrow. The address is stored too, but only as the last
- * place we saw it: it is updated on every sighting and never used as the key.
- *
- * Everything here is pure. The store at the bottom is the only part that touches
- * storage, and it takes the storage in, so both halves are testable without VS Code.
- */
+import { ExtensionContext } from 'vscode';
 
 export interface RememberedDevice {
-  /** Stable key: the mDNS service name, or the MAC when mDNS never named it. */
   identity: string;
-  /** Last name we could give it, never invented from an address when a real one exists. */
   name: string;
-  /** Last address we saw it on, kept for a direct connect attempt. */
-  ip?: string;
-  port?: string;
-  mac?: string;
-  vendor?: string;
-  /** The model adb reported while connected, e.g. "SM A15F". Never guessed from the OUI. */
   model?: string;
-  /** The maker adb reported, when it did. */
-  manufacturer?: string;
-  /** First time we ever saw it, so the list can stay ordered by a stable value. */
+  serial?: string;
+  alias?: string;
+  mac?: string;
+  ip: string;
+  port: number;
+  endpoint: string;
   firstConnectedAt: number;
-  /** Last time we connected to it. */
   lastConnectedAt: number;
-  /** Whether the panel should try this device on start. At most one is ever true. */
   autoReconnect: boolean;
 }
 
-/** Ten phones is already more than anyone reconnects to; the list stays small and honest. */
-export const MAX_REMEMBERED_DEVICES = 10;
-
 export interface RememberedDeviceInput {
   identity: string;
-  name?: string;
-  ip?: string;
-  port?: string;
-  mac?: string;
-  vendor?: string;
-  /** Only ever set from adb, never from an address or an OUI. */
+  name: string;
   model?: string;
-  manufacturer?: string;
+  serial?: string;
+  alias?: string;
+  mac?: string;
+  ip: string;
+  port: number;
+  endpoint: string;
 }
 
-function clean(value: string | undefined): string | undefined {
-  if (typeof value !== 'string') {
+const STORAGE_KEY = 'airFlutter.rememberedDevices.v1';
+const LEGACY_KEYS = [
+  'airFlutter.lastConnectedDevice',
+  'airFlutter.lastEndpoint',
+  'airFlutter.savedDevice',
+];
+
+export function extractSerialFromMdnsName(name: string): string | undefined {
+  const trimmed = name.trim();
+  if (!trimmed) {
     return undefined;
   }
-  const trimmed = value.trim();
+  const withoutPrefix = trimmed.startsWith('mdns:') ? trimmed.slice('mdns:'.length) : trimmed;
+  const match = /^adb-([A-Za-z0-9._-]+)-[A-Za-z0-9._-]+(?:\._adb-tls-connect\._tcp(?:\.local\.?)?)?$/.exec(
+    withoutPrefix,
+  );
+  if (!match || !match[1]) {
+    return undefined;
+  }
+  const serial = match[1].trim();
+  return serial.length > 0 ? serial : undefined;
+}
+
+function normalizeSerial(serial?: string): string | undefined {
+  if (!serial) {
+    return undefined;
+  }
+  const trimmed = serial.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') {
+    return undefined;
+  }
+  return trimmed;
+}
+
+function normalizeAlias(alias?: string): string | undefined {
+  if (alias === undefined) {
+    return undefined;
+  }
+  const trimmed = alias.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function normaliseIdentity(input: RememberedDeviceInput): string | undefined {
-  const identity = clean(input.identity);
-  if (!identity) {
-    return undefined;
-  }
-  return identity;
-}
-
-/**
- * Add or refresh a device. An existing identity is updated in place: its address and
- * name follow the newest sighting, its first-seen time is kept, and its auto-reconnect
- * flag is untouched. The result is newest-first and capped.
- */
 export function rememberDevice(
-  list: RememberedDevice[],
+  list: readonly RememberedDevice[],
   input: RememberedDeviceInput,
-  now: number
+  now: number = Date.now(),
 ): RememberedDevice[] {
-  const identity = normaliseIdentity(input);
-  if (!identity) {
-    return sortAndCap(list);
+  const serial = normalizeSerial(input.serial);
+  const inputAlias = normalizeAlias(input.alias);
+
+  const serialMatches: RememberedDevice[] = [];
+  let identityMatch: RememberedDevice | undefined;
+  let macMatch: RememberedDevice | undefined;
+
+  for (const item of list) {
+    if (serial && item.serial === serial) {
+      serialMatches.push(item);
+      continue;
+    }
+    if (item.identity === input.identity) {
+      identityMatch = item;
+      continue;
+    }
+    if (!serial && input.mac && item.mac && item.mac === input.mac) {
+      macMatch = item;
+    }
   }
 
-  const existing = list.find((device) => device.identity === identity);
-  const next: RememberedDevice = {
-    identity,
-    // A name that is just the address is worse than the one we already had.
-    name: clean(input.name) ?? existing?.name ?? identity,
-    ip: clean(input.ip) ?? existing?.ip,
-    port: clean(input.port) ?? existing?.port,
-    mac: clean(input.mac) ?? existing?.mac,
-    vendor: clean(input.vendor) ?? existing?.vendor,
-    model: clean(input.model) ?? existing?.model,
-    manufacturer: clean(input.manufacturer) ?? existing?.manufacturer,
-    firstConnectedAt: existing?.firstConnectedAt ?? now,
+  const matched = new Set<RememberedDevice>(serialMatches);
+  if (identityMatch) {
+    matched.add(identityMatch);
+  }
+  if (macMatch) {
+    matched.add(macMatch);
+  }
+
+  const matchedList = Array.from(matched);
+
+  let earliestFirstConnectedAt = now;
+  let existingAlias: string | undefined;
+  let existingSerial: string | undefined;
+  let existingModel: string | undefined;
+  let existingMac: string | undefined;
+  let autoReconnect = true;
+
+  if (matchedList.length > 0) {
+    autoReconnect = matchedList.some((m) => m.autoReconnect);
+    for (const m of matchedList) {
+      if (m.firstConnectedAt < earliestFirstConnectedAt) {
+        earliestFirstConnectedAt = m.firstConnectedAt;
+      }
+      if (!existingAlias && m.alias) {
+        existingAlias = m.alias;
+      }
+      if (!existingSerial && m.serial) {
+        existingSerial = m.serial;
+      }
+      if (!existingModel && m.model) {
+        existingModel = m.model;
+      }
+      if (!existingMac && m.mac) {
+        existingMac = m.mac;
+      }
+    }
+  }
+
+  const resolvedSerial = serial ?? existingSerial;
+  const resolvedAlias = inputAlias !== undefined ? inputAlias : existingAlias;
+  const resolvedIdentity = resolvedSerial ? `serial:${resolvedSerial}` : input.identity;
+
+  const entry: RememberedDevice = {
+    identity: resolvedIdentity,
+    name: input.name,
+    ...(input.model || existingModel ? { model: input.model || existingModel } : {}),
+    ...(resolvedSerial ? { serial: resolvedSerial } : {}),
+    ...(resolvedAlias ? { alias: resolvedAlias } : {}),
+    ...(input.mac || existingMac ? { mac: input.mac || existingMac } : {}),
+    ip: input.ip,
+    port: input.port,
+    endpoint: input.endpoint,
+    firstConnectedAt: earliestFirstConnectedAt,
     lastConnectedAt: now,
-    autoReconnect: existing?.autoReconnect ?? false
+    autoReconnect,
   };
 
-  return sortAndCap([...list.filter((device) => device.identity !== identity), next]);
+  const next = list.filter((item) => !matched.has(item));
+  next.unshift(entry);
+  return next;
 }
 
-/** Drop one device by identity. Removing an unknown identity changes nothing. */
-export function forgetDevice(list: RememberedDevice[], identity: string): RememberedDevice[] {
-  return list.filter((device) => device.identity !== identity);
-}
-
-/**
- * Mark one device for auto-reconnect and clear the flag on every other: two phones
- * fighting over the connection at start is worse than none.
- */
-export function setAutoReconnect(
-  list: RememberedDevice[],
-  identity: string,
-  enabled: boolean
+export function renameDevice(
+  list: readonly RememberedDevice[],
+  key: string,
+  alias?: string,
 ): RememberedDevice[] {
-  return list.map((device) => {
-    if (device.identity === identity) {
-      return { ...device, autoReconnect: enabled };
+  const trimmedKey = key.trim();
+  if (!trimmedKey) {
+    return [...list];
+  }
+  const normalizedAlias = normalizeAlias(alias);
+  const serialKey = trimmedKey.startsWith('serial:')
+    ? trimmedKey.slice('serial:'.length)
+    : trimmedKey;
+
+  return list.map((item) => {
+    const matchesIdentity = item.identity === trimmedKey;
+    const matchesSerial =
+      Boolean(item.serial) && (item.serial === trimmedKey || item.serial === serialKey);
+    if (!matchesIdentity && !matchesSerial) {
+      return item;
     }
-    return enabled ? { ...device, autoReconnect: false } : device;
+    if (!normalizedAlias) {
+      const { alias: _removed, ...rest } = item;
+      return rest;
+    }
+    return { ...item, alias: normalizedAlias };
   });
 }
 
-/** The device the panel should try on start, if the user marked one. */
-export function pickAutoReconnect(list: RememberedDevice[]): RememberedDevice | undefined {
-  return list
-    .filter((device) => device.autoReconnect)
-    .sort((a, b) => b.lastConnectedAt - a.lastConnectedAt)[0];
+export function forgetDevice(
+  list: readonly RememberedDevice[],
+  identity: string,
+): RememberedDevice[] {
+  return list.filter((d) => d.identity !== identity);
 }
 
-/**
- * The address worth trying first for a remembered device: the port we last connected
- * on if we know it, otherwise the wireless-debugging default.
- */
-export function rememberedEndpoint(device: RememberedDevice): string | undefined {
-  if (!device.ip) {
-    return undefined;
-  }
-  return `${device.ip}:${device.port ?? '5555'}`;
+export function setDeviceAutoReconnect(
+  list: readonly RememberedDevice[],
+  identity: string,
+  autoReconnect: boolean,
+): RememberedDevice[] {
+  return list.map((d) => (d.identity === identity ? { ...d, autoReconnect } : d));
 }
 
-function sortAndCap(list: RememberedDevice[]): RememberedDevice[] {
-  return [...list]
-    .sort((a, b) => b.lastConnectedAt - a.lastConnectedAt)
-    .slice(0, MAX_REMEMBERED_DEVICES);
-}
-
-export interface RememberedDeviceStorage {
-  get<T>(key: string, defaultValue?: T): T | undefined;
-  update(key: string, value: unknown): Thenable<void> | Promise<void> | void;
-}
-
-/**
- * Reads and writes the remembered list in extension storage. Reads are tolerant: a
- * corrupt or hand-edited entry is dropped rather than shown as a broken row.
- */
-export class RememberedDeviceStore {
-  constructor(
-    private readonly storage: RememberedDeviceStorage,
-    private readonly key: string
-  ) {}
-
-  read(): RememberedDevice[] {
-    const raw = this.storage.get<unknown>(this.key, []);
-    if (!Array.isArray(raw)) {
-      return [];
+export function findDeviceForSighting(
+  list: readonly RememberedDevice[],
+  sighting: { identity?: string; mac?: string; ip?: string; serial?: string },
+): RememberedDevice | undefined {
+  const serial = normalizeSerial(sighting.serial);
+  if (serial) {
+    const bySerial = list.find(
+      (d) => d.serial === serial || d.identity === `serial:${serial}`,
+    );
+    if (bySerial) {
+      return bySerial;
     }
-    return raw.filter(isRememberedDevice).sort((a, b) => b.lastConnectedAt - a.lastConnectedAt);
   }
+  if (sighting.identity) {
+    const byIdentity = list.find((d) => d.identity === sighting.identity);
+    if (byIdentity) {
+      return byIdentity;
+    }
+    const inferredSerial = extractSerialFromMdnsName(sighting.identity);
+    if (inferredSerial) {
+      const byInferred = list.find(
+        (d) => d.serial === inferredSerial || d.identity === `serial:${inferredSerial}`,
+      );
+      if (byInferred) {
+        return byInferred;
+      }
+    }
+  }
+  if (sighting.mac) {
+    const byMac = list.find((d) => d.mac && d.mac === sighting.mac);
+    if (byMac) {
+      return byMac;
+    }
+  }
+  if (sighting.ip) {
+    return list.find((d) => d.ip === sighting.ip);
+  }
+  return undefined;
+}
 
-  async remember(input: RememberedDeviceInput, now: number = Date.now()): Promise<RememberedDevice[]> {
-    const next = rememberDevice(this.read(), input, now);
-    await this.storage.update(this.key, next);
-    return next;
-  }
-
-  async forget(identity: string): Promise<RememberedDevice[]> {
-    const next = forgetDevice(this.read(), identity);
-    await this.storage.update(this.key, next);
-    return next;
-  }
-
-  async setAutoReconnect(identity: string, enabled: boolean): Promise<RememberedDevice[]> {
-    const next = setAutoReconnect(this.read(), identity, enabled);
-    await this.storage.update(this.key, next);
-    return next;
-  }
+export function autoReconnectCandidates(
+  list: readonly RememberedDevice[],
+): RememberedDevice[] {
+  return list
+    .filter((d) => d.autoReconnect)
+    .sort((a, b) => b.lastConnectedAt - a.lastConnectedAt);
 }
 
 function isRememberedDevice(value: unknown): value is RememberedDevice {
   if (!value || typeof value !== 'object') {
     return false;
   }
-  const row = value as Partial<RememberedDevice>;
+  const v = value as Record<string, unknown>;
   return (
-    typeof row.identity === 'string' &&
-    row.identity.trim().length > 0 &&
-    typeof row.name === 'string' &&
-    typeof row.firstConnectedAt === 'number' &&
-    typeof row.lastConnectedAt === 'number' &&
-    typeof row.autoReconnect === 'boolean'
+    typeof v.identity === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.ip === 'string' &&
+    typeof v.port === 'number' &&
+    typeof v.endpoint === 'string' &&
+    typeof v.firstConnectedAt === 'number' &&
+    typeof v.lastConnectedAt === 'number' &&
+    typeof v.autoReconnect === 'boolean' &&
+    (v.model === undefined || typeof v.model === 'string') &&
+    (v.serial === undefined || typeof v.serial === 'string') &&
+    (v.alias === undefined || typeof v.alias === 'string') &&
+    (v.mac === undefined || typeof v.mac === 'string')
   );
 }
 
-/**
- * A start-up attempt happens once, however many times the panel re-renders or the
- * webview re-announces itself. Keeping the guard a tiny object makes the "once"
- * behaviour testable without a phone, a window or a network.
- */
-export class OncePerStart {
-  private used = false;
+export class RememberedDeviceStore {
+  constructor(private readonly context: ExtensionContext) {}
 
-  shouldRun(): boolean {
-    if (this.used) {
-      return false;
+  list(): RememberedDevice[] {
+    const raw = this.context.globalState.get<unknown>(STORAGE_KEY);
+    if (!Array.isArray(raw)) {
+      return [];
     }
-    this.used = true;
-    return true;
+    return raw.filter(isRememberedDevice);
   }
-}
 
-/** The line the panel shows when a start-up reconnect worked. */
-export function autoReconnectSuccessLine(name: string): string {
-  return `Reconnected to ${name} on start.`;
-}
+  async remember(input: RememberedDeviceInput, now: number = Date.now()): Promise<RememberedDevice[]> {
+    const next = rememberDevice(this.list(), input, now);
+    await this.context.globalState.update(STORAGE_KEY, next);
+    return next;
+  }
 
-/**
- * The line the panel shows when a start-up reconnect failed. It is a line in the
- * panel, never a toast: a phone that is simply not on this network is not an error
- * worth interrupting someone for.
- */
-export function autoReconnectFailureLine(name: string, endpoint: string, reason: string): string {
-  const cleaned = (reason || '').trim().replace(/\s+/g, ' ');
-  const short = cleaned.length > 160 ? `${cleaned.slice(0, 157)}...` : cleaned;
-  return `Could not reconnect to ${name} at ${endpoint} on start${short ? `: ${short}` : '.'} Open the panel to connect it again.`;
+  async rename(key: string, alias?: string): Promise<RememberedDevice[]> {
+    const next = renameDevice(this.list(), key, alias);
+    await this.context.globalState.update(STORAGE_KEY, next);
+    return next;
+  }
+
+  async forget(identity: string): Promise<RememberedDevice[]> {
+    const next = forgetDevice(this.list(), identity);
+    await this.context.globalState.update(STORAGE_KEY, next);
+    return next;
+  }
+
+  async setAutoReconnect(identity: string, autoReconnect: boolean): Promise<RememberedDevice[]> {
+    const next = setDeviceAutoReconnect(this.list(), identity, autoReconnect);
+    await this.context.globalState.update(STORAGE_KEY, next);
+    return next;
+  }
+
+  async clearLegacyKeys(): Promise<void> {
+    for (const key of LEGACY_KEYS) {
+      if (this.context.globalState.get(key) !== undefined) {
+        await this.context.globalState.update(key, undefined);
+      }
+    }
+  }
 }
