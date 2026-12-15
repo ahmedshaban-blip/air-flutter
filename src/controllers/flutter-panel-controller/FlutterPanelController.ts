@@ -213,6 +213,7 @@ export class FlutterPanelController extends FlutterPanelControllerCommandRegistr
       handlePairDevice: this.handlePairDevice.bind(this),
       handleSetActiveDevice: this.handleSetActiveDevice.bind(this),
       handleForgetDevice: this.handleForgetDevice.bind(this),
+      handleRenameDevice: this.handleRenameDevice.bind(this),
       setScrcpyPath: this.setScrcpyPath.bind(this),
       handleDisconnectDevice: this.handleDisconnectDevice.bind(this),
       handleMirrorDevice: this.handleMirrorDevice.bind(this),

@@ -64,6 +64,7 @@ export interface PanelDispatchHost {
   handlePairDevice: (...args: any[]) => any;
   handleSetActiveDevice: (...args: any[]) => any;
   handleForgetDevice: (...args: any[]) => any;
+  handleRenameDevice: (...args: any[]) => any;
   setScrcpyPath: (...args: any[]) => any;
   handleDisconnectDevice: (...args: any[]) => any;
   handleMirrorDevice: (...args: any[]) => any;
@@ -138,6 +139,7 @@ export class FlutterPanelControllerDispatch {
   private readonly handlePairDevice: (...args: any[]) => any;
   private readonly handleSetActiveDevice: (...args: any[]) => any;
   private readonly handleForgetDevice: (...args: any[]) => any;
+  private readonly handleRenameDevice: (...args: any[]) => any;
   private readonly setScrcpyPath: (...args: any[]) => any;
   private readonly handleDisconnectDevice: (...args: any[]) => any;
   private readonly handleMirrorDevice: (...args: any[]) => any;
@@ -210,6 +212,7 @@ export class FlutterPanelControllerDispatch {
     this.handlePairDevice = host.handlePairDevice;
     this.handleSetActiveDevice = host.handleSetActiveDevice;
     this.handleForgetDevice = host.handleForgetDevice;
+    this.handleRenameDevice = host.handleRenameDevice;
     this.setScrcpyPath = host.setScrcpyPath;
     this.handleDisconnectDevice = host.handleDisconnectDevice;
     this.handleMirrorDevice = host.handleMirrorDevice;
@@ -376,6 +379,9 @@ export class FlutterPanelControllerDispatch {
         return true;
       case 'pairDevice':
               await this.handlePairDevice(message.host, message.port, message.code, message.connectPort);
+        return true;
+      case 'renameDevice':
+              await this.handleRenameDevice(message.identity, message.alias);
         return true;
       case 'forgetDevice':
               await this.handleForgetDevice(message.deviceId);

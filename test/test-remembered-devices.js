@@ -135,5 +135,85 @@ const store = new remembered.RememberedDeviceStore(storage, 'remembered_devices'
   assert.strictEqual(remembered.autoReconnectFailureLine('Pixel', '10.0.0.2:5555', ''), 'Could not reconnect to Pixel at 10.0.0.2:5555 on start. Open the panel to connect it again.');
   ok('a failed start-up reconnect reads as one calm line with the phone, the address and what to do');
 
+  // --- the serial in an mDNS name ------------------------------------------------
+  assert.strictEqual(remembered.extractSerialFromMdnsName('adb-RK8X5QWSDZ-wKIZwR'), 'RK8X5QWSDZ',
+    'the serial sits between adb- and the random half');
+  assert.strictEqual(remembered.extractSerialFromMdnsName('adb-RK8X5QWSDZ-wKIZwR._adb-tls-connect._tcp'), 'RK8X5QWSDZ',
+    'the TLS service suffix is stripped before the serial is read');
+  assert.strictEqual(remembered.extractSerialFromMdnsName('adb-RK8X5QWSDZ'), 'RK8X5QWSDZ',
+    'a name with no random half still yields its serial');
+  for (const notASerial of ['SM-A15F', 'adb:192.168.1.24:37143', 'wKIZwR', '', '   ', 'mac:3c:5a:b4:11:22:33']) {
+    assert.strictEqual(remembered.extractSerialFromMdnsName(notASerial), undefined,
+      `"${notASerial}" is not an mDNS serial and must not be treated as one`);
+  }
+  ok('the hardware serial is read out of an mDNS name, and nothing that is not one is invented');
+
+  // --- one phone, one row, on any network ---------------------------------------
+  let aliased = [];
+  aliased = remembered.rememberDevice(aliased, {
+    identity: 'adb-RK8X5QWSDZ-wKIZwR', serial: 'RK8X5QWSDZ', name: 'RK8X5QWSDZ', ip: '192.168.1.24', port: '37143'
+  }, T0);
+  aliased = remembered.renameDevice(aliased, 'serial:RK8X5QWSDZ', 'Kitchen phone');
+  assert.strictEqual(aliased[0].alias, 'Kitchen phone', 'a name can be given to a phone we have seen');
+  aliased = remembered.rememberDevice(aliased, {
+    identity: 'serial:RK8X5QWSDZ', serial: 'RK8X5QWSDZ', ip: '10.0.0.9', port: '41234'
+  }, T0 + 5000);
+  assert.strictEqual(aliased.length, 1, 'the same phone on another network is still one row');
+  assert.strictEqual(aliased[0].alias, 'Kitchen phone', 'a new network does not lose the name the user gave it');
+  assert.strictEqual(aliased[0].ip, '10.0.0.9', 'the address follows the phone');
+  assert.strictEqual(aliased[0].firstConnectedAt, T0, 'first seen is the first time ever, not the last network');
+  ok('one phone stays one row with its name when it moves from one network to another');
+
+  // --- an old address row and an mDNS row fold into one when the serial is learned ---
+  let merged = [];
+  merged = remembered.rememberDevice(merged, {
+    identity: 'adb:192.168.1.24:37143', name: '192.168.1.24:37143', ip: '192.168.1.24', port: '37143'
+  }, T0);
+  merged = remembered.renameDevice(merged, 'adb:192.168.1.24:37143', 'Desk phone');
+  merged = remembered.setAutoReconnect(merged, 'adb:192.168.1.24:37143', true);
+  merged = remembered.rememberDevice(merged, {
+    identity: 'adb-RK8X5QWSDZ-wKIZwR', name: 'RK8X5QWSDZ', ip: '192.168.1.24', port: '40001'
+  }, T0 + 100);
+  assert.strictEqual(merged.length, 2, 'before the serial is known the phone is honestly two rows');
+  merged = remembered.rememberDevice(merged, {
+    identity: 'serial:RK8X5QWSDZ', serial: 'RK8X5QWSDZ', ip: '192.168.1.24', port: '40001', model: 'SM A15F'
+  }, T0 + 200);
+  assert.strictEqual(merged.length, 1, 'learning the serial merges the address row and the mDNS row into one');
+  assert.strictEqual(merged[0].identity, 'serial:RK8X5QWSDZ', 'the merged row is keyed on the serial');
+  assert.strictEqual(merged[0].alias, 'Desk phone', 'the merged row keeps the name the user gave it');
+  assert.strictEqual(merged[0].firstConnectedAt, T0, 'the merged row keeps the earliest first-seen time');
+  assert.strictEqual(merged[0].autoReconnect, true, 'the merged row keeps the auto-reconnect flag');
+  assert.strictEqual(merged[0].model, 'SM A15F', 'the merged row keeps the model adb reported');
+  ok('an old address row and an mDNS row fold into one serial-keyed row, keeping name, first-seen, flag and model');
+
+  // --- a later sighting without a serial or an alias does not erase them ---------
+  merged = remembered.rememberDevice(merged, { identity: 'serial:RK8X5QWSDZ', ip: '10.0.0.9', port: '5555' }, T0 + 300);
+  assert.strictEqual(merged[0].serial, 'RK8X5QWSDZ', 'a sighting that omits the serial keeps the one we know');
+  assert.strictEqual(merged[0].alias, 'Desk phone', 'a sighting that omits the alias keeps the name');
+  ok('a sighting that omits the serial and the alias keeps both');
+
+  // --- renaming, and clearing a name -------------------------------------------
+  let renamed = [];
+  renamed = remembered.rememberDevice(renamed, { identity: 'serial:AAA111', serial: 'AAA111', name: 'mDNS name', model: 'Pixel 8' }, T0);
+  renamed = remembered.renameDevice(renamed, 'serial:AAA111', '  Studio phone  ');
+  assert.strictEqual(renamed[0].alias, 'Studio phone', 'a name is trimmed and stored');
+  assert.strictEqual(remembered.displayNameFor(renamed[0]), 'Studio phone', 'the alias is what the row shows');
+  renamed = remembered.renameDevice(renamed, 'serial:AAA111', '   ');
+  assert.strictEqual(renamed[0].alias, undefined, 'an empty name clears the alias instead of storing a blank');
+  assert.strictEqual(remembered.displayNameFor(renamed[0]), 'Pixel 8', 'clearing falls back to the model adb reported');
+  const byIdentity = remembered.renameDevice(renamed, 'serial:AAA111', 'Again');
+  assert.strictEqual(byIdentity[0].alias, 'Again', 'the record identity and its serial both address the same row');
+  assert.strictEqual(remembered.renameDevice(renamed, 'serial:NOPE', 'x')[0].alias, undefined, 'renaming an unknown key changes nothing');
+  ok('rename sets and clears the alias, clears to the model, and an unknown key is a no-op');
+
+  // --- and through the store ----------------------------------------------------
+  memory.set('remembered_devices', []);
+  await store.remember({ identity: 'serial:BBB222', serial: 'BBB222', name: 'BBB222', model: 'SM A15F' }, T0);
+  await store.rename('serial:BBB222', 'Bench phone');
+  assert.strictEqual(store.read()[0].alias, 'Bench phone', 'the store persists a rename');
+  await store.rename('serial:BBB222', '');
+  assert.strictEqual(store.read()[0].alias, undefined, 'the store persists a cleared name');
+  ok('the store round-trips a rename and a clear');
+
   console.log(`PASS: remembered devices, ${checks} checks`);
 })();

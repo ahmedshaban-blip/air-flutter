@@ -207,6 +207,32 @@ export class AndroidDeviceManager {
     return model
   }
 
+  /**
+   * The phone's own hardware serial (`ro.serialno`). This is the one identifier that
+   * does not change when the phone joins another network or takes a new port, so it
+   * is what a remembered device is keyed on once it is known.
+   *
+   * It never throws. A phone that is too old, too locked down or too slow to answer
+   * simply has no serial here, and the caller falls back to what discovery gave it:
+   * a naming feature must never be the reason a connection fails.
+   */
+  public async getDeviceSerial(deviceId: string): Promise<string | undefined> {
+    const target = String(deviceId || '').trim()
+    if (!target) {
+      return undefined
+    }
+    try {
+      const { stdout } = await this.runADB(['-s', target, 'shell', 'getprop', 'ro.serialno'], 3000)
+      const serial = stdout.trim()
+      if (!serial || /^(unknown|null|undefined|0)$/i.test(serial)) {
+        return undefined
+      }
+      return serial
+    } catch {
+      return undefined
+    }
+  }
+
   public async connectUSBDevice(
     serial: string,
     port = '5555'

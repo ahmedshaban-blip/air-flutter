@@ -146,6 +146,55 @@ class AirFlutterWebview {
         });
     }
 
+    /**
+     * Rename in place. The row keeps its shape: the name becomes an input for as long
+     * as it takes to type, Enter saves, Escape puts the old name back, and saving an
+     * empty field clears the alias so the row falls back to the model adb reported.
+     */
+    beginRename(button) {
+        const row = button.closest('.device');
+        const heading = row && row.querySelector('h4');
+        const identity = button.dataset.deviceIdentity;
+        if (!heading || !identity || row.querySelector('.device-rename-input')) {
+            return;
+        }
+        const current = button.dataset.deviceAlias || '';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'device-rename-input';
+        input.value = current;
+        input.placeholder = heading.textContent.trim();
+        input.setAttribute('aria-label', 'Device name');
+        input.maxLength = 48;
+        heading.hidden = true;
+        heading.parentElement.insertBefore(input, heading.nextSibling);
+        input.focus();
+        input.select();
+        let done = false;
+        const finish = save => {
+            if (done) {
+                return;
+            }
+            done = true;
+            const alias = save ? input.value.trim() : current;
+            input.remove();
+            heading.hidden = false;
+            if (save) {
+                this.sendMessage('renameDevice', { identity, alias });
+            }
+        };
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                finish(true);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                finish(false);
+            }
+        });
+        input.addEventListener('blur', () => finish(false));
+    }
+
     updateDevicesList(devices) {
         const devicesList = document.getElementById('devicesList');
         if (!devicesList) {
@@ -174,10 +223,11 @@ class AirFlutterWebview {
                     <span class="dot ${device.status}" aria-hidden="true"></span>
                     <div class="device-id">
                         <h4>${this.escapeHtml(device.name)}${device.transport === 'emulator' ? '<span class="device-kind-badge">Emulator</span>' : ''}</h4>
-                        <span class="mono">${this.escapeHtml(device.id)} · ${this.escapeHtml(device.transport)}</span>
+                        <span class="mono">${this.escapeHtml(device.id)} · ${this.escapeHtml(device.transport)}${device.alias && device.model ? ` · ${this.escapeHtml(device.model)}` : ''}</span>
                         <span class="device-state ${device.status}">${device.status}</span>
                     </div>
                     <div class="device-actions">
+                        ${device.identity ? `<button class="icon-btn" type="button" data-device-action="rename" data-device-identity="${this.escapeHtml(device.identity)}" data-device-alias="${this.escapeHtml(device.alias || '')}" title="Rename this phone" aria-label="Rename"><i class="fas fa-pen"></i></button>` : ''}
                         <button class="icon-btn icon-btn-danger${isArmed ? ' is-armed' : ''}" data-device-action="disconnect" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}" title="${isArmed ? 'Click again to confirm — you will need USB to reconnect' : 'Disconnect'}" aria-label="${isArmed ? 'Confirm disconnect' : 'Disconnect'}" ${device.transport !== 'wireless' ? 'disabled' : ''}>
                             <i class="fas fa-unlink"></i>
                         </button>
@@ -284,6 +334,14 @@ class AirFlutterWebview {
             const forgetButton = device.remembered
                 ? `<button class="btn btn-quiet btn-xs" type="button" data-device-action="forget" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(device.name)}">Forget</button>`
                 : '';
+            // A name the user chose hides the model, so the model goes beside the
+            // address instead: the row still says which phone this is.
+            if (device.alias && device.model && !facts.includes(this.escapeHtml(device.model))) {
+                facts.push(this.escapeHtml(device.model));
+            }
+            const renameButton = device.identity
+                ? `<button class="btn btn-quiet btn-xs" type="button" data-device-action="rename" data-device-identity="${this.escapeHtml(device.identity)}" data-device-alias="${this.escapeHtml(device.alias || '')}" title="Rename this phone">Rename</button>`
+                : '';
             return `
             <div class="device">
                 <div class="device-id">
@@ -294,6 +352,7 @@ class AirFlutterWebview {
                 <button class="btn btn-primary btn-block" data-device-action="connect-network" data-device-endpoint="${this.escapeHtml(device.endpoint)}">
                     <i class="fas fa-link"></i> Connect
                 </button>
+                ${renameButton}
                 ${forgetButton}
             </div>
         `;
@@ -316,7 +375,9 @@ class AirFlutterWebview {
             const endpoint = button.dataset.deviceEndpoint;
             const action = button.dataset.deviceAction;
 
-            if (action === 'forget') {
+            if (action === 'rename') {
+                this.beginRename(button);
+            } else if (action === 'forget') {
                 this.sendMessage('forgetDevice', { deviceId });
             } else if (action === 'connect-usb') {
                 button.disabled = true;

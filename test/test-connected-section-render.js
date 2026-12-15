@@ -45,12 +45,13 @@ html = html.replace(/<script\s+src="file:\/\/\/([^"]+)"([^>]*)><\/script>/g, (ma
 html = html.replace(/<link[^>]*rel="stylesheet"[^>]*>/g, '');
 
 const errors = [];
+const posted = [];
 const dom = new JSDOM(html, {
   runScripts: 'dangerously',
   pretendToBeVisual: true,
   url: 'https://localhost/',
   beforeParse(window) {
-    window.acquireVsCodeApi = () => ({ postMessage: () => {} });
+    window.acquireVsCodeApi = () => ({ postMessage: (message) => posted.push(message) });
     window.addEventListener('error', event => errors.push(String(event.message || event.error)));
   }
 });
@@ -129,5 +130,88 @@ assert.ok(document.getElementById('devicesList').textContent.includes('No device
 assert.ok(document.getElementById('networkDevicesList').textContent.includes('RK8X5QWSDZ'), 'the phone is back in the network list after a disconnect');
 assert.strictEqual(errors.length, 0, `rendering after disconnect threw: ${errors.join(' | ')}`);
 ok('disconnect clears Connected and puts the phone back in the network list');
+
+
+// --- a phone with a name of its own, in both sections ----------------------------
+const namedPhone = {
+  id: '5.5.5.100:5555',
+  identity: 'serial:RK8X5QWSDZ',
+  alias: 'Kitchen phone',
+  model: 'SM-A15F',
+  name: 'Kitchen phone',
+  status: 'online',
+  type: 'device',
+  transport: 'wireless'
+};
+dom.window.airFlutterApp.handleMessage({ command: 'updateDevices', devices: [namedPhone] });
+
+const namedConnected = document.getElementById('devicesList');
+assert.ok(namedConnected.textContent.includes('Kitchen phone'), 'the connected row shows the name the user gave the phone');
+assert.ok(namedConnected.textContent.includes('5.5.5.100:5555'), 'the address stays visible under a custom name');
+const connectedRename = namedConnected.querySelector('[data-device-action="rename"]');
+assert.ok(connectedRename, 'the connected row offers Rename');
+assert.strictEqual(connectedRename.dataset.deviceIdentity, 'serial:RK8X5QWSDZ', 'Rename targets the record, not the address');
+assert.strictEqual(connectedRename.dataset.deviceAlias, 'Kitchen phone', 'Rename starts from the name already in use');
+ok('a connected phone shows its custom name with the address still visible, and offers Rename');
+
+// --- and on a remembered row -----------------------------------------------------
+dom.window.airFlutterApp.handleMessage({
+  command: 'updateNetworkDevices',
+  devices: [{
+    id: 'serial:RK8X5QWSDZ',
+    identity: 'serial:RK8X5QWSDZ',
+    name: 'Kitchen phone',
+    alias: 'Kitchen phone',
+    model: 'SM-A15F',
+    endpoint: '10.0.0.9:41234',
+    ip: '10.0.0.9',
+    port: '41234',
+    remembered: true
+  }],
+  note: '',
+  connectedCount: 1
+});
+const namedNetwork = document.getElementById('networkDevicesList');
+assert.ok(namedNetwork.textContent.includes('Kitchen phone'), 'the network row shows the custom name');
+assert.ok(namedNetwork.textContent.includes('10.0.0.9:41234'), 'the network row keeps ip:port visible');
+assert.ok(namedNetwork.textContent.includes('SM-A15F'), 'the model stays on the row as metadata when a name hides it');
+const networkRename = namedNetwork.querySelector('[data-device-action="rename"]');
+assert.ok(networkRename, 'the network row offers Rename');
+assert.strictEqual(networkRename.dataset.deviceIdentity, 'serial:RK8X5QWSDZ', 'Rename on a network row targets the record');
+ok('a network row shows the custom name, keeps ip:port and the model, and offers Rename');
+
+// --- Rename edits in place and posts the new name --------------------------------
+posted.length = 0;
+connectedRename.click();
+const editor = namedConnected.querySelector('.device-rename-input');
+assert.ok(editor, 'clicking Rename opens an input in the row');
+assert.strictEqual(editor.value, 'Kitchen phone', 'the editor starts from the current name');
+editor.value = 'Desk phone';
+editor.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+const renameMessage = posted.find(message => message.command === 'renameDevice');
+assert.ok(renameMessage, 'pressing Enter posts a renameDevice message');
+assert.strictEqual(renameMessage.identity, 'serial:RK8X5QWSDZ', 'the message carries the record identity');
+assert.strictEqual(renameMessage.alias, 'Desk phone', 'the message carries the typed name');
+assert.strictEqual(namedConnected.querySelector('.device-rename-input'), null, 'the editor closes after saving');
+ok('Rename edits in place and posts the new name against the record identity');
+
+// --- Escape leaves the name alone, and an empty save clears it -------------------
+posted.length = 0;
+namedConnected.querySelector('[data-device-action="rename"]').click();
+const escaped = namedConnected.querySelector('.device-rename-input');
+escaped.value = 'Never saved';
+escaped.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+assert.strictEqual(posted.length, 0, 'Escape posts nothing');
+assert.strictEqual(namedConnected.querySelector('.device-rename-input'), null, 'Escape closes the editor');
+
+namedConnected.querySelector('[data-device-action="rename"]').click();
+const cleared = namedConnected.querySelector('.device-rename-input');
+cleared.value = '   ';
+cleared.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+const clearMessage = posted.find(message => message.command === 'renameDevice');
+assert.ok(clearMessage, 'saving an empty name still tells the host');
+assert.strictEqual(clearMessage.alias, '', 'an empty name is sent as an empty alias, which clears it');
+assert.strictEqual(errors.length, 0, `renaming threw: ${errors.join(' | ')}`);
+ok('Escape cancels without posting, and saving an empty name clears the alias');
 
 console.log(`PASS: connected section renders, ${checks} checks (fixture render, not a desktop capture)`);

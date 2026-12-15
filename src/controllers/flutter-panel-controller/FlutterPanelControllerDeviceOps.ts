@@ -26,9 +26,12 @@ import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
 import { ScreenPowerService } from '../../domain/screen-power';
 import {
   OncePerStart,
+  RememberedDevice,
   RememberedDeviceStore,
   autoReconnectFailureLine,
   autoReconnectSuccessLine,
+  displayNameFor,
+  extractSerialFromMdnsName,
   pickAutoReconnect,
   rememberedEndpoint
 } from '../../domain/remembered-devices';
@@ -36,6 +39,12 @@ import {
 interface Device {
   id: string;
   name: string;
+  /** The remembered record this row belongs to, so Rename can target it. */
+  identity?: string;
+  /** The name the user gave this phone, when they gave it one. */
+  alias?: string;
+  /** The model adb reported, kept beside the alias so the row stays identifiable. */
+  model?: string;
   status: 'online' | 'offline' | 'unauthorized';
   type: 'device' | 'emulator';
   transport: 'usb' | 'wireless' | 'emulator';
@@ -75,16 +84,25 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
       const discovered: NetworkDevice | undefined = this.networkDevices.find(
         (device) => device.endpoint === endpoint || (device.ip === ip && device.port === port)
       );
-      const identity =
-        (discovered?.mac ? `mac:${discovered.mac}` : undefined) ??
-        discovered?.identity ??
-        `adb:${endpoint}`;
+      // The hardware serial is the only key that survives a new network: home and
+      // work hand out different addresses and different ports, and the phone is
+      // still the same phone. Ask adb first, then read it out of the mDNS name.
+      const serial =
+        (await this.deviceManager.getDeviceSerial(endpoint)) ??
+        extractSerialFromMdnsName(discovered?.identity ?? '') ??
+        extractSerialFromMdnsName(discovered?.name ?? '');
+      const identity = serial
+        ? `serial:${serial}`
+        : (discovered?.mac ? `mac:${discovered.mac}` : undefined) ??
+          discovered?.identity ??
+          `adb:${endpoint}`;
       const name = discovered?.name && discovered.name !== ip ? discovered.name : `${ip}:${port}`;
       // The model adb reported is the one thing that makes a phone recognisable in a
       // list, and it is only ever taken from adb, never guessed from an OUI.
       const model = adbName && adbName.trim() && adbName !== ip && adbName !== `${ip}:${port}` ? adbName : undefined;
       await this.rememberedDeviceStore().remember({
         identity,
+        serial,
         name,
         ip,
         port,
@@ -299,24 +317,18 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         this.connectedDevices.map(device => device.id.split(':')[0])
       );
       const rememberedNow = this.rememberedDeviceStore().read();
-      const modelFor = (row: NetworkDevice): string | undefined => {
-        const match = rememberedNow.find(
-          (record) =>
-            record.identity === row.identity ||
-            (!!record.mac && record.mac === row.mac) ||
-            (!!record.ip && record.ip === row.ip)
-        );
-        return match?.model;
-      };
-      // A phone we have connected to before shows the model adb gave us, not the mDNS
-      // instance name. The address stays on the row, so two phones of the same model are
-      // still told apart.
+      const recordFor = (row: { identity?: string; mac?: string; ip?: string }) =>
+        this.rememberedRecordFor(row, rememberedNow);
+      // A connected phone shows its alias when it has one, else the model adb gave
+      // us, never the mDNS instance name. The address stays on the row, so two phones
+      // of the same model are still told apart.
+      this.connectedDevices = this.connectedDevices.map(device => {
+        const ip = device.id.includes(':') ? device.id.split(':')[0] : undefined;
+        return this.withRememberedName(device, recordFor({ identity: device.id, ip }));
+      });
       const seenOnNetwork = discoveredDevices
         .filter(device => !connectedHosts.has(device.endpoint.split(':')[0]))
-        .map(device => {
-          const model = modelFor(device);
-          return model ? { ...device, name: model } : device;
-        });
+        .map(device => this.withRememberedName(device, recordFor(device)));
       // A phone we have connected to before is worth showing even when the network is
       // quiet right now: that is the whole point of remembering it. Rows we already
       // have from discovery win, so nothing is listed twice.
@@ -331,7 +343,10 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
         .map((device) => ({
           id: device.identity,
           identity: device.identity,
-          name: device.name,
+          name: displayNameFor(device),
+          alias: device.alias,
+          model: device.model,
+          serial: device.serial,
           endpoint: device.ip ? `${device.ip}:${device.port ?? '5555'}` : '',
           ip: device.ip,
           port: device.port,
@@ -420,6 +435,59 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
     }
   }
 
+  /** The remembered record for a row: identity first, then MAC, then address. */
+  protected rememberedRecordFor(
+    row: { identity?: string; mac?: string; ip?: string },
+    records: RememberedDevice[]
+  ): RememberedDevice | undefined {
+    return records.find(
+      (record) =>
+        (!!row.identity && record.identity === row.identity) ||
+        (!!row.mac && !!record.mac && record.mac === row.mac) ||
+        (!!row.ip && !!record.ip && record.ip === row.ip)
+    );
+  }
+
+  /**
+   * The name a row should carry: the alias the user gave it, then the model adb
+   * reported, then whatever the row was already called. The alias and the identity
+   * travel with the row so the panel can offer Rename and target the right record.
+   */
+  protected withRememberedName<T extends { name: string }>(
+    row: T,
+    record: RememberedDevice | undefined
+  ): T & { name: string; identity?: string; alias?: string; model?: string } {
+    if (!record) {
+      return row;
+    }
+    return {
+      ...row,
+      name: record.alias || record.model || row.name,
+      identity: record.identity,
+      alias: record.alias,
+      model: record.model
+    };
+  }
+
+  /**
+   * Give a remembered phone a name of its own. The key is whatever the row carried:
+   * the record identity, or a bare serial. An empty alias clears it.
+   */
+  protected async handleRenameDevice(identity: string, alias: string) {
+    const key = String(identity || '').trim();
+    if (!key) {
+      return;
+    }
+    try {
+      await this.rememberedDeviceStore().rename(key, String(alias ?? ''));
+    } catch (error) {
+      console.log('Could not rename the device:', error);
+      this.postStatus('Could not save that name. Try again.', 'error');
+      return;
+    }
+    await this.refreshConnectedDevices();
+  }
+
   /**
    * Keep the remembered model in step with what adb reports for a connected phone. The
    * model can only come from adb, so this is the only place it is ever learned.
@@ -436,12 +504,16 @@ export abstract class FlutterPanelControllerDeviceOps extends FlutterPanelContro
           continue;
         }
         const model = device.name && device.name !== device.id && device.name !== ip ? device.name : undefined;
-        if (!model || record.model === model) {
+        // A record remembered before this build has no serial. Learn it now, while
+        // the phone is connected, and let rememberDevice fold it into one row.
+        const serial = record.serial ?? (await this.deviceManager.getDeviceSerial(device.id));
+        if ((!model || record.model === model) && (!serial || record.serial === serial)) {
           continue;
         }
         await this.rememberedDeviceStore().remember(
           {
-            identity: record.identity,
+            identity: serial ? `serial:${serial}` : record.identity,
+            serial,
             name: record.name,
             ip: record.ip,
             port: record.port,
