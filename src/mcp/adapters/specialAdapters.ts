@@ -10,14 +10,19 @@ import {
   McpServerDefinition,
   McpServerValues
 } from '../types';
+import { resolveStdioCommand } from '../executableResolver';
 import {
   appData,
   buildStdioEntry,
+  expandServers,
   inHome,
   inWorkspace,
   macOSAppSupport,
   platformPath,
+  resolveServerArgs,
+  resolveServerUrl,
   toEnvMap,
+  toHeadersMap,
   withInstructions
 } from './shared';
 
@@ -46,7 +51,7 @@ export const copilotAdapter: McpAgentAdapter = {
     // Portable Copilot configuration uses the mcpServers convention. VS Code
     // expects an explicit `type` discriminator, so it is emitted here.
     const config: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       config[server.id] = buildStdioEntry(server, values[server.id], true);
     }
     return { mcpServers: config };
@@ -81,7 +86,7 @@ export const devinAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -118,7 +123,7 @@ export const claudeDesktopAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -148,7 +153,7 @@ export const continueAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     // Continue models MCP servers as a top-level list of named entries.
-    const mcpServers = servers.map((server) => {
+    const mcpServers = expandServers(servers).map((server) => {
       const entry: Record<string, unknown> = {
         name: server.id,
         ...buildStdioEntry(server, values[server.id])
@@ -189,20 +194,24 @@ export const openCodeAdapter: McpAgentAdapter = {
     // OpenCode nests servers under an `mcp` key; local entries carry a
     // `type: local` discriminator and full command array.
     const mcp: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       const env = toEnvMap(server, values[server.id]);
       if (server.transport === 'stdio') {
+        const resolvedArgs = resolveServerArgs(server, values[server.id]);
+        const launched = resolveStdioCommand(server.command, resolvedArgs);
         mcp[server.id] = withInstructions({
           type: 'local',
-          command: [server.command, ...server.args],
+          command: [launched.command, ...launched.args],
           enabled: true,
           ...(Object.keys(env).length > 0 ? { environment: env } : {})
         }, values[server.id]);
       } else {
+        const headers = toHeadersMap(server, values[server.id]);
         mcp[server.id] = withInstructions({
           type: 'remote',
-          url: server.url,
+          url: resolveServerUrl(server, values[server.id]),
           enabled: true,
+          ...(Object.keys(headers).length > 0 ? { headers } : {}),
           ...(Object.keys(env).length > 0 ? { environment: env } : {})
         }, values[server.id]);
       }
@@ -237,16 +246,30 @@ export const codexAdapter: McpAgentAdapter = {
         };
   },
   buildConfigPayload(servers, values) {
-    // Codex uses [mcp_servers.<name>] tables with command/args/env.
+    // Codex uses [mcp_servers.<name>] tables with command/args/env for stdio
+    // and url/http_headers for remote HTTP/SSE servers.
     const mcp_servers: Record<string, unknown> = {};
-    for (const server of servers) {
-      const entry: Record<string, unknown> = {
-        command: server.command,
-        args: server.args
-      };
-      const env = toEnvMap(server, values[server.id]);
-      if (Object.keys(env).length > 0) {
-        entry.env = env;
+    for (const server of expandServers(servers)) {
+      const entry: Record<string, unknown> = {};
+      if (server.transport === 'stdio') {
+        const resolvedArgs = resolveServerArgs(server, values[server.id]);
+        const launched = resolveStdioCommand(server.command, resolvedArgs);
+        entry.command = launched.command;
+        entry.args = launched.args;
+        const env = toEnvMap(server, values[server.id]);
+        if (Object.keys(env).length > 0) {
+          entry.env = env;
+        }
+      } else {
+        entry.url = resolveServerUrl(server, values[server.id]);
+        const headers = toHeadersMap(server, values[server.id]);
+        if (Object.keys(headers).length > 0) {
+          entry.http_headers = headers;
+        }
+        const env = toEnvMap(server, values[server.id]);
+        if (Object.keys(env).length > 0) {
+          entry.env = env;
+        }
       }
       mcp_servers[server.id] = withInstructions(entry, values[server.id]);
     }
@@ -287,7 +310,7 @@ export const claudeCodeAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id], true);
     }
     return { mcpServers };
@@ -321,7 +344,7 @@ export const geminiCliAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -355,7 +378,7 @@ export const kiroAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -389,7 +412,7 @@ export const junieAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -427,7 +450,7 @@ export const amazonQAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
     }
     return { mcpServers };
@@ -466,11 +489,17 @@ export const antigravityPluginAdapter: McpAgentAdapter = {
     // Same mcpServers shape as the plain Antigravity adapter; `instructions`
     // is omitted because the Antigravity loader ignores it.
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       if (server.transport === 'stdio') {
         mcpServers[server.id] = buildStdioEntry(server, values[server.id], false, false);
       } else {
-        const entry: Record<string, unknown> = { serverUrl: server.url };
+        const entry: Record<string, unknown> = {
+          serverUrl: resolveServerUrl(server, values[server.id])
+        };
+        const headers = toHeadersMap(server, values[server.id]);
+        if (Object.keys(headers).length > 0) {
+          entry.headers = headers;
+        }
         const env = toEnvMap(server, values[server.id]);
         if (Object.keys(env).length > 0) {
           entry.env = env;
@@ -529,19 +558,22 @@ function buildPortableMcpEntry(
     // The portable spec keeps `command` as one executable token resolved by the
     // platform's own search rules, so the raw command is used verbatim (no
     // Windows `cmd.exe` shim wrapping) to stay cross-platform.
+    const resolvedArgs = resolveServerArgs(server, values);
     const entry: Record<string, unknown> = {
       type: 'stdio',
       command: server.command
     };
-    if (server.args.length > 0) entry.args = [...server.args];
+    if (resolvedArgs.length > 0) entry.args = resolvedArgs;
     const env = toEnvMap(server, values);
     if (Object.keys(env).length > 0) entry.env = env;
     return entry;
   }
   const entry: Record<string, unknown> = {
     type: server.transport === 'sse' ? 'sse' : 'streamable-http',
-    url: server.url
+    url: resolveServerUrl(server, values)
   };
+  const headers = toHeadersMap(server, values);
+  if (Object.keys(headers).length > 0) entry.headers = headers;
   const env = toEnvMap(server, values);
   if (Object.keys(env).length > 0) entry.env = env;
   return entry;
@@ -568,7 +600,7 @@ export const agentPluginsAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       mcpServers[server.id] = buildPortableMcpEntry(server, values[server.id]);
     }
     return { $schema: AGENT_PLUGINS_MCP_SCHEMA, mcpServers };
@@ -621,14 +653,16 @@ export const claudeCodePluginAdapter: McpAgentAdapter = {
   },
   buildConfigPayload(servers, values) {
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       if (server.transport === 'stdio') {
         mcpServers[server.id] = buildStdioEntry(server, values[server.id], true);
       } else {
         const entry: Record<string, unknown> = {
           type: server.transport === 'sse' ? 'sse' : 'http',
-          url: server.url
+          url: resolveServerUrl(server, values[server.id])
         };
+        const headers = toHeadersMap(server, values[server.id]);
+        if (Object.keys(headers).length > 0) entry.headers = headers;
         const env = toEnvMap(server, values[server.id]);
         if (Object.keys(env).length > 0) entry.env = env;
         mcpServers[server.id] = withInstructions(entry, values[server.id]);
@@ -674,11 +708,23 @@ export const crewAiAdapter: McpAgentAdapter = {
     };
   },
   buildTextArtifact(servers, values) {
-    const params = servers.map((server) => {
+    const params = expandServers(servers).map((server) => {
       const env = toEnvMap(server, values[server.id]);
-      return server.transport === 'stdio'
-        ? { command: server.command, args: server.args, ...(Object.keys(env).length ? { env } : {}) }
-        : { url: server.url, transport: server.transport, ...(Object.keys(env).length ? { env } : {}) };
+      if (server.transport === 'stdio') {
+        const resolvedArgs = resolveServerArgs(server, values[server.id]);
+        return {
+          command: server.command,
+          args: resolvedArgs,
+          ...(Object.keys(env).length ? { env } : {})
+        };
+      }
+      const headers = toHeadersMap(server, values[server.id]);
+      return {
+        url: resolveServerUrl(server, values[server.id]),
+        transport: server.transport,
+        ...(Object.keys(headers).length ? { headers } : {}),
+        ...(Object.keys(env).length ? { env } : {})
+      };
     });
     return `"""Generated by Air Flutter. Review before importing into your CrewAI app."""
 
@@ -711,16 +757,21 @@ export const autoGenAdapter: McpAgentAdapter = {
     };
   },
   buildTextArtifact(servers, values) {
-    const declarations = servers.map((server, index) => {
+    const expanded = expandServers(servers);
+    const declarations = expanded.map((server, index) => {
       const env = toEnvMap(server, values[server.id]);
       const variable = `server_${index + 1}`;
       if (server.transport === 'stdio') {
-        return `${variable} = StdioServerParams(command=${JSON.stringify(server.command)}, args=${JSON.stringify(server.args)}, env=${JSON.stringify(env)})`;
+        const resolvedArgs = resolveServerArgs(server, values[server.id]);
+        return `${variable} = StdioServerParams(command=${JSON.stringify(server.command)}, args=${JSON.stringify(resolvedArgs)}, env=${JSON.stringify(env)})`;
       }
       const type = server.transport === 'sse' ? 'SseServerParams' : 'StreamableHttpServerParams';
-      return `${variable} = ${type}(url=${JSON.stringify(server.url)})`;
+      const url = resolveServerUrl(server, values[server.id]);
+      const headers = toHeadersMap(server, values[server.id]);
+      const headersArg = Object.keys(headers).length ? `, headers=${JSON.stringify(headers)}` : '';
+      return `${variable} = ${type}(url=${JSON.stringify(url)}${headersArg})`;
     });
-    const variables = servers.map((_, index) => `server_${index + 1}`).join(', ');
+    const variables = expanded.map((_, index) => `server_${index + 1}`).join(', ');
     return `"""Generated by Air Flutter. Review before importing into your AutoGen app."""
 
 from autogen_ext.tools.mcp import (
@@ -759,13 +810,18 @@ export const autoGptAdapter: McpAgentAdapter = {
     };
   },
   buildTextArtifact(servers, values) {
-    const sections = servers.map((server) => {
+    const sections = expandServers(servers).map((server) => {
       const env = toEnvMap(server, values[server.id]);
+      const headers = toHeadersMap(server, values[server.id]);
+      const resolvedArgs = resolveServerArgs(server, values[server.id]);
       const launch = server.transport === 'stdio'
-        ? `Command: \`${server.command} ${server.args.join(' ')}\``
-        : `URL: \`${server.url}\``;
+        ? `Command: \`${server.command} ${resolvedArgs.join(' ')}\``
+        : `URL: \`${resolveServerUrl(server, values[server.id])}\``;
+      const headerLines = Object.entries(headers).map(([key, value]) => `- \`${key}\`: \`${value}\``);
       const envLines = Object.entries(env).map(([key, value]) => `- \`${key}\`: \`${value}\``);
-      return `## ${server.name}\n\n${launch}${envLines.length ? `\n\nEnvironment:\n${envLines.join('\n')}` : ''}`;
+      const headerBlock = headerLines.length ? `\n\nHeaders:\n${headerLines.join('\n')}` : '';
+      const envBlock = envLines.length ? `\n\nEnvironment:\n${envLines.join('\n')}` : '';
+      return `## ${server.name}\n\n${launch}${headerBlock}${envBlock}`;
     });
     return `# AutoGPT MCP integration guide
 

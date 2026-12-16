@@ -325,6 +325,7 @@ export const MCP_CATALOG: McpServerDefinition[] = [
           'Relative to the workspace or absolute. Created on first write if missing.',
         placeholder: './app.db',
         defaultValue: './app.db',
+        argFlag: '--db-path',
         required: true,
         validate: required
       }
@@ -728,6 +729,8 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         description:
           'Create one at https://web.postman.co/settings/me/api-keys',
         placeholder: 'PMAK-xxxxxxxxxxxxxxxxxxxxxxxx',
+        headerName: 'Authorization',
+        headerPrefix: 'Bearer ',
         secret: true,
         required: true,
         validate: required
@@ -765,6 +768,8 @@ export const MCP_CATALOG: McpServerDefinition[] = [
         description:
           'Only for headless/CI use. Create one at https://sentry.io/settings/account/api/auth-tokens/. Leave empty to use OAuth in your agent.',
         placeholder: 'sntrys_xxxxxxxxxxxxxxxxxxxxxxxx',
+        headerName: 'Authorization',
+        headerPrefix: 'Bearer ',
         secret: true,
         required: false
       }
@@ -868,6 +873,7 @@ export const MCP_CATALOG: McpServerDefinition[] = [
           'Change only for a self-managed instance, e.g. https://gitlab.example.com/api/v4/mcp',
         placeholder: 'https://gitlab.com/api/v4/mcp',
         defaultValue: 'https://gitlab.com/api/v4/mcp',
+        urlOverride: true,
         required: false,
         validate: isHttpUrl
       }

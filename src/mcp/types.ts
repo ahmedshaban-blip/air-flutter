@@ -62,6 +62,25 @@ export interface McpParameter {
   /** When true the user must supply a value; validation blocks empty input. */
   required?: boolean;
   /**
+   * Optional CLI flag to bind this parameter value to (e.g. `--db-path`).
+   * When set, the value updates or appends `[argFlag, value]` in `args`
+   * instead of being written into `env`.
+   */
+  argFlag?: string;
+  /**
+   * When true on a remote (`http`/`sse`) server, the parameter value replaces
+   * the server's default `url` instead of being written into `env`.
+   */
+  urlOverride?: boolean;
+  /**
+   * Optional HTTP header name for remote (`http`/`sse`) servers (e.g.
+   * `Authorization`). When set, the value is written into `headers` rather than
+   * `env`.
+   */
+  headerName?: string;
+  /** Optional prefix prepended to the header value (e.g. `Bearer `). */
+  headerPrefix?: string;
+  /**
    * Optional simple validation. Return an error string to reject,
    * or undefined to accept.
    */

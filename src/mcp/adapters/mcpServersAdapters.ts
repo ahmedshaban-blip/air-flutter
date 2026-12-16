@@ -11,10 +11,13 @@ import { McpAgentAdapter, McpScope, McpServerDefinition, McpServerValues } from 
 import {
   appData,
   buildStdioEntry,
+  expandServers,
   inHome,
   inWorkspace,
   platformPath,
-  toEnvMap
+  resolveServerUrl,
+  toEnvMap,
+  toHeadersMap
 } from './shared';
 
 /** Shared payload builder for every `mcpServers`-style agent. */
@@ -23,7 +26,7 @@ function buildMcpServersPayload(
   values: Record<string, McpServerValues>
 ): Record<string, unknown> {
   const mcpServers: Record<string, unknown> = {};
-  for (const server of servers) {
+  for (const server of expandServers(servers)) {
     mcpServers[server.id] = buildStdioEntry(server, values[server.id]);
   }
   return { mcpServers };
@@ -170,13 +173,17 @@ export const antigravityAdapter: McpAgentAdapter = {
     // expressed with a serverUrl field rather than `url`. The `instructions`
     // field is intentionally omitted because Antigravity ignores it.
     const mcpServers: Record<string, unknown> = {};
-    for (const server of servers) {
+    for (const server of expandServers(servers)) {
       if (server.transport === 'stdio') {
         mcpServers[server.id] = buildStdioEntry(server, values[server.id], false, false);
       } else {
         const entry: Record<string, unknown> = {
-          serverUrl: server.url
+          serverUrl: resolveServerUrl(server, values[server.id])
         };
+        const headers = toHeadersMap(server, values[server.id]);
+        if (Object.keys(headers).length > 0) {
+          entry.headers = headers;
+        }
         const env = toEnvMap(server, values[server.id]);
         if (Object.keys(env).length > 0) {
           entry.env = env;
