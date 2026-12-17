@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "skins": [
+    {
+      "id": "samsung-s24-ultra",
+      "name": "Galaxy S24 Ultra",
+      "brand": "Samsung",
+      "aspectRatio": "19.5:9",
+      "portraitImage": "assets/samsung-galaxy-s24-ultra-portrait.png",
+      "landscapeImage": "assets/samsung-galaxy-s24-ultra-landscape.png",
+      "screen": {
+        "leftPct": 4.2,
+        "topPct": 2.4,
+        "widthPct": 91.6,
+        "heightPct": 95.2,
+        "borderRadiusPx": 6
+      },
+      "license": "Apache-2.0",
+      "sourceRepo": "oursky/mockuphone.com"
+    },
+    {
+      "id": "google-pixel-8-pro",
+      "name": "Pixel 8 Pro",
+      "brand": "Google",
+      "aspectRatio": "20:9",
+      "portraitImage": "assets/pixel-8-pro-back.webp",
+      "landscapeImage": null,
+      "screen": {
+        "leftPct": 5.5,
+        "topPct": 3.0,
+        "widthPct": 89.0,
+        "heightPct": 94.0,
+        "borderRadiusPx": 26
+      },
+      "license": "Apache-2.0 (AOSP)",
+      "sourceRepo": "larskristianhaga/Android-emulator-skins"
+    },
+    {
+      "id": "google-pixel-8",
+      "name": "Pixel 8 Obsidian",
+      "brand": "Google",
+      "aspectRatio": "20:9",
+      "portraitImage": "assets/google-pixel-8-obsidian-portrait.png",
+      "landscapeImage": "assets/google-pixel-8-obsidian-landscape.png",
+      "screen": {
+        "leftPct": 5.4,
+        "topPct": 2.8,
+        "widthPct": 89.2,
+        "heightPct": 94.4,
+        "borderRadiusPx": 24
+      },
+      "license": "Apache-2.0",
+      "sourceRepo": "oursky/mockuphone.com"
+    },
+    {
+      "id": "iphone-15-pro",
+      "name": "iPhone 15 Pro",
+      "brand": "Apple",
+      "aspectRatio": "19.5:9",
+      "portraitImage": "assets/apple-iphone-15-pro-black-titanium-portrait.png",
+      "landscapeImage": "assets/apple-iphone-15-pro-black-titanium-landscape.png",
+      "screen": {
+        "leftPct": 5.2,
+        "topPct": 2.6,
+        "widthPct": 89.6,
+        "heightPct": 94.8,
+        "borderRadiusPx": 34
+      },
+      "license": "Apache-2.0",
+      "sourceRepo": "oursky/mockuphone.com"
+    },
+    {
+      "id": "frameless",
+      "name": "Frameless Studio",
+      "brand": "Air Flutter",
+      "aspectRatio": "auto",
+      "portraitImage": null,
+      "landscapeImage": null,
+      "screen": {
+        "leftPct": 0,
+        "topPct": 0,
+        "widthPct": 100,
+        "heightPct": 100,
+        "borderRadiusPx": 14
+      },
+      "license": "MIT",
+      "sourceRepo": "ahmedshaban-blip/air-flutter"
+    }
+  ]
+}
