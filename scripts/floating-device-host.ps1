@@ -66,9 +66,9 @@ public static class Win32MirrorHost {
 "@
 
 $skinJson = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($SkinConfigBase64))
-$skin = $skinJson | ConvertFrom-Json
+$skin = ConvertFrom-Json -InputObject $skinJson
 $scrcpyArgsJson = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($ScrcpyArgsBase64))
-$scrcpyArgs = @($scrcpyArgsJson | ConvertFrom-Json)
+$parsedScrcpyArgs = ConvertFrom-Json -InputObject $scrcpyArgsJson
 
 $phoneHeight = 760
 $aspect = if ($skin.aspectRatio -gt 0.2) { [double]$skin.aspectRatio } else { 0.4615 }
@@ -208,9 +208,17 @@ $pinBtn = Add-DockButton "PIN" "Toggle Always on Top" {
 $pinBtn.BackColor = [System.Drawing.Color]::FromArgb(255, 14, 116, 144)
 Add-DockButton "X" "Close Mirroring" { $form.Close() } $true | Out-Null
 
-# Append exact target dimensions so scrcpy opens fitted to screenHost
+# Flatten JSON array safely (PowerShell 5.1 ConvertFrom-Json wraps arrays in a single pipeline object)
 $launchArgs = [System.Collections.Generic.List[string]]::new()
-foreach ($a in $scrcpyArgs) { $launchArgs.Add([string]$a) }
+foreach ($entry in $parsedScrcpyArgs) {
+    if ($entry -is [System.Array]) {
+        foreach ($item in $entry) {
+            if ($null -ne $item) { $launchArgs.Add([string]$item) }
+        }
+    } elseif ($null -ne $entry) {
+        $launchArgs.Add([string]$entry)
+    }
+}
 $launchArgs.Add("--window-width")
 $launchArgs.Add([string]$sw)
 $launchArgs.Add("--window-height")
@@ -218,7 +226,14 @@ $launchArgs.Add([string]$sh)
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $ScrcpyPath
-$psi.Arguments = ($launchArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
+$psi.Arguments = ($launchArgs | ForEach-Object {
+    $s = [string]$_
+    if ($s -match '[\s"]') {
+        '"' + ($s -replace '"', '\"') + '"'
+    } else {
+        $s
+    }
+}) -join ' '
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 $psi.RedirectStandardError = $true
