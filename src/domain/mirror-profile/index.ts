@@ -1,9 +1,23 @@
 export type MirrorAudioRoute = 'computer' | 'phone'
 export type MirrorPerformanceProfile = 'speed' | 'balanced' | 'ultra'
+export type MirrorDisplayMode = 'classic' | 'embedded' | 'floating'
+export type DeviceSkinId =
+  | 's24-ultra'
+  | 'pixel-8-pro'
+  | 'iphone-15-pro-max'
+  | 'galaxy-s23'
+  | 'frameless'
+
+export const DEFAULT_MIRROR_DISPLAY_MODE: MirrorDisplayMode = 'classic'
+export const DEFAULT_DEVICE_SKIN: DeviceSkinId = 's24-ultra'
 
 export interface MirrorLaunchPreferences {
   audioRoute: MirrorAudioRoute
   performanceProfile: MirrorPerformanceProfile
+  displayMode?: MirrorDisplayMode
+  deviceSkin?: DeviceSkinId
+  alwaysOnTop?: boolean
+  borderless?: boolean
 }
 
 export interface MirroringState {
@@ -60,6 +74,20 @@ export function isMirrorAudioRoute(value: unknown): value is MirrorAudioRoute {
 
 export function isMirrorPerformanceProfile(value: unknown): value is MirrorPerformanceProfile | 'quality' {
   return value === 'speed' || value === 'balanced' || value === 'ultra' || value === 'quality'
+}
+
+export function isMirrorDisplayMode(value: unknown): value is MirrorDisplayMode {
+  return value === 'classic' || value === 'embedded' || value === 'floating'
+}
+
+export function isDeviceSkinId(value: unknown): value is DeviceSkinId {
+  return (
+    value === 's24-ultra' ||
+    value === 'pixel-8-pro' ||
+    value === 'iphone-15-pro-max' ||
+    value === 'galaxy-s23' ||
+    value === 'frameless'
+  )
 }
 
 /** Legacy saved preferences used 'quality' (a low-FPS profile); map it to ultra. */

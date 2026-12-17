@@ -11,6 +11,47 @@ export function getMirrorSetupModalHtml(): string {
                     <p class="mirror-setup-target">Device: <strong id="mirrorSetupDeviceName"></strong></p>
 
                     <fieldset class="mirror-setup-group">
+                        <legend>Display mode</legend>
+                        <label class="mirror-setup-option">
+                            <input type="radio" name="panelMirrorDisplayMode" value="classic" checked>
+                            <span><strong>Classic scrcpy</strong><small>Native ultra-low-latency window (60/120 FPS, direct touch &amp; keyboard).</small></span>
+                        </label>
+                        <label class="mirror-setup-option">
+                            <input type="radio" name="panelMirrorDisplayMode" value="embedded">
+                            <span><strong>Embedded Studio (VS Code)</strong><small>Realistic phone frame inside VS Code with volume, power &amp; nav controls + Pop-Out.</small></span>
+                        </label>
+                        <label class="mirror-setup-option">
+                            <input type="radio" name="panelMirrorDisplayMode" value="floating">
+                            <span><strong>Floating Device Frame (Windows)</strong><small>Always-on-top phone frame wrapping live scrcpy with attached volume &amp; hardware bar.</small></span>
+                        </label>
+                    </fieldset>
+
+                    <fieldset class="mirror-setup-group" id="mirrorSkinGroup" hidden>
+                        <legend>Device frame</legend>
+                        <label class="mirror-setup-option">
+                            <select id="panelMirrorDeviceSkin" name="panelMirrorDeviceSkin" style="width:100%;padding:6px 8px;border-radius:6px;">
+                                <option value="s24-ultra">Samsung Galaxy S24 Ultra</option>
+                                <option value="pixel-8-pro">Google Pixel 8 Pro</option>
+                                <option value="iphone-15-pro-max">iPhone 15 Pro Max</option>
+                                <option value="galaxy-s23">Samsung Galaxy S23</option>
+                                <option value="frameless">Frameless Minimal</option>
+                            </select>
+                        </label>
+                    </fieldset>
+
+                    <fieldset class="mirror-setup-group" id="mirrorClassicOptionsGroup">
+                        <legend>Classic window options</legend>
+                        <label class="mirror-setup-option">
+                            <input type="checkbox" id="panelMirrorAlwaysOnTop" checked>
+                            <span><strong>Always on top</strong><small>Keep the mirrored window above your editor.</small></span>
+                        </label>
+                        <label class="mirror-setup-option">
+                            <input type="checkbox" id="panelMirrorBorderless">
+                            <span><strong>Borderless window</strong><small>Hide the OS title bar for a clean floating screen.</small></span>
+                        </label>
+                    </fieldset>
+
+                    <fieldset class="mirror-setup-group">
                         <legend>Audio route</legend>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorAudio" value="computer" checked>

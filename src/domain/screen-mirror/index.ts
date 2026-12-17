@@ -5,8 +5,10 @@ import * as vscode from 'vscode'
 import {
   buildMirrorAudioArguments,
   buildMirrorTuningArguments,
+  DEFAULT_DEVICE_SKIN,
   MirrorLaunchPreferences
 } from '../mirror-profile'
+import { FloatingMirrorWrapper } from './floatingWrapper'
 
 export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
   /** Turn the phone display off and keep it off for the whole session. */
@@ -47,6 +49,23 @@ export class ScreenMirrorManager {
 
     const executable = await this.getScrcpyExecutable()
     const args = this.getScrcpyArguments(deviceSerial, deviceName, options)
+
+    if (options.displayMode === 'floating') {
+      const floatingArgs = args.filter(a => a !== '--always-on-top')
+      if (!floatingArgs.includes('--window-borderless')) {
+        floatingArgs.push('--window-borderless')
+      }
+      await this.launchFloatingWrapper(
+        executable,
+        floatingArgs,
+        adbPath,
+        deviceSerial,
+        deviceName,
+        options.deviceSkin || DEFAULT_DEVICE_SKIN
+      )
+      return
+    }
+
     await this.launchScrcpy(executable, args, adbPath, deviceSerial)
   }
 
@@ -101,17 +120,23 @@ export class ScreenMirrorManager {
   ): string[] {
     const tuningArgs = this.getTuningArguments(options)
     const audioArgs = this.getAudioArguments(options)
+    const alwaysOnTop = options.alwaysOnTop !== false
     const args: string[] = [
       '--serial',
       deviceSerial,
       '--video-codec=h264',
       ...tuningArgs,
-      '--always-on-top',
       '--stay-awake',
       '--window-title',
       `Air Flutter - ${deviceName}`
     ]
 
+    if (alwaysOnTop) {
+      args.push('--always-on-top')
+    }
+    if (options.borderless) {
+      args.push('--window-borderless')
+    }
     if (options.displayOff) {
       args.push('--turn-screen-off')
     }
@@ -167,6 +192,27 @@ export class ScreenMirrorManager {
     })
   }
 
+  private async launchFloatingWrapper(
+    executable: string,
+    args: string[],
+    adbPath: string,
+    deviceSerial: string,
+    deviceName: string,
+    skinId: NonNullable<MirrorOptions['deviceSkin']>
+  ): Promise<void> {
+    this.terminateExisting(deviceSerial)
+    const child = await FloatingMirrorWrapper.launch({
+      extensionPath: this.context.extensionPath,
+      scrcpyExecutable: executable,
+      scrcpyArgs: args,
+      adbPath,
+      deviceSerial,
+      deviceName,
+      skinId
+    })
+    this.registerActiveChild(child, executable, args, adbPath, deviceSerial)
+  }
+
   private launchScrcpy(
     executable: string,
     args: string[],
@@ -174,16 +220,7 @@ export class ScreenMirrorManager {
     deviceSerial: string
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      // If an existing scrcpy process is running for this device, terminate it
-      const existing = this.activeProcesses.get(deviceSerial)
-      if (existing) {
-        try {
-          existing.kill()
-        } catch {
-          // ignore
-        }
-        this.activeProcesses.delete(deviceSerial)
-      }
+      this.terminateExisting(deviceSerial)
 
       const child = spawn(executable, args, {
         windowsHide: true,
@@ -192,29 +229,54 @@ export class ScreenMirrorManager {
       })
 
       child.once('spawn', () => {
-        this.activeProcesses.set(deviceSerial, child)
-        this.activeSessions.set(deviceSerial, { executable, args: [...args], adbPath })
-        if (args.includes('--turn-screen-off')) {
-          this.screenOffDevices.add(deviceSerial)
-        } else {
-          this.screenOffDevices.delete(deviceSerial)
-        }
-        this.lastActiveSerial = deviceSerial
-        this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
-        child.once('exit', () => {
-          if (this.activeProcesses.get(deviceSerial) === child) {
-            this.activeProcesses.delete(deviceSerial)
-            this.activeSessions.delete(deviceSerial)
-            this.screenOffDevices.delete(deviceSerial)
-            if (this.lastActiveSerial === deviceSerial) {
-              this.lastActiveSerial = this.activeProcesses.keys().next().value
-            }
-            this._onMirroringStateChanged.fire({ isMirroring: this.activeProcesses.size > 0, serial: deviceSerial })
-          }
-        })
+        this.registerActiveChild(child, executable, args, adbPath, deviceSerial)
         resolve()
       })
       child.once('error', reject)
+    })
+  }
+
+  private terminateExisting(deviceSerial: string): void {
+    const existing = this.activeProcesses.get(deviceSerial)
+    if (existing) {
+      if (typeof existing.pid === 'number') {
+        this.orphanPids.push(existing.pid)
+      }
+      try {
+        existing.kill()
+      } catch {
+        // ignore
+      }
+      this.activeProcesses.delete(deviceSerial)
+    }
+  }
+
+  private registerActiveChild(
+    child: ChildProcess,
+    executable: string,
+    args: string[],
+    adbPath: string,
+    deviceSerial: string
+  ): void {
+    this.activeProcesses.set(deviceSerial, child)
+    this.activeSessions.set(deviceSerial, { executable, args: [...args], adbPath })
+    if (args.includes('--turn-screen-off')) {
+      this.screenOffDevices.add(deviceSerial)
+    } else {
+      this.screenOffDevices.delete(deviceSerial)
+    }
+    this.lastActiveSerial = deviceSerial
+    this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
+    child.once('exit', () => {
+      if (this.activeProcesses.get(deviceSerial) === child) {
+        this.activeProcesses.delete(deviceSerial)
+        this.activeSessions.delete(deviceSerial)
+        this.screenOffDevices.delete(deviceSerial)
+        if (this.lastActiveSerial === deviceSerial) {
+          this.lastActiveSerial = this.activeProcesses.keys().next().value
+        }
+        this._onMirroringStateChanged.fire({ isMirroring: this.activeProcesses.size > 0, serial: deviceSerial })
+      }
     })
   }
 
@@ -261,7 +323,7 @@ export class ScreenMirrorManager {
       this.lastActiveSerial = undefined
     }
 
-    // Ensure any orphaned scrcpy processes are terminated — only the ones this
+    // Ensure any orphaned scrcpy/wrapper processes are terminated — only the ones this
     // process tree launched, never unrelated scrcpy instances the user started.
     const orphans = this.orphanPids
     this.orphanPids = []

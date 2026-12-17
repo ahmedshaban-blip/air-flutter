@@ -1,4 +1,4 @@
-// Mirroring Setup Module — panel-side audio route + performance chooser
+// Mirroring Setup Module — panel-side display mode, device frame, audio route + performance chooser
 window.AirFlutterMirrorSetupModule = class AirFlutterMirrorSetupModule {
     initMirrorSetupModal() {
         const modal = document.getElementById('mirrorSetupModal');
@@ -19,7 +19,12 @@ window.AirFlutterMirrorSetupModule = class AirFlutterMirrorSetupModule {
             this.startMirrorSession(modal);
         });
 
+        document.querySelectorAll('input[name="panelMirrorDisplayMode"]').forEach(input => {
+            input.addEventListener('change', () => this.syncMirrorModeVisibility());
+        });
+
         this.loadMirrorSetupPreferences();
+        this.syncMirrorModeVisibility();
     }
 
     openMirrorSetup(deviceId, deviceName, mode) {
@@ -30,17 +35,45 @@ window.AirFlutterMirrorSetupModule = class AirFlutterMirrorSetupModule {
             ? 'Screen Off + Keyboard'
             : 'Start Mirroring';
         document.getElementById('mirrorSetupDeviceName').textContent = deviceName || deviceId;
+        this.syncMirrorModeVisibility();
         modal.hidden = false;
     }
+
+    syncMirrorModeVisibility() {
+        const displayMode = this.readRadio('panelMirrorDisplayMode') || 'classic';
+        const skinGroup = document.getElementById('mirrorSkinGroup');
+        const classicGroup = document.getElementById('mirrorClassicOptionsGroup');
+        if (skinGroup) {
+            skinGroup.hidden = displayMode === 'classic';
+        }
+        if (classicGroup) {
+            classicGroup.hidden = displayMode !== 'classic';
+        }
+    }
+
     startMirrorSession(modal = document.getElementById('mirrorSetupModal')) {
         const target = this.pendingMirrorTarget;
         if (!target) return;
 
+        const displayMode = this.readRadio('panelMirrorDisplayMode') || 'classic';
+        const deviceSkin = document.getElementById('panelMirrorDeviceSkin')?.value || 's24-ultra';
+        const alwaysOnTop = document.getElementById('panelMirrorAlwaysOnTop')?.checked !== false;
+        const borderless = Boolean(document.getElementById('panelMirrorBorderless')?.checked);
         const audioRoute = this.readRadio('panelMirrorAudio') || 'computer';
         const performanceProfile = this.readRadio('panelMirrorProfile') || 'balanced';
 
         try {
-            localStorage.setItem('airFlutterMirrorSetup', JSON.stringify({ audioRoute, performanceProfile }));
+            localStorage.setItem(
+                'airFlutterMirrorSetup',
+                JSON.stringify({
+                    displayMode,
+                    deviceSkin,
+                    alwaysOnTop,
+                    borderless,
+                    audioRoute,
+                    performanceProfile
+                })
+            );
         } catch {
             // Persistence is a convenience; the session starts regardless.
         }
@@ -51,6 +84,10 @@ window.AirFlutterMirrorSetupModule = class AirFlutterMirrorSetupModule {
         this.sendMessage('mirrorDevice', {
             deviceId: target.deviceId,
             mode: target.mode,
+            displayMode,
+            deviceSkin,
+            alwaysOnTop,
+            borderless,
             audioRoute,
             performanceProfile
         });
@@ -63,6 +100,24 @@ window.AirFlutterMirrorSetupModule = class AirFlutterMirrorSetupModule {
         } catch {
             saved = {};
         }
+        const displayMode = ['classic', 'embedded', 'floating'].includes(saved.displayMode)
+            ? saved.displayMode
+            : 'classic';
+        this.selectRadio('panelMirrorDisplayMode', displayMode);
+
+        const skinSelect = document.getElementById('panelMirrorDeviceSkin');
+        if (skinSelect && saved.deviceSkin) {
+            skinSelect.value = saved.deviceSkin;
+        }
+        const alwaysOnTopEl = document.getElementById('panelMirrorAlwaysOnTop');
+        if (alwaysOnTopEl && typeof saved.alwaysOnTop === 'boolean') {
+            alwaysOnTopEl.checked = saved.alwaysOnTop;
+        }
+        const borderlessEl = document.getElementById('panelMirrorBorderless');
+        if (borderlessEl && typeof saved.borderless === 'boolean') {
+            borderlessEl.checked = saved.borderless;
+        }
+
         this.selectRadio('panelMirrorAudio', saved.audioRoute === 'phone' ? 'phone' : 'computer');
         const legacyProfiles = { quality: 'ultra' };
         const performance = legacyProfiles[saved.performanceProfile] || saved.performanceProfile;
