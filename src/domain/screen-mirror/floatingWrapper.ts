@@ -39,7 +39,10 @@ export class FloatingMirrorWrapper {
     }
 
     const skin = resolveDeviceSkin(config.extensionPath, config.skinId)
-    const argsPayload = Buffer.from(JSON.stringify(config.scrcpyArgs), 'utf8').toString('base64')
+    const uniqueWindowTitle = `AirFlutterFloat_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+    const normalizedArgs = this.replaceWindowTitle(config.scrcpyArgs, uniqueWindowTitle)
+
+    const argsPayload = Buffer.from(JSON.stringify(normalizedArgs), 'utf8').toString('base64')
     const skinPayload = Buffer.from(
       JSON.stringify({
         id: skin.id,
@@ -76,7 +79,9 @@ export class FloatingMirrorWrapper {
       '-DeviceName',
       config.deviceName,
       '-SkinConfigBase64',
-      skinPayload
+      skinPayload,
+      '-WindowMatchTitle',
+      uniqueWindowTitle
     ]
 
     return new Promise((resolve, reject) => {
@@ -89,5 +94,21 @@ export class FloatingMirrorWrapper {
       child.once('spawn', () => resolve(child))
       child.once('error', reject)
     })
+  }
+
+  private static replaceWindowTitle(args: string[], uniqueTitle: string): string[] {
+    const out: string[] = []
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--window-title') {
+        i += 1
+        continue
+      }
+      if (args[i].startsWith('--window-title=')) {
+        continue
+      }
+      out.push(args[i])
+    }
+    out.push('--window-title', uniqueTitle)
+    return out
   }
 }

@@ -106,29 +106,33 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
     }
     .phone-wrap {
       position: relative;
-      height: min(82vh, 760px);
-      aspect-ratio: 1440 / 3120;
+      height: min(84vh, 780px);
+      aspect-ratio: ${config.initialWidth} / ${config.initialHeight};
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: aspect-ratio 180ms ease;
+      transition: aspect-ratio 160ms ease;
     }
     .phone-chassis {
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 14px;
+      border-radius: 32px;
       background: #1d1f24;
+      padding: 10px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 0 0 2px #525763;
       overflow: hidden;
     }
     .phone-chassis.has-photo {
       background: transparent;
+      padding: 0;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
       border-radius: 0;
     }
     .screen-slot {
-      position: absolute;
+      position: relative;
+      width: 100%;
+      height: 100%;
       background: #000;
       overflow: hidden;
       cursor: pointer;
@@ -136,12 +140,22 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
       align-items: center;
       justify-content: center;
     }
+    .phone-chassis.has-photo .screen-slot {
+      position: absolute;
+    }
+    .screen-canvas,
     .screen-img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: fill;
       display: block;
       pointer-events: none;
+    }
+    .screen-canvas {
+      display: none;
+      z-index: 2;
     }
     .frame-photo {
       position: absolute;
@@ -155,7 +169,7 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
     }
     .camera-cutout {
       position: absolute;
-      top: 1.8%;
+      top: 14px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 4;
@@ -166,7 +180,7 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
     .camera-cutout.island { width: 26%; height: 18px; border-radius: 999px; }
     .loading-badge {
       position: absolute;
-      z-index: 2;
+      z-index: 5;
       font-size: 12px;
       color: var(--muted);
       background: rgba(15, 17, 21, 0.85);
@@ -215,7 +229,7 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
       <span class="status-dot" id="statusDot"></span>
       <div>
         <div class="device-title">${safeName}</div>
-        <div class="device-sub" id="streamStatus">Connecting live stream…</div>
+        <div class="device-sub" id="streamStatus">Connecting H.264 stream…</div>
       </div>
     </div>
     <div class="topbar-actions">
@@ -231,6 +245,7 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
         <div class="screen-slot" id="screenSlot">
           <div class="loading-badge" id="loadingBadge">Starting phone stream…</div>
           <img class="screen-img" id="screenImg" alt="Mirrored Android screen" />
+          <canvas class="screen-canvas" id="screenCanvas"></canvas>
         </div>
         <div class="camera-cutout" id="cameraCutout"></div>
         <img class="frame-photo" id="framePhoto" alt="" />
@@ -266,11 +281,59 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
     const phoneChassis = document.getElementById('phoneChassis');
     const screenSlot = document.getElementById('screenSlot');
     const screenImg = document.getElementById('screenImg');
+    const screenCanvas = document.getElementById('screenCanvas');
+    const canvasCtx = screenCanvas.getContext('2d');
     const framePhoto = document.getElementById('framePhoto');
     const cameraCutout = document.getElementById('cameraCutout');
     const loadingBadge = document.getElementById('loadingBadge');
     const streamStatus = document.getElementById('streamStatus');
     const skinHint = document.getElementById('skinHint');
+
+    let videoDecoder = null;
+    let configuredCodec = '';
+    let receivedKeyFrame = false;
+
+    function base64ToUint8Array(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function ensureVideoDecoder(codec) {
+      if (typeof VideoDecoder === 'undefined') {
+        return null;
+      }
+      if (videoDecoder && videoDecoder.state === 'configured' && configuredCodec === codec) {
+        return videoDecoder;
+      }
+      if (videoDecoder) {
+        try { videoDecoder.close(); } catch {}
+      }
+      configuredCodec = codec;
+      receivedKeyFrame = false;
+      videoDecoder = new VideoDecoder({
+        output: frame => {
+          if (screenCanvas.width !== frame.displayWidth || screenCanvas.height !== frame.displayHeight) {
+            screenCanvas.width = frame.displayWidth;
+            screenCanvas.height = frame.displayHeight;
+          }
+          canvasCtx.drawImage(frame, 0, 0, screenCanvas.width, screenCanvas.height);
+          frame.close();
+          screenCanvas.style.display = 'block';
+          screenImg.style.display = 'none';
+          loadingBadge.style.display = 'none';
+          streamStatus.textContent = 'Live · Hardware H.264';
+        },
+        error: () => {
+          receivedKeyFrame = false;
+        }
+      });
+      videoDecoder.configure({ codec, optimizeForLatency: true });
+      return videoDecoder;
+    }
 
     SKINS.forEach(skin => {
       const opt = document.createElement('option');
@@ -283,24 +346,34 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
       const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
       activeSkinId = skin.id;
       skinSelect.value = skin.id;
-      phoneWrap.style.aspectRatio = String(skin.aspectRatio);
-      screenSlot.style.left = (skin.screenRect.x * 100) + '%';
-      screenSlot.style.top = (skin.screenRect.y * 100) + '%';
-      screenSlot.style.width = (skin.screenRect.width * 100) + '%';
-      screenSlot.style.height = (skin.screenRect.height * 100) + '%';
-      screenSlot.style.borderRadius = skin.screenRect.borderRadiusPx + 'px';
 
       if (skin.hasRealImage && skin.imageUri) {
+        phoneWrap.style.aspectRatio = String(skin.aspectRatio);
         phoneChassis.classList.add('has-photo');
+        phoneChassis.style.padding = '0';
+        screenSlot.style.left = (skin.screenRect.x * 100) + '%';
+        screenSlot.style.top = (skin.screenRect.y * 100) + '%';
+        screenSlot.style.width = (skin.screenRect.width * 100) + '%';
+        screenSlot.style.height = (skin.screenRect.height * 100) + '%';
+        screenSlot.style.borderRadius = skin.screenRect.borderRadiusPx + 'px';
         framePhoto.src = skin.imageUri;
         framePhoto.style.display = 'block';
         cameraCutout.style.display = 'none';
         skinHint.textContent = skin.label + ' — Real device frame active';
       } else {
+        // Sync chassis aspect ratio directly to the physical phone screen so there are ZERO black bars
+        const bezelPad = skin.id === 'frameless' ? 4 : 10;
+        phoneWrap.style.aspectRatio = deviceWidth + ' / ' + deviceHeight;
         phoneChassis.classList.remove('has-photo');
+        phoneChassis.style.padding = bezelPad + 'px';
         phoneChassis.style.borderRadius = skin.cornerRadiusPx + 'px';
         phoneChassis.style.background = skin.frameColor;
         phoneChassis.style.boxShadow = '0 24px 60px rgba(0,0,0,0.65), inset 0 0 0 2px ' + skin.accentColor;
+        screenSlot.style.left = '';
+        screenSlot.style.top = '';
+        screenSlot.style.width = '100%';
+        screenSlot.style.height = '100%';
+        screenSlot.style.borderRadius = Math.max(4, skin.cornerRadiusPx - bezelPad + 2) + 'px';
         framePhoto.style.display = 'none';
         if (skin.hasDynamicIsland) {
           cameraCutout.className = 'camera-cutout island';
@@ -370,13 +443,32 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
 
     window.addEventListener('message', event => {
       const msg = event.data;
-      if (msg.command === 'frame') {
-        screenImg.src = 'data:image/png;base64,' + msg.data;
-        loadingBadge.style.display = 'none';
-        streamStatus.textContent = 'Live · Embedded Studio';
+      if (msg.command === 'h264') {
+        const decoder = ensureVideoDecoder(msg.codec || 'avc1.42E01E');
+        if (!decoder) return;
+        if (!msg.isKey && !receivedKeyFrame) return;
+        if (msg.isKey) receivedKeyFrame = true;
+        try {
+          decoder.decode(
+            new EncodedVideoChunk({
+              type: msg.isKey ? 'key' : 'delta',
+              timestamp: msg.timestampUs || 0,
+              data: base64ToUint8Array(msg.data)
+            })
+          );
+        } catch {
+          receivedKeyFrame = false;
+        }
+      } else if (msg.command === 'frame') {
+        if (screenCanvas.style.display !== 'block') {
+          screenImg.src = 'data:image/png;base64,' + msg.data;
+          loadingBadge.style.display = 'none';
+          streamStatus.textContent = 'Live · Embedded Studio';
+        }
       } else if (msg.command === 'dimensions') {
         deviceWidth = msg.width;
         deviceHeight = msg.height;
+        applySkin(activeSkinId);
       } else if (msg.command === 'error') {
         loadingBadge.style.display = 'block';
         loadingBadge.textContent = msg.message;

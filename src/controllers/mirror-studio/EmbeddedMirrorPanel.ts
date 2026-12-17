@@ -19,10 +19,16 @@ export interface EmbeddedMirrorStartOptions {
   onDispose: () => void
 }
 
-const FRAME_INTERVAL_BY_PROFILE: Record<MirrorPerformanceProfile, number> = {
-  speed: 220,
-  balanced: 130,
-  ultra: 75
+const BITRATE_BY_PROFILE: Record<MirrorPerformanceProfile, number> = {
+  speed: 1_500_000,
+  balanced: 3_000_000,
+  ultra: 6_000_000
+}
+
+const FALLBACK_INTERVAL_BY_PROFILE: Record<MirrorPerformanceProfile, number> = {
+  speed: 250,
+  balanced: 150,
+  ultra: 90
 }
 
 export class EmbeddedMirrorPanel {
@@ -57,13 +63,23 @@ export class EmbeddedMirrorPanel {
       initialHeight: dimensions.height
     })
 
-    const intervalMs = FRAME_INTERVAL_BY_PROFILE[options.performanceProfile || 'balanced']
+    const profile = options.performanceProfile || 'balanced'
     this.stream = new EmbeddedMirrorStream(
-      options.adbPath,
-      options.deviceSerial,
-      intervalMs,
       {
-        onFrame: base64Png => {
+        adbPath: options.adbPath,
+        serial: options.deviceSerial,
+        width: dimensions.width,
+        height: dimensions.height,
+        bitRate: BITRATE_BY_PROFILE[profile],
+        fallbackIntervalMs: FALLBACK_INTERVAL_BY_PROFILE[profile]
+      },
+      {
+        onH264Chunk: chunk => {
+          if (!this.disposed) {
+            this.panel.webview.postMessage({ command: 'h264', ...chunk })
+          }
+        },
+        onFallbackFrame: base64Png => {
           if (!this.disposed) {
             this.panel.webview.postMessage({ command: 'frame', data: base64Png })
           }
