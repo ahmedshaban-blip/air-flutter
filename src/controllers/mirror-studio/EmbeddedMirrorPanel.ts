@@ -1,0 +1,176 @@
+import * as path from 'path'
+import * as vscode from 'vscode'
+import {
+  DEFAULT_DEVICE_SKIN,
+  DeviceSkinId,
+  MirrorPerformanceProfile
+} from '../../domain/mirror-profile'
+import { DeviceControlService, DeviceHardwareAction } from '../../domain/mirror-controls'
+import { EmbeddedMirrorStream } from '../../domain/screen-mirror/embeddedStreamServer'
+import { getEmbeddedMirrorHtml } from './embeddedMirrorHtml'
+
+export interface EmbeddedMirrorStartOptions {
+  extensionContext: vscode.ExtensionContext
+  adbPath: string
+  deviceSerial: string
+  deviceName: string
+  skinId?: DeviceSkinId
+  performanceProfile?: MirrorPerformanceProfile
+  onDispose: () => void
+}
+
+const FRAME_INTERVAL_BY_PROFILE: Record<MirrorPerformanceProfile, number> = {
+  speed: 220,
+  balanced: 130,
+  ultra: 75
+}
+
+export class EmbeddedMirrorPanel {
+  private readonly panel: vscode.WebviewPanel
+  private readonly stream: EmbeddedMirrorStream
+  private disposed = false
+
+  private constructor(
+    private readonly options: EmbeddedMirrorStartOptions,
+    dimensions: { width: number; height: number }
+  ) {
+    const mediaRoot = vscode.Uri.file(path.join(options.extensionContext.extensionPath, 'media'))
+    this.panel = vscode.window.createWebviewPanel(
+      'airFlutterEmbeddedMirror',
+      `📱 ${options.deviceName}`,
+      vscode.ViewColumn.Beside,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [mediaRoot]
+      }
+    )
+
+    const initialSkin = options.skinId || DEFAULT_DEVICE_SKIN
+    this.panel.webview.html = getEmbeddedMirrorHtml({
+      webview: this.panel.webview,
+      extensionPath: options.extensionContext.extensionPath,
+      deviceSerial: options.deviceSerial,
+      deviceName: options.deviceName,
+      initialSkinId: initialSkin,
+      initialWidth: dimensions.width,
+      initialHeight: dimensions.height
+    })
+
+    const intervalMs = FRAME_INTERVAL_BY_PROFILE[options.performanceProfile || 'balanced']
+    this.stream = new EmbeddedMirrorStream(
+      options.adbPath,
+      options.deviceSerial,
+      intervalMs,
+      {
+        onFrame: base64Png => {
+          if (!this.disposed) {
+            this.panel.webview.postMessage({ command: 'frame', data: base64Png })
+          }
+        },
+        onError: message => {
+          if (!this.disposed) {
+            this.panel.webview.postMessage({ command: 'error', message })
+          }
+        },
+        onStop: () => {
+          // Stream stopped cleanly
+        }
+      }
+    )
+
+    this.panel.onDidChangeViewState(e => {
+      this.stream.setPaused(!e.webviewPanel.visible)
+    })
+
+    this.panel.webview.onDidReceiveMessage(async message => {
+      await this.handleMessage(message)
+    })
+
+    this.panel.onDidDispose(() => {
+      this.cleanup()
+    })
+
+    this.stream.start()
+  }
+
+  public static async create(options: EmbeddedMirrorStartOptions): Promise<EmbeddedMirrorPanel> {
+    const dimensions = await DeviceControlService.getScreenDimensions(
+      options.adbPath,
+      options.deviceSerial
+    ).catch(() => ({ width: 1080, height: 2400 }))
+    return new EmbeddedMirrorPanel(options, dimensions)
+  }
+
+  public reveal(): void {
+    if (!this.disposed) {
+      this.panel.reveal(vscode.ViewColumn.Beside)
+    }
+  }
+
+  public dispose(): void {
+    if (!this.disposed) {
+      this.panel.dispose()
+    }
+  }
+
+  private async handleMessage(message: Record<string, unknown>): Promise<void> {
+    try {
+      switch (message.command) {
+        case 'hardwareAction': {
+          const action = message.action as DeviceHardwareAction
+          await DeviceControlService.sendHardwareAction(
+            this.options.adbPath,
+            this.options.deviceSerial,
+            action
+          )
+          break
+        }
+        case 'tap': {
+          await DeviceControlService.tap(
+            this.options.adbPath,
+            this.options.deviceSerial,
+            Number(message.x),
+            Number(message.y)
+          )
+          break
+        }
+        case 'swipe': {
+          await DeviceControlService.swipe(
+            this.options.adbPath,
+            this.options.deviceSerial,
+            Number(message.x1),
+            Number(message.y1),
+            Number(message.x2),
+            Number(message.y2),
+            Number(message.durationMs || 220)
+          )
+          break
+        }
+        case 'popOut': {
+          this.panel.reveal()
+          await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow')
+          break
+        }
+        case 'stop': {
+          this.dispose()
+          break
+        }
+        default:
+          break
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      vscode.window.showErrorMessage(`Embedded Mirror control failed: ${msg}`)
+    }
+  }
+
+  private cleanup(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
+    this.stream.stop()
+    this.options.onDispose()
+  }
+}

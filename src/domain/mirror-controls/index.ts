@@ -1,89 +1,151 @@
-import { execFile } from 'child_process';
+import { execFile } from 'child_process'
 
-export type MirrorHardwareAction =
+export type DeviceHardwareAction =
   | 'volumeUp'
   | 'volumeDown'
-  | 'volumeMute'
+  | 'mute'
   | 'power'
-  | 'back'
   | 'home'
+  | 'back'
   | 'recents'
-  | 'rotate';
+  | 'rotate'
 
-const ACTION_KEYEVENTS: Record<Exclude<MirrorHardwareAction, 'rotate'>, number> = {
-  volumeUp: 24,
-  volumeDown: 25,
-  volumeMute: 164,
-  power: 26,
-  back: 4,
-  home: 3,
-  recents: 187,
-};
-
-function runAdb(adbPath: string, args: string[], timeoutMs = 4000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(adbPath, args, { timeout: timeoutMs }, (error, stdout, stderr) => {
-      if (error) {
-        reject(new Error(stderr?.trim() || error.message));
-        return;
-      }
-      resolve(stdout.trim());
-    });
-  });
+const KEYCODE_MAP: Record<Exclude<DeviceHardwareAction, 'rotate'>, string> = {
+  volumeUp: '24',
+  volumeDown: '25',
+  mute: '164',
+  power: '26',
+  home: '3',
+  back: '4',
+  recents: '187'
 }
 
-export class MirrorHardwareController {
-  public async sendAction(
-    adbPath: string,
-    deviceSerial: string,
-    action: MirrorHardwareAction
-  ): Promise<void> {
-    if (action === 'rotate') {
-      await this.toggleOrientation(adbPath, deviceSerial);
-      return;
-    }
+export interface DeviceScreenDimensions {
+  width: number
+  height: number
+}
 
-    const keycode = ACTION_KEYEVENTS[action];
-    await runAdb(adbPath, [
-      '-s',
-      deviceSerial,
-      'shell',
-      'input',
-      'keyevent',
-      String(keycode),
-    ]);
+export class DeviceControlService {
+  private static assertSerial(serial: string): void {
+    if (!/^[A-Za-z0-9._:-]+$/.test(serial)) {
+      throw new Error('Invalid Android device serial.')
+    }
   }
 
-  private async toggleOrientation(adbPath: string, deviceSerial: string): Promise<void> {
-    const current = await runAdb(adbPath, [
+  public static async sendHardwareAction(
+    adbPath: string,
+    serial: string,
+    action: DeviceHardwareAction
+  ): Promise<void> {
+    this.assertSerial(serial)
+
+    if (action === 'rotate') {
+      await this.toggleRotation(adbPath, serial)
+      return
+    }
+
+    const keycode = KEYCODE_MAP[action]
+    await this.execAdb(adbPath, ['-s', serial, 'shell', 'input', 'keyevent', keycode])
+  }
+
+  public static async tap(
+    adbPath: string,
+    serial: string,
+    x: number,
+    y: number
+  ): Promise<void> {
+    this.assertSerial(serial)
+    await this.execAdb(adbPath, [
       '-s',
-      deviceSerial,
+      serial,
       'shell',
-      'settings',
-      'get',
-      'system',
-      'user_rotation',
-    ]);
-    const next = current === '1' ? '0' : '1';
-    await runAdb(adbPath, [
+      'input',
+      'tap',
+      String(Math.round(x)),
+      String(Math.round(y))
+    ])
+  }
+
+  public static async swipe(
+    adbPath: string,
+    serial: string,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    durationMs = 220
+  ): Promise<void> {
+    this.assertSerial(serial)
+    await this.execAdb(adbPath, [
       '-s',
-      deviceSerial,
+      serial,
+      'shell',
+      'input',
+      'swipe',
+      String(Math.round(x1)),
+      String(Math.round(y1)),
+      String(Math.round(x2)),
+      String(Math.round(y2)),
+      String(Math.max(50, Math.min(2000, Math.round(durationMs))))
+    ])
+  }
+
+  public static async getScreenDimensions(
+    adbPath: string,
+    serial: string
+  ): Promise<DeviceScreenDimensions> {
+    this.assertSerial(serial)
+    const stdout = await this.execAdb(adbPath, ['-s', serial, 'shell', 'wm', 'size'])
+    const overrideMatch = stdout.match(/Override size:\s*(\d+)x(\d+)/i)
+    const physicalMatch = stdout.match(/Physical size:\s*(\d+)x(\d+)/i)
+    const match = overrideMatch || physicalMatch
+    if (!match) {
+      return { width: 1080, height: 2400 }
+    }
+    return { width: Number(match[1]), height: Number(match[2]) }
+  }
+
+  private static async toggleRotation(adbPath: string, serial: string): Promise<void> {
+    const current = (
+      await this.execAdb(adbPath, ['-s', serial, 'shell', 'settings', 'get', 'system', 'user_rotation'])
+    ).trim()
+    const next = current === '1' ? '0' : '1'
+    await this.execAdb(adbPath, [
+      '-s',
+      serial,
       'shell',
       'settings',
       'put',
       'system',
       'accelerometer_rotation',
-      '0',
-    ]);
-    await runAdb(adbPath, [
+      '0'
+    ])
+    await this.execAdb(adbPath, [
       '-s',
-      deviceSerial,
+      serial,
       'shell',
       'settings',
       'put',
       'system',
       'user_rotation',
-      next,
-    ]);
+      next
+    ])
+  }
+
+  private static execAdb(adbPath: string, args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      execFile(
+        adbPath,
+        args,
+        { windowsHide: true, timeout: 8000 },
+        (error, stdout, stderr) => {
+          if (error) {
+            reject(new Error(stderr || stdout || error.message))
+            return
+          }
+          resolve(stdout || '')
+        }
+      )
+    })
   }
 }
