@@ -113,6 +113,7 @@
   "scripts": {
     "vscode:prepublish": "npm run setup && npm run build:sidebar-css && npm run compile",
     "setup": "npm install",
+    "fetch:skins": "node scripts/fetch-device-skins.js",
     "build:sidebar-css": "node scripts/build-sidebar-css.js",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
@@ -656,6 +657,28 @@
           "type": "string",
           "default": "",
           "description": "Path to the scrcpy executable used for screen mirroring"
+        },
+        "airFlutter.mirroringDisplayMode": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "embedded",
+            "floating"
+          ],
+          "default": "classic",
+          "description": "Default mirroring presentation mode: classic scrcpy, embedded VS Code Studio, or Windows floating device frame"
+        },
+        "airFlutter.mirroringDeviceSkin": {
+          "type": "string",
+          "enum": [
+            "s24-ultra",
+            "pixel-8-pro",
+            "iphone-15-pro-max",
+            "galaxy-s23",
+            "frameless"
+          ],
+          "default": "s24-ultra",
+          "description": "Default realistic device frame used by Embedded Studio and Floating Device Frame modes"
         },
         "airFlutter.mirroringMaxSize": {
           "type": "number",

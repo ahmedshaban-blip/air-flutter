@@ -14,6 +14,7 @@ import {
 } from '../../domain/android-device-manager';
 import { DeviceToolsService } from '../../domain/device-tools';
 import { MirrorOptions, ScreenMirrorManager } from '../../domain/screen-mirror';
+import { EmbeddedMirrorPanel } from '../mirror-studio/EmbeddedMirrorPanel';
 import { ScreenPowerService } from '../../domain/screen-power';
 import { MirrorLaunchPreferences, MirroringState } from '../../domain/mirror-profile';
 import { WorkflowGenerator, WorkflowOptions } from '../../domain/workflow-generator';
@@ -77,6 +78,7 @@ export class FlutterPanelController extends ADBBaseController {
   private readonly deviceTools: DeviceToolsService;
   private readonly localhostBridge: LocalhostBridge;
   private screenMirrorManager: ScreenMirrorManager;
+  private embeddedMirrorPanels: Map<string, EmbeddedMirrorPanel> = new Map();
   private readonly screenPower = new ScreenPowerService();
   private screenRecorder = new ScreenRecorder();
   private recordingTimer?: NodeJS.Timeout;
@@ -389,6 +391,10 @@ export class FlutterPanelController extends ADBBaseController {
                 displayOff: message.mode === 'screen-off' || message.mode === 'keyboard',
                 hardwareKeyboard: message.mode === 'keyboard',
                 wirelessDisplay: message.mode === 'virtual-display',
+                displayMode: message.displayMode,
+                deviceSkin: message.deviceSkin,
+                alwaysOnTop: message.alwaysOnTop,
+                borderless: message.borderless,
                 audioRoute: message.audioRoute,
                 performanceProfile: message.performanceProfile
               });
@@ -1410,18 +1416,47 @@ export class FlutterPanelController extends ADBBaseController {
 
     try {
       const adbPath = await this.deviceManager.getADBExecutable();
-      if (options.wirelessDisplay) {
+      if (options.displayMode === 'embedded') {
+        const existing = this.embeddedMirrorPanels.get(device.id);
+        if (existing) {
+          existing.dispose();
+          this.embeddedMirrorPanels.delete(device.id);
+        }
+        const studioPanel = await EmbeddedMirrorPanel.create({
+          extensionContext: this.context,
+          adbPath,
+          deviceSerial: device.id,
+          deviceName: device.name,
+          skinId: options.deviceSkin,
+          performanceProfile: options.performanceProfile,
+          onDispose: () => {
+            this.embeddedMirrorPanels.delete(device.id);
+            this.publishMirroringState(device.id);
+          }
+        });
+        this.embeddedMirrorPanels.set(device.id, studioPanel);
+        this.publishMirroringState(device.id);
+        this.postStatus(
+          `✅ Embedded Studio started for ${device.name} (${options.deviceSkin || 's24-ultra'}).`,
+          'success'
+        );
+      } else if (options.wirelessDisplay) {
         await this.screenMirrorManager.startWirelessDisplay(device.id, device.name, adbPath, options);
         this.postStatus(
           `✅ Mirroring ${device.name} into a virtual display. The phone panel stays off.`,
           'success'
         );
       } else {
-        // Pass the whole options object: audioRoute and performanceProfile are
-        // part of the launch contract — dropping them silences the session.
+        // Pass the whole options object: audioRoute, performanceProfile, displayMode
+        // and deviceSkin are part of the launch contract.
         await this.screenMirrorManager.start(device.id, device.name, adbPath, options);
 
-        if (options.hardwareKeyboard) {
+        if (options.displayMode === 'floating') {
+          this.postStatus(
+            `✅ Floating Device Frame (${options.deviceSkin || 's24-ultra'}) started for ${device.name}.`,
+            'success'
+          );
+        } else if (options.hardwareKeyboard) {
           this.postStatus(
             `✅ Mirroring ${device.name} with keyboard & screen off. Switch languages with Alt+Shift. 💡 Press Alt+Shift+O in mirror window or click Stop Mirroring to turn screen on.`,
             'success'
@@ -1500,11 +1535,14 @@ export class FlutterPanelController extends ADBBaseController {
   }
 
   private publishMirroringState(serial?: string): void {
-    const activeSerial = serial && this.screenMirrorManager.isMirroring(serial)
-      ? serial
-      : this.screenMirrorManager.getActiveDeviceSerial();
+    const hasEmbedded = this.embeddedMirrorPanels.size > 0;
+    const embeddedSerial = this.embeddedMirrorPanels.keys().next().value;
+    const activeSerial =
+      serial && (this.screenMirrorManager.isMirroring(serial) || this.embeddedMirrorPanels.has(serial))
+        ? serial
+        : this.screenMirrorManager.getActiveDeviceSerial() || embeddedSerial;
     const state: MirroringState = {
-      isMirroring: this.screenMirrorManager.isMirroring(),
+      isMirroring: this.screenMirrorManager.isMirroring() || hasEmbedded,
       displayOff: activeSerial
         ? this.screenMirrorManager.wasPhysicalDisplayTurnedOff(activeSerial)
         : false,
@@ -1516,8 +1554,17 @@ export class FlutterPanelController extends ADBBaseController {
 
   private async stopMirroring() {
     try {
-      const mirroredSerial = this.screenMirrorManager.getActiveDeviceSerial();
-      const stopped = await this.screenMirrorManager.stop();
+      const mirroredSerial =
+        this.screenMirrorManager.getActiveDeviceSerial() ||
+        this.embeddedMirrorPanels.keys().next().value;
+      let stopped = await this.screenMirrorManager.stop();
+      if (this.embeddedMirrorPanels.size > 0) {
+        for (const panel of this.embeddedMirrorPanels.values()) {
+          panel.dispose();
+        }
+        this.embeddedMirrorPanels.clear();
+        stopped = true;
+      }
       // Wake up phone screen if it was turned off during mirror
       const serial = mirroredSerial || this.getActiveDeviceSerial();
       if (serial) {
