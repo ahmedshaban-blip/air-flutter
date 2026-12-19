@@ -660,3 +660,67 @@ kbd {
     background: var(--paper);
     border-top: 2px solid var(--ink);
 }
+
+/* --- Wireless pairing without a cable ----------------------------------- */
+/* auto-fit keeps the four fields on one line when the column is wide and
+   folds them to a single column when it is not, so nothing is clipped at
+   700 px or at 900 px. */
+.pair-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.pair-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pair-field > span {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.pair-field input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+}
+
+.pair-field input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.pair-hint {
+    margin: 4px 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.pair-status {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.pair-status:empty {
+    display: none;
+}
+
+.pair-status.is-busy { color: var(--muted); }
+.pair-status.is-ok { color: var(--ok); }
+.pair-status.is-error { color: var(--err); }

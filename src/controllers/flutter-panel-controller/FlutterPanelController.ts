@@ -376,7 +376,7 @@ export class FlutterPanelController extends ADBBaseController {
               this.postStatus(
                 this.networkDevices.length > 0
                   ? `🔎 Found ${this.networkDevices.length} reachable wireless device(s).`
-                  : '🔎 Scan finished. No phone answered on port 5555 — plug the phone in via USB once and press "Connect wirelessly" to enable wireless ADB.',
+                  : '🔎 Scan finished. No phone answered yet — turn on Wireless debugging on the phone and pair it with the pairing fields, no cable needed.',
                 this.networkDevices.length > 0 ? 'success' : 'warning'
               );
               break;
@@ -385,6 +385,9 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'connectNetworkDevice':
               await this.handleConnectNetworkDevice(message.endpoint);
+              break;
+            case 'pairDevice':
+              await this.handlePairDevice(message.host, message.port, message.code, message.connectPort);
               break;
             case 'mirrorDevice':
               await this.handleMirrorDevice(message.deviceId, {
@@ -1395,6 +1398,56 @@ export class FlutterPanelController extends ADBBaseController {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.postStatus(`❌ Network connection failed: ${errorMessage}`, 'error');
       this.showErrorMessage(`Network connection failed: ${errorMessage}`);
+    } finally {
+      await this.refreshConnectedDevices();
+    }
+  }
+
+  /**
+   * Pairing without a cable. Nothing here claims success until adb has paired,
+   * connected, and answered a getprop on that exact serial — a device that only
+   * "connected" is not proof that it is usable.
+   */
+  private async handlePairDevice(
+    host: string,
+    port: string,
+    code: string,
+    connectPort?: string
+  ) {
+    this.postStatus(`🔄 Pairing with ${host}…`, 'info');
+    try {
+      await this.deviceManager.pairDevice(host, port, code);
+      this.postStatus('🔗 Paired. Finding the debugging port…', 'info');
+      this.currentPanel?.webview.postMessage({
+        command: 'pairProgress',
+        message: 'Paired. Finding the debugging port…'
+      });
+      const endpoint = await this.deviceManager.connectAfterPairing(host, connectPort || '5555');
+      this.currentPanel?.webview.postMessage({
+        command: 'pairProgress',
+        message: `Paired. Connecting to ${endpoint} and asking the phone what it is…`
+      });
+      const model = await this.deviceManager.verifyPairedDevice(endpoint);
+      const [ipAddress, debuggingPort] = endpoint.split(':');
+      await this.context.globalState.update(appStateKeys.lastUsedIP(), ipAddress);
+      await this.context.globalState.update(appStateKeys.lastUsedPort(), debuggingPort);
+      const message = `${model} is paired and answering adb at ${endpoint}.`;
+      this.postStatus(`✅ ${message}`, 'success');
+      this.currentPanel?.webview.postMessage({
+        command: 'pairResult',
+        ok: true,
+        model,
+        endpoint,
+        message
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this.postStatus(`❌ Pairing failed: ${errorMessage}`, 'error');
+      this.currentPanel?.webview.postMessage({
+        command: 'pairResult',
+        ok: false,
+        message: errorMessage
+      });
     } finally {
       await this.refreshConnectedDevices();
     }

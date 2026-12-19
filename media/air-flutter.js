@@ -44,6 +44,7 @@ class AirFlutterWebview {
             this.bindDeviceActions('usbDevicesList');
             this.bindDeviceActions('networkDevicesList');
             this.bindDeviceActions('devicesList');
+            this.bindPairingCard();
             this.initWorkflowModal();
             this.initFlavorsModal();
             this.initAppIdentityModal?.();
@@ -323,6 +324,68 @@ class AirFlutterWebview {
         });
     }
 
+    // Pairing without a cable: four typed fields and adb. Nothing here waits on
+    // a device list, because Android 11+ needs no device in any list to pair.
+    bindPairingCard() {
+        const button = document.getElementById('pairDeviceBtn');
+        if (!button) {
+            return;
+        }
+        button.addEventListener('click', () => {
+            const value = id => (document.getElementById(id)?.value || '').trim();
+            const line = document.getElementById('pairStatusLine');
+            if (line) {
+                line.className = 'pair-status is-busy';
+                line.textContent = 'Pairing… this can take a few seconds.';
+            }
+            button.disabled = true;
+            button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Pairing…';
+            // The host answers through three steps (pair, connect, verify). If it
+            // never answers at all, the card must not spin for ever.
+            clearTimeout(this.pairWatchdog);
+            this.pairWatchdog = setTimeout(() => {
+                this.renderPairResult({
+                    ok: false,
+                    message: 'Nothing came back from the pairing command within 90 seconds. It is either still running or it stopped without reporting. Open Wireless debugging > Pair device with pairing code again for a fresh port and code, then retry; if it keeps happening, run adb kill-server once and try again.'
+                });
+            }, 90000);
+            this.sendMessage('pairDevice', {
+                host: value('pairHostInput'),
+                port: value('pairPortInput'),
+                code: value('pairCodeInput'),
+                connectPort: value('pairConnectPortInput')
+            });
+        });
+    }
+
+    // Pairing is two commands and a port hunt, not one call. Without this the
+    // line said "Pairing… this can take a few seconds" for the whole 30 to 80
+    // seconds it actually takes, which reads as a hang.
+    renderPairProgress(message) {
+        const line = document.getElementById('pairStatusLine');
+        if (!line) {
+            return;
+        }
+        line.className = 'pair-status is-busy';
+        line.textContent = message.message || 'Pairing…';
+    }
+
+    renderPairResult(message) {
+        clearTimeout(this.pairWatchdog);
+        this.pairWatchdog = null;
+        const button = document.getElementById('pairDeviceBtn');
+        if (button) {
+            button.disabled = false;
+            button.innerHTML = '<i class="fas fa-link"></i> Pair and connect';
+        }
+        const line = document.getElementById('pairStatusLine');
+        if (!line) {
+            return;
+        }
+        line.textContent = message.message || (message.ok ? 'Paired.' : 'Pairing failed.');
+        line.className = 'pair-status ' + (message.ok ? 'is-ok' : 'is-error');
+    }
+
     escapeHtml(value) {
         return String(value ?? '')
             .replace(/&/g, '&amp;')
@@ -555,6 +618,12 @@ class AirFlutterWebview {
                     break;
                 case 'updateNetworkDevices':
                     this.updateNetworkDevicesList(message.devices);
+                    break;
+                case 'pairProgress':
+                    this.renderPairProgress(message);
+                    break;
+                case 'pairResult':
+                    this.renderPairResult(message);
                     break;
                 case 'addStatusMessage':
                     this.addStatusMessage(message.message, message.type);
