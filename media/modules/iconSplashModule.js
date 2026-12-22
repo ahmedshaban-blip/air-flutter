@@ -1,5 +1,31 @@
 window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     /**
+     * The scale each platform renders at when it follows All, relative to All's
+     * own value. Desktop icons are drawn full-bleed with no mask or safe-zone
+     * inset, so artwork tuned for Android's 72 dp circle reads small there and
+     * their baseline is above the mobile 100%. macOS is the exception: its body
+     * is already 824/1024 of the canvas, so 100% fills the squircle.
+     */
+    static get ICON_PLATFORM_BASELINE() {
+        return { android: 100, ios: 100, macos: 100, windows: 115, web: 110 };
+    }
+
+    /**
+     * The logo share of the window's short side each splash target renders at when
+     * it follows All. Mobile keeps 45% because that is tuned to a phone screen; a
+     * 480x320 desktop window needs more, and Linux's GTK writer boxes the logo at
+     * a fixed 160 px, which is 50% of that window's short side.
+     */
+    static get SPLASH_PLATFORM_BASELINE() {
+        return { android12: 45, legacyIos: 45, windows: 55, macos: 55, linux: 50 };
+    }
+
+    /** The mobile splash scale every other target is expressed against. */
+    static get SPLASH_BASELINE_REFERENCE() {
+        return 45;
+    }
+
+    /**
      * The Linux caveat, in one place: the support line and the review plan both
      * state it, so it cannot drift into "wired up" phrasing in one of them.
      */
@@ -34,8 +60,19 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 android: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
                 ios: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
                 macos: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
-                windows: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true },
-                web: { scale: 100, offsetX: 0, offsetY: 0, linkedToAll: true }
+                windows: { scale: 115, offsetX: 0, offsetY: 0, linkedToAll: true },
+                web: { scale: 110, offsetX: 0, offsetY: 0, linkedToAll: true }
+            },
+            // Artwork each platform uses instead of the shared foreground. `null`
+            // means the platform follows All's image; an entry is
+            // `{ image, name, path }`, where `path` is the project file the pick
+            // came from and is what survives a reload.
+            platformArtwork: {
+                android: null,
+                ios: null,
+                macos: null,
+                windows: null,
+                web: null
             },
             // iOS 18+ appearance variants. The active slot's artwork and transform
             // are swapped into the live editor fields, so every existing control and
@@ -73,7 +110,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             splashPlatformTransforms: {
                 all: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
                 android12: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
-                legacyIos: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } }
+                legacyIos: { scale: 45, linked: true, cornerMode: 'original', cornerRadius: 16, cornerRadii: { topLeft: 16, topRight: 16, bottomRight: 16, bottomLeft: 16 } },
+                // Desktop targets: a small splash window needs a bigger logo than a
+                // phone screen, so their baselines are larger than the mobile 45%.
+                windows: { scale: 55, linked: true, cornerMode: 'original', cornerRadius: 14, cornerRadii: { topLeft: 14, topRight: 14, bottomRight: 14, bottomLeft: 14 } },
+                macos: { scale: 55, linked: true, cornerMode: 'original', cornerRadius: 14, cornerRadii: { topLeft: 14, topRight: 14, bottomRight: 14, bottomLeft: 14 } },
+                linux: { scale: 50, linked: true, cornerMode: 'original', cornerRadius: 14, cornerRadii: { topLeft: 14, topRight: 14, bottomRight: 14, bottomLeft: 14 } }
+            },
+            // Artwork each splash target uses instead of the shared splash artwork.
+            splashPlatformArtwork: {
+                android12: null,
+                legacyIos: null,
+                windows: null,
+                macos: null,
+                linux: null
             },
             splashBackgroundColor: '#FFFFFF',
             splashBackgroundImage: null,
@@ -1345,7 +1395,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
         const own = state?.platformTransforms?.[key];
         if (!own || own.linkedToAll !== false) {
-            return { scale: all.scale, offsetX: all.offsetX, offsetY: all.offsetY };
+            // A linked platform follows All's scale through its own class baseline,
+            // so a full-bleed desktop icon is 115% of the shared value while the
+            // mobile targets stay at it exactly. Offsets are shared as they are.
+            const baseline = AirFlutterIconSplashModule.ICON_PLATFORM_BASELINE[key] ?? 100;
+            return {
+                scale: Math.round(all.scale * (baseline / 100)),
+                offsetX: all.offsetX,
+                offsetY: all.offsetY
+            };
         }
         return { scale: own.scale, offsetX: own.offsetX, offsetY: own.offsetY };
     }
@@ -1391,6 +1449,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             all.linkedToAll = true;
         } else {
             const own = state.platformTransforms[key];
+            // Unlinking must not make the artwork jump: seed the platform with the
+            // transform it is actually showing, then apply the edit.
+            if (own.linkedToAll !== false) {
+                const current = this.resolveIconTransform(key);
+                own.scale = current.scale;
+                own.offsetX = current.offsetX;
+                own.offsetY = current.offsetY;
+            }
             apply(own, 'scale', 'scale');
             apply(own, 'offsetX', 'offset');
             apply(own, 'offsetY', 'offset');
@@ -1413,9 +1479,73 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         own.offsetX = all.offsetX;
         own.offsetY = all.offsetY;
         own.linkedToAll = true;
+        // Linking means following All, so it resets the artwork too: a platform
+        // that keeps its own image would make the chain a half-truth.
+        this.clearPlatformArtwork(key);
         state.dirty = true;
         this.syncIconTransformControls();
         this.requestIconStudioRender();
+    }
+
+    /* --- Per-platform artwork sources --------------------------------------- */
+
+    /** The platform keys that can carry their own icon artwork. */
+    static get ICON_ARTWORK_PLATFORMS() {
+        return ['android', 'ios', 'macos', 'windows', 'web'];
+    }
+
+    /**
+     * The artwork a platform actually draws.
+     *
+     * A platform with its own image uses it whether or not it is linked; the
+     * transform is resolved separately, so scale, offsets and corners always apply
+     * to the image the platform really uses. With no own image it uses All's.
+     */
+    iconSourceFor(platform) {
+        const key = this.normalizeIconTransformPlatform(platform);
+        const own = this.iconStudioState?.platformArtwork?.[key];
+        if (own?.image) return own.image;
+        return this.iconStudioState?.foreground?.image || null;
+    }
+
+    /** True when a platform draws its own image instead of All's. */
+    hasPlatformArtwork(platform) {
+        const key = this.normalizeIconTransformPlatform(platform);
+        return Boolean(this.iconStudioState?.platformArtwork?.[key]?.image);
+    }
+
+    /**
+     * Gives one platform its own artwork, from an upload or a project file.
+     * `path` is the project-relative source when the pick came from the project,
+     * which is what the studio stores so the pick survives a reload.
+     */
+    setPlatformArtwork(platform, source) {
+        const state = this.iconStudioState;
+        const key = this.normalizeIconTransformPlatform(platform);
+        if (!state || key === 'all' || !source?.image) return;
+        state.platformArtwork = state.platformArtwork || {};
+        state.platformArtwork[key] = {
+            image: source.image,
+            name: source.name || 'artwork.png',
+            path: source.path || null,
+            dataUrl: source.dataUrl || null
+        };
+        state.dirty = true;
+        this.syncPlatformArtworkControls();
+        this.requestIconStudioRender();
+    }
+
+    /** Drops a platform's own artwork so it follows All again. */
+    clearPlatformArtwork(platform) {
+        const state = this.iconStudioState;
+        const key = this.normalizeIconTransformPlatform(platform);
+        if (!state || key === 'all') return;
+        if (state.platformArtwork?.[key]) {
+            state.platformArtwork[key] = null;
+            state.dirty = true;
+            this.syncPlatformArtworkControls();
+            this.requestIconStudioRender();
+        }
     }
 
     /** True when a platform currently carries its own, un-linked transform. */
@@ -3158,6 +3288,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const lightSource = state.splashUseAppIcon ? state.foreground : state.splash;
         if (!lightSource?.image) return {};
         const lightTransform = platform => this.resolveSplashTransformForTheme(platform, 'light');
+        // A target with its own artwork bakes from that image, so the exported
+        // master matches the preview instead of quietly falling back to the shared
+        // splash artwork.
+        const sourceFor = platform => {
+            const own = state.splashPlatformArtwork?.[platform];
+            return own?.image ? own : lightSource;
+        };
         const android12Size = this.splashAssetSize('android12');
         const bake = (size, platform, source, transform) =>
             this.bakeSplashAsset(size, platform, transform, source).toDataURL('image/png');
@@ -3165,31 +3302,35 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             android12: {
                 filename: 'splash_android12.png',
                 size: android12Size,
-                base64Png: bake(android12Size, 'android12', lightSource, lightTransform('android12')),
+                base64Png: bake(android12Size, 'android12', sourceFor('android12'), lightTransform('android12')),
                 transform: lightTransform('android12')
             },
             legacyIos: {
                 filename: 'splash_legacy_ios.png',
                 size: 1024,
-                base64Png: bake(1024, 'legacyIos', lightSource, lightTransform('legacyIos')),
+                base64Png: bake(1024, 'legacyIos', sourceFor('legacyIos'), lightTransform('legacyIos')),
                 transform: lightTransform('legacyIos')
             }
         };
         // Dark masters: baked only when dark has any override, using the dark logo
         // or (falling back) the light logo with the dark transform.
         if (this.splashDarkHasOverrides()) {
-            const darkSource = state.splashDark?.image ? state.splashDark : lightSource;
+            const darkSource = platform => {
+                if (state.splashDark?.image) return state.splashDark;
+                const own = state.splashPlatformArtwork?.[platform];
+                return own?.image ? own : lightSource;
+            };
             const darkTransform = this.resolveSplashDarkTransform();
             assets.darkAndroid12 = {
                 filename: 'splash_dark_android12.png',
                 size: android12Size,
-                base64Png: bake(android12Size, 'android12', darkSource, darkTransform),
+                base64Png: bake(android12Size, 'android12', darkSource('android12'), darkTransform),
                 transform: darkTransform
             };
             assets.darkLegacyIos = {
                 filename: 'splash_dark_legacy_ios.png',
                 size: 1024,
-                base64Png: bake(1024, 'legacyIos', darkSource, darkTransform),
+                base64Png: bake(1024, 'legacyIos', darkSource('legacyIos'), darkTransform),
                 transform: darkTransform
             };
         }
@@ -3318,8 +3459,88 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         });
         if (key === 'all') return snapshot(all);
         const own = transforms[key];
-        if (!own || own.linked !== false) return snapshot(all);
+        if (!own || own.linked !== false) {
+            // A linked target follows All's scale through its own baseline, so the
+            // desktop windows keep their larger logo while the mobile targets stay
+            // exactly on the shared value.
+            const baseline = AirFlutterIconSplashModule.SPLASH_PLATFORM_BASELINE[key]
+                ?? AirFlutterIconSplashModule.SPLASH_BASELINE_REFERENCE;
+            const reference = AirFlutterIconSplashModule.SPLASH_BASELINE_REFERENCE;
+            const linked = snapshot(all);
+            linked.scale = Math.min(100, Math.max(20, Math.round(all.scale * (baseline / reference))));
+            return linked;
+        }
         return snapshot(own);
+    }
+
+    /** The splash targets that can carry their own artwork. */
+    static get SPLASH_ARTWORK_TARGETS() {
+        return ['android12', 'legacyIos', 'windows', 'macos', 'linux'];
+    }
+
+    /** The splash artwork a target actually draws: its own, or the shared one. */
+    splashSourceFor(target) {
+        const key = this.normalizeSplashTransformPlatform(target);
+        const own = this.iconStudioState?.splashPlatformArtwork?.[key];
+        if (own?.image) return own.image;
+        return this.iconStudioState?.splash?.image || null;
+    }
+
+    /** True when a splash target draws its own image instead of the shared one. */
+    hasSplashPlatformArtwork(target) {
+        const key = this.normalizeSplashTransformPlatform(target);
+        return Boolean(this.iconStudioState?.splashPlatformArtwork?.[key]?.image);
+    }
+
+    /** Gives one splash target its own artwork, from an upload or a project file. */
+    setSplashPlatformArtwork(target, source) {
+        const state = this.iconStudioState;
+        const key = this.normalizeSplashTransformPlatform(target);
+        if (!state || key === 'all' || !source?.image) return;
+        state.splashPlatformArtwork = state.splashPlatformArtwork || {};
+        state.splashPlatformArtwork[key] = {
+            image: source.image,
+            name: source.name || 'artwork.png',
+            path: source.path || null,
+            dataUrl: source.dataUrl || null
+        };
+        state.splashPreviewAssetCache = null;
+        state.dirty = true;
+        this.syncPlatformArtworkControls();
+        this.requestIconStudioRender();
+    }
+
+    /** Drops a splash target's own artwork so it follows All again. */
+    clearSplashPlatformArtwork(target) {
+        const state = this.iconStudioState;
+        const key = this.normalizeSplashTransformPlatform(target);
+        if (!state || key === 'all') return;
+        if (state.splashPlatformArtwork?.[key]) {
+            state.splashPlatformArtwork[key] = null;
+            state.splashPreviewAssetCache = null;
+            state.dirty = true;
+            this.syncPlatformArtworkControls();
+            this.requestIconStudioRender();
+        }
+    }
+
+    /** Re-links a splash target to `all`, resetting its transform and artwork. */
+    syncSplashTransformWithAll(target) {
+        const state = this.iconStudioState;
+        if (!state) return;
+        const key = this.normalizeSplashTransformPlatform(target);
+        if (key === 'all') return;
+        const all = state.splashPlatformTransforms.all;
+        const own = state.splashPlatformTransforms[key];
+        own.scale = all.scale;
+        own.cornerMode = all.cornerMode;
+        own.cornerRadius = all.cornerRadius;
+        own.cornerRadii = { ...all.cornerRadii };
+        own.linked = true;
+        this.clearSplashPlatformArtwork(key);
+        state.dirty = true;
+        this.syncSplashTransformControls();
+        this.requestIconStudioRender();
     }
 
     /**
@@ -4000,6 +4221,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             ? this.getActiveIconTransformPlatform()
             : this.platformForLauncherMask(canvas);
         const iosSource = mask === 'ios' && this.iconStudioState.ios ? this.iconStudioState.ios : null;
+        // A platform that carries its own image draws that image here, with the
+        // platform's own transform: the card, the inspection crop and the baked
+        // export all resolve the same pair.
+        const platformImage = this.iconSourceFor(layout.platform);
+        const drawImage = platformImage || source.image;
 
         context.save();
         // macOS paints an inset body inside a transparent frame, so its mask is
@@ -4008,7 +4234,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.clip();
         this.drawIconBackground(context, size, layout);
         if (iosSource) context.drawImage(iosSource.image, layout.layer.x, layout.layer.y, layout.layer.width, layout.layer.height);
-        else this.drawIconForeground(context, size, source.image, layout, this.resolveIconTransform(layout.platform));
+        else this.drawIconForeground(context, size, drawImage, layout, this.resolveIconTransform(layout.platform));
         context.restore();
 
         if (layout.shadow) this.drawIconDropShadow(context, size, layout);
@@ -4999,7 +5225,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const layout = platform === 'android' && kind === 'foreground'
             ? { x: 0, y: 0, width: size, height: size, visibleFrame: 72 / 108 }
             : null;
-        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, layout, t);
+        this.drawIconForeground(context, size, this.iconSourceFor(platform) || this.iconStudioState.foreground.image, layout, t);
         return canvas.toDataURL('image/png');
     }
 
@@ -5076,7 +5302,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.traceIconMask(context, size, 'macos', layout.body);
         context.clip();
         this.drawIconBackground(context, size, layout);
-        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, layout, this.resolveIconTransform('macos'));
+        this.drawIconForeground(context, size, this.iconSourceFor('macos') || this.iconStudioState.foreground.image, layout, this.resolveIconTransform('macos'));
         context.restore();
         // The preview card casts this shadow; keeping it keeps the export 1:1.
         if (layout.shadow) this.drawIconDropShadow(context, size, layout);

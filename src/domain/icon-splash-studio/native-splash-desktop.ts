@@ -49,6 +49,22 @@ export interface DesktopSplashOptions {
    * Windows and Linux close on the real first frame.
    */
   holdMilliseconds?: number;
+  /**
+   * Per-target artwork and scale for Windows, macOS and Linux.
+   *
+   * A target that carries its own image embeds that image instead of the shared
+   * splash logo, and its `scalePercent` replaces the shared 45% box, so the three
+   * desktop targets can ship different artwork at different sizes from one run.
+   * Targets without an entry keep the shared logo and geometry.
+   */
+  platformLogos?: Partial<Record<DesktopSplashPlatform, DesktopSplashPlatformLogo>>;
+}
+
+export interface DesktopSplashPlatformLogo {
+  /** Data URL or bare base64 PNG/JPEG for this target only. */
+  imageBase64?: string;
+  /** Share of the window's short side the logo fills, in percent. */
+  scalePercent?: number;
 }
 
 export interface DesktopSplashFileReport {
@@ -91,7 +107,10 @@ export const DESKTOP_SPLASH_GEOMETRY = {
   window: { width: 480, height: 320 },
   /** Windows: device pixels = logical * (dpi / 96). */
   referenceDpi: 96,
-  /** Windows and macOS: the logo fits inside this share of the shorter side. */
+  /**
+   * Windows and macOS: the logo fits inside this share of the shorter side.
+   * This is the shared default; a per-target scale replaces it at plan time.
+   */
   logoBoxRatio: 0.45,
   /** macOS: the logo view is centred in a frame of this share of the window. */
   macosLogoFrameRatio: 0.5,
@@ -122,6 +141,12 @@ interface PartContext {
   colour: Rgb;
   darkColour: Rgb;
   logo?: LogoAsset;
+  /**
+   * The share of the window's short side the logo fills for the part being
+   * planned. Each target sets its own before its parts are planned, so a
+   * per-target scale reaches the generated runner code.
+   */
+  ratio: number;
   holdMilliseconds: number;
   warnings: string[];
   instructions: string[];
@@ -278,6 +303,38 @@ function readLogo(
     return undefined;
   }
   return { relativePath, bytes, base64: bytes.toString('base64') };
+}
+
+/**
+ * The Linux logo box, in device-independent pixels, for a given short-side ratio.
+ * The GTK writer scales the artwork into a fixed box, so the ratio has to be
+ * turned into pixels here.
+ */
+function linuxLogoBox(ratio: number): number {
+  return Math.max(1, Math.round(DESKTOP_SPLASH_GEOMETRY.window.height * ratio));
+}
+
+/**
+ * Decodes artwork the studio baked for one desktop target. The studio sends a
+ * data URL; anything the runner cannot embed is reported and skipped so that
+ * target falls back to the shared logo instead of shipping a broken splash.
+ */
+function decodeStudioLogo(dataUrl: string, platform: DesktopSplashPlatform, warnings: string[]): LogoAsset | undefined {
+  const base64 = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl;
+  const bytes = Buffer.from(base64, 'base64');
+  if (bytes.length === 0) {
+    warnings.push(`The ${platform} splash artwork is empty, so ${platform} falls back to the shared splash logo.`);
+    return undefined;
+  }
+  if (bytes.length > MAX_LOGO_BYTES) {
+    warnings.push(
+      `The ${platform} splash artwork is ${Math.round(bytes.length / 1024)} KB; the runner embeds it in ` +
+        `source and only accepts up to ${MAX_LOGO_BYTES / 1024} KB, so ${platform} falls back to the ` +
+        'shared splash logo.'
+    );
+    return undefined;
+  }
+  return { relativePath: `studio:${platform}`, bytes, base64: bytes.toString('base64') };
 }
 
 /** C array of the logo bytes, 16 per line, so the generated header stays readable. */
@@ -559,7 +616,7 @@ const WINDOWS_MAIN = 'windows/runner/main.cpp';
 const WINDOWS_FLUTTER_WINDOW = 'windows/runner/flutter_window.cpp';
 const WINDOWS_WIN32_WINDOW = 'windows/runner/win32_window.cpp';
 
-function windowsSplashHeader(colour: Rgb, logo: LogoAsset | undefined): string {
+function windowsSplashHeader(colour: Rgb, logo: LogoAsset | undefined, logoBoxRatio: number): string {
   const logoLines = logo
     ? [
         'inline LogoData Logo() {',
@@ -759,7 +816,7 @@ function windowsSplashHeader(colour: Rgb, logo: LogoAsset | undefined): string {
     '',
     '    const int width = area.right - area.left;',
     '    const int height = area.bottom - area.top;',
-    `    const double box = std::min(width, height) * ${DESKTOP_SPLASH_GEOMETRY.logoBoxRatio};`,
+    `    const double box = std::min(width, height) * ${logoBoxRatio};`,
     '    const double source_width = static_cast<double>(bitmap->GetWidth());',
     '    const double source_height = static_cast<double>(bitmap->GetHeight());',
     '    double ratio = 1.0;',
@@ -863,7 +920,7 @@ function planWindows(projectRoot: string, context: PartContext, part: DesktopSpl
 
   plan.create.push({
     relativePath: WINDOWS_SPLASH_HEADER,
-    content: windowsSplashHeader(colour, context.logo)
+    content: windowsSplashHeader(colour, context.logo, context.ratio)
   });
   return plan;
 }
@@ -892,7 +949,10 @@ function revertWindows(part: DesktopSplashPart): PartPlan {
 const MACOS_MAIN_WINDOW = 'macos/Runner/MainFlutterWindow.swift';
 const MACOS_FRAME_ANCHOR = 'self.setFrame(windowFrame, display: true)';
 
-function macosSplashClass(): string {
+function macosSplashClass(logoBoxRatio: number): string {
+  // The macOS image view is centred in a frame slightly larger than the logo box,
+  // exactly as the shared 0.45 box sits inside the 0.5 frame today.
+  const frameRatio = logoBoxRatio * (DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio / DESKTOP_SPLASH_GEOMETRY.logoBoxRatio);
   return [
     '',
     '// Generated by the Air Flutter App Icon & Splash Studio.',
@@ -925,10 +985,10 @@ function macosSplashClass(): string {
     '    if let encoded = logoBase64,',
     '       let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),',
     '       let image = NSImage(data: data) {',
-    `      let logo = NSImageView(frame: NSRect(x: size.width * ${(1 - DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio) / 2},`,
-    `                                           y: size.height * ${(1 - DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio) / 2},`,
-    `                                           width: size.width * ${DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio},`,
-    `                                           height: size.height * ${DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio}))`,
+    `      let logo = NSImageView(frame: NSRect(x: size.width * ${(1 - frameRatio) / 2},`,
+    `                                           y: size.height * ${(1 - frameRatio) / 2},`,
+    `                                           width: size.width * ${frameRatio},`,
+    `                                           height: size.height * ${frameRatio}))`,
     '      logo.image = image',
     '      logo.imageScaling = .scaleProportionallyUpOrDown',
     '      logo.imageAlignment = .alignCenter',
@@ -997,7 +1057,7 @@ function planMacos(context: PartContext, part: DesktopSplashPart): PartPlan {
       relativePath: MACOS_MAIN_WINDOW,
       style: 'append',
       blockId: 'splash-window-class',
-      lines: macosSplashClass().split('\n')
+      lines: macosSplashClass(context.ratio).split('\n')
     }
   );
   plan.warnings.push(
@@ -1024,7 +1084,7 @@ const LINUX_DEFAULT_SIZE_ANCHOR = 'gtk_window_set_default_size(window, 1280, 720
 const LINUX_VIEW_ANCHOR = 'FlView* view = fl_view_new(project);';
 const LINUX_FIRST_FRAME_ANCHOR = 'gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));';
 
-function linuxSplashBlock(colour: Rgb, logo: LogoAsset | undefined): string[] {
+function linuxSplashBlock(colour: Rgb, logo: LogoAsset | undefined, logoBox: number): string[] {
   const image = logo
     ? [
         'static const gchar kAirFlutterSplashLogo[] =',
@@ -1084,7 +1144,7 @@ function linuxSplashBlock(colour: Rgb, logo: LogoAsset | undefined): string[] {
     '  if (pixbuf == NULL) {',
     '    return NULL;',
     '  }',
-    `  const int box = ${DESKTOP_SPLASH_GEOMETRY.linuxLogoBox};`,
+    `  const int box = ${logoBox};`,
     '  const int width = gdk_pixbuf_get_width(pixbuf);',
     '  const int height = gdk_pixbuf_get_height(pixbuf);',
     '  double ratio = 1.0;',
@@ -1180,7 +1240,7 @@ function planLinux(projectRoot: string, context: PartContext, part: DesktopSplas
       style: 'insert-after',
       blockId: 'splash-functions',
       anchors: ['G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)'],
-      lines: linuxSplashBlock(context.colour, context.logo)
+      lines: linuxSplashBlock(context.colour, context.logo, linuxLogoBox(context.ratio))
     },
     {
       relativePath: LINUX_APPLICATION,
@@ -1973,6 +2033,7 @@ export async function applyNativeSplashDesktop(
       colour,
       darkColour,
       holdMilliseconds: options.holdMilliseconds ?? DEFAULT_HOLD_MS,
+      ratio: DESKTOP_SPLASH_GEOMETRY.logoBoxRatio,
       warnings: [],
       instructions: []
     };
@@ -1980,7 +2041,23 @@ export async function applyNativeSplashDesktop(
       appearance === 'dark'
         ? options.config.image_dark ?? options.config.image
         : options.config.image ?? options.config.image_dark;
-    context.logo = readLogo(projectRoot, logoPath, context.warnings);
+    const sharedLogo = readLogo(projectRoot, logoPath, context.warnings);
+    context.logo = sharedLogo;
+    context.ratio = DESKTOP_SPLASH_GEOMETRY.logoBoxRatio;
+    // Per-target artwork and scale. Each entry is resolved once here and swapped
+    // into the context as that target's parts are planned, so one run can write
+    // three different splash logos at three different sizes.
+    const targetOverrides = new Map<DesktopSplashPlatform, { logo?: LogoAsset; ratio?: number }>();
+    for (const platform of ['windows', 'macos', 'linux'] as DesktopSplashPlatform[]) {
+      const entry = options.platformLogos?.[platform];
+      if (!entry) continue;
+      const ratio =
+        typeof entry.scalePercent === 'number' && Number.isFinite(entry.scalePercent)
+          ? Math.min(0.9, Math.max(0.1, entry.scalePercent / 100))
+          : undefined;
+      const logo = entry.imageBase64 ? decodeStudioLogo(entry.imageBase64, platform, context.warnings) : undefined;
+      targetOverrides.set(platform, { logo, ratio });
+    }
 
     const selected =
       options.parts && options.parts.length > 0
@@ -2008,6 +2085,11 @@ export async function applyNativeSplashDesktop(
       }
       let plan: PartPlan;
       try {
+        // Each target plans with its own artwork and scale, and falls back to the
+        // shared logo and geometry when it carries neither.
+        const override = targetOverrides.get(entry.platform);
+        context.logo = override?.logo ?? sharedLogo;
+        context.ratio = override?.ratio ?? DESKTOP_SPLASH_GEOMETRY.logoBoxRatio;
         plan = revert ? entry.revert(projectRoot, context) : entry.plan(projectRoot, context);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

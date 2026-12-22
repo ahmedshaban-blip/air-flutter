@@ -6,7 +6,7 @@ import { NativeSplashWriter, NATIVE_SPLASH_ANDROID_DIRS } from './native-splash'
 import type { NativeSplashOptions } from './native-splash';
 
 export type { NativeSplashOptions } from './native-splash';
-import { detectPlatformTargets, PlatformTargetReport, StudioPlatform } from './platform-targets';
+import { detectPlatformTargets, PlatformTargetReport, StudioPlatform, STUDIO_PLATFORMS } from './platform-targets';
 import {
   LINUX_ICON_SIZES,
   MACOS_APPSET_DIR,
@@ -19,7 +19,8 @@ import {
   WebIconPayload,
   WINDOWS_ICON_PATH,
   linuxIconFileName,
-  normalizeLinuxIconDir
+  normalizeLinuxIconDir,
+  readPngDimensions
 } from './native-icons-desktop';
 
 export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
@@ -457,6 +458,11 @@ export interface IconAssetRecord {
    * single Default appearance (backward compatible).
    */
   appearanceSlots?: Partial<Record<Exclude<IconAppearance, 'default'>, IconAppearanceSlotRecord>>;
+  /**
+   * Artwork each platform uses instead of the shared foreground. A pick made
+   * here survives a reload: the panel restores it from this path on open.
+   */
+  platformArtwork?: Partial<Record<StudioPlatform, PlatformArtworkRecord>>;
   generatedAt: string;
 }
 
@@ -472,6 +478,28 @@ export interface IconAppearanceSlotRecord {
   offsetX: number;
   offsetY: number;
 }
+
+/**
+ * One platform's own artwork. The path is relative to the project root: either a
+ * copy the studio stored under `.air-flutter/icon-splash/`, or the project file
+ * the user picked, which is referenced in place rather than duplicated.
+ * A platform with no entry follows the shared artwork.
+ */
+export interface PlatformArtworkRecord {
+  imagePath: string;
+}
+
+/** The splash targets that can carry their own artwork. */
+export type SplashArtworkTarget = 'android12' | 'legacyIos' | 'windows' | 'macos' | 'linux';
+
+/** Every splash target, in the order the panel shows them. */
+export const SPLASH_ARTWORK_TARGETS: readonly SplashArtworkTarget[] = [
+  'android12',
+  'legacyIos',
+  'windows',
+  'macos',
+  'linux'
+];
 
 export interface SplashAssetRecord {
   backgroundColorHex: string;
@@ -502,6 +530,8 @@ export interface SplashAssetRecord {
   darkArtworkImagePath?: string;
   /** Dark-mode full-screen background layer, stored relative to the project root. */
   darkBackgroundImagePath?: string;
+  /** Artwork each splash target uses instead of the shared splash artwork. */
+  platformArtwork?: Partial<Record<SplashArtworkTarget, PlatformArtworkRecord>>;
   /** The complete flutter_native_splash option set, so every field can be restored. */
   config?: SplashConfig;
   /** Chosen config destination, restored so the radio reopens where the user left it. */
@@ -752,6 +782,77 @@ export class IconSplashStudioService {
     };
   }
 
+  /**
+   * Lists the images the project already contains, so a platform can use one of
+   * them as its artwork source instead of a fresh upload.
+   *
+   * The scan covers the folders artwork realistically lives in and skips build
+   * output, dependencies and the studio's own sidecar, so a project with a large
+   * build directory does not turn the picker into a file dump. Paths come back
+   * project-relative and are what a per-platform pick is remembered as.
+   */
+  public listProjectImageAssets(projectRoot: string, limit = 80): Array<{ path: string; width?: number; height?: number; bytes: number }> {
+    const roots = ['assets', 'images', 'img', 'web', 'artwork', 'graphics'];
+    const extensions = ['.png', '.jpg', '.jpeg', '.webp'];
+    const found: Array<{ path: string; width?: number; height?: number; bytes: number }> = [];
+    const seen = new Set<string>();
+    const walk = (relative: string, depth: number): void => {
+      if (found.length >= limit || depth > 4) return;
+      const absolute = path.join(projectRoot, ...relative.split('/'));
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(absolute, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (found.length >= limit) return;
+        if (entry.name.startsWith('.')) continue;
+        const childRelative = `${relative}/${entry.name}`;
+        if (entry.isDirectory()) {
+          walk(childRelative, depth + 1);
+          continue;
+        }
+        const extension = path.extname(entry.name).toLowerCase();
+        if (!extensions.includes(extension)) continue;
+        if (seen.has(childRelative)) continue;
+        seen.add(childRelative);
+        const file = path.join(projectRoot, ...childRelative.split('/'));
+        let bytes = 0;
+        let width: number | undefined;
+        let height: number | undefined;
+        try {
+          const stat = fs.statSync(file);
+          bytes = stat.size;
+          if (extension === '.png') {
+            const dimensions = readPngDimensions(fs.readFileSync(file));
+            width = dimensions.width;
+            height = dimensions.height;
+          }
+        } catch {
+          continue;
+        }
+        found.push({ path: childRelative, width, height, bytes });
+      }
+    };
+    for (const root of roots) {
+      if (fs.existsSync(path.join(projectRoot, root))) walk(root, 0);
+    }
+    // The project icon and splash artwork the config already points at are the
+    // most useful picks, so they lead the list.
+    const discovered = this.discoverProjectAssets(projectRoot);
+    const preferred = [discovered.icon?.imagePath, discovered.splash?.imagePath].filter(
+      (value): value is string => typeof value === 'string' && value.length > 0
+    );
+    const ordered = [
+      ...preferred.map(preferredPath => found.find(item => item.path === preferredPath)).filter(
+        (item): item is { path: string; width?: number; height?: number; bytes: number } => item !== undefined
+      ),
+      ...found.filter(item => !preferred.includes(item.path))
+    ];
+    return ordered.slice(0, limit);
+  }
+
   private readYamlFile(file: string): Record<string, unknown> {
     if (!fs.existsSync(file)) return {};
     try {
@@ -958,12 +1059,46 @@ export class IconSplashStudioService {
     return fs.existsSync(file) ? fs.statSync(file).size : 0;
   }
 
+  /**
+   * Merges per-platform artwork picks into the stored record.
+   *
+   * A pick replaces that platform's image: a project file is referenced in place,
+   * so the studio never copies or rewrites it, while an upload is stored next to
+   * the sidecar. A target the panel reports as linked loses its entry, so linking
+   * back to All really does reset that platform's artwork.
+   */
+  private mergePlatformArtwork<T extends string>(
+    projectRoot: string,
+    targets: readonly T[],
+    incoming: Partial<Record<T, { base64?: string; projectPath?: string; linked?: boolean }>> | undefined,
+    existing: Partial<Record<T, PlatformArtworkRecord>> | undefined,
+    slotPrefix: string
+  ): Partial<Record<T, PlatformArtworkRecord>> | undefined {
+    const merged: Partial<Record<T, PlatformArtworkRecord>> = {};
+    for (const target of targets) {
+      const next = incoming?.[target];
+      const previous = existing?.[target];
+      let imagePath = previous?.imagePath;
+      if (next?.linked === true) {
+        imagePath = undefined;
+      } else if (next?.projectPath) {
+        imagePath = next.projectPath;
+      } else if (next?.base64) {
+        imagePath = this.storeStateImage(projectRoot, `${slotPrefix}-${target}`, next.base64);
+      }
+      if (imagePath) merged[target] = { imagePath };
+    }
+    return Object.keys(merged).length ? merged : undefined;
+  }
+
   public saveIconRecord(projectRoot: string, record: Omit<IconAssetRecord, 'generatedAt'>, images: {
     foregroundBase64?: string;
     backgroundBase64?: string;
     monochromeBase64?: string;
     /** Per-appearance iOS artwork, keyed by appearance. */
     appearanceBase64?: Partial<Record<'dark' | 'tinted', string>>;
+    /** Per-platform artwork picks, keyed by platform. */
+    platformArtwork?: Partial<Record<StudioPlatform, { base64?: string; projectPath?: string; linked?: boolean }>>;
   }): void {
     const state = this.readState(projectRoot);
     // Persist each appearance's own artwork next to the sidecar; an appearance
@@ -997,6 +1132,13 @@ export class IconSplashStudioService {
       monochromeImagePath: images.monochromeBase64
         ? this.storeStateImage(projectRoot, 'icon-monochrome', images.monochromeBase64)
         : state.icon?.monochromeImagePath,
+      platformArtwork: this.mergePlatformArtwork(
+        projectRoot,
+        STUDIO_PLATFORMS,
+        images.platformArtwork,
+        state.icon?.platformArtwork,
+        'icon-foreground'
+      ),
       generatedAt: new Date().toISOString()
     };
     state.icon = stored;
@@ -1007,6 +1149,7 @@ export class IconSplashStudioService {
       stored.monochromeImagePath,
       stored.appearanceSlots?.dark?.foregroundImagePath,
       stored.appearanceSlots?.tinted?.foregroundImagePath,
+      ...Object.values(stored.platformArtwork || {}).map(entry => entry.imagePath),
       state.splash?.artworkImagePath,
       state.splash?.backgroundImagePath
     ]);
@@ -1017,6 +1160,8 @@ export class IconSplashStudioService {
     backgroundBase64?: string;
     darkArtworkBase64?: string;
     darkBackgroundBase64?: string;
+    /** Per-target splash artwork picks, keyed by target. */
+    platformArtwork?: Partial<Record<SplashArtworkTarget, { base64?: string; projectPath?: string; linked?: boolean }>>;
   }): void {
     const state = this.readState(projectRoot);
     const stored: SplashAssetRecord = {
@@ -1035,6 +1180,13 @@ export class IconSplashStudioService {
       darkBackgroundImagePath: images.darkBackgroundBase64
         ? this.storeStateImage(projectRoot, 'splash-background-dark', images.darkBackgroundBase64)
         : state.splash?.darkBackgroundImagePath,
+      platformArtwork: this.mergePlatformArtwork(
+        projectRoot,
+        SPLASH_ARTWORK_TARGETS,
+        images.platformArtwork,
+        state.splash?.platformArtwork,
+        'splash-artwork'
+      ),
       generatedAt: new Date().toISOString()
     };
     state.splash = stored;
@@ -1044,6 +1196,7 @@ export class IconSplashStudioService {
       stored.backgroundImagePath,
       stored.darkArtworkImagePath,
       stored.darkBackgroundImagePath,
+      ...Object.values(stored.platformArtwork || {}).map(entry => entry.imagePath),
       state.icon?.foregroundImagePath,
       state.icon?.backgroundImagePath,
       state.icon?.monochromeImagePath
