@@ -1122,8 +1122,10 @@ export class IconSplashStudioService {
           ? this.resolveReusableIconPaths(options)
           : {};
         this.writePackageIconAssets(options, writtenFiles, reuse);
-        // The top-level image_path must resolve to a file that exists: with only
-        // Windows, macOS or Web selected there is no Android master to fall back to.
+        // Every path the config writes must resolve to a file that exists. With
+        // Android deselected there is no android_legacy.png to fall back to, and
+        // `image_path` is derived from the Android path, so an unselected platform
+        // points at the first master this run actually wrote instead.
         const fallbackMaster = reuse.androidLegacy
           || (options.applyIos ? reuse.ios : undefined)
           || options.platformBakePaths?.windows
@@ -1135,8 +1137,12 @@ export class IconSplashStudioService {
           imagePath: fallbackMaster,
           android: options.applyAndroid,
           ios: options.applyIos,
-          androidImagePath: reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`,
-          iosImagePath: reuse.ios || `${PACKAGE_ASSET_DIR}/ios_icon.png`,
+          androidImagePath: options.applyAndroid
+            ? (reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`)
+            : fallbackMaster,
+          iosImagePath: options.applyIos
+            ? (reuse.ios || `${PACKAGE_ASSET_DIR}/ios_icon.png`)
+            : fallbackMaster,
           adaptiveForegroundPath: reuse.androidForeground || `${PACKAGE_ASSET_DIR}/android_foreground.png`,
           adaptiveIconBackground: reuse.androidBackground
             || (options.androidBackgroundMasterBase64
