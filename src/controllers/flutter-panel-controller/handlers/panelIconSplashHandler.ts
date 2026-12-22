@@ -493,6 +493,11 @@ export class PanelIconSplashHandler {
     };
     /** Where splash config is written: pubspec (default) or a standalone flutter_native_splash.yaml. */
     configTarget?: ConfigTarget;
+    /**
+     * How the splash is generated: `native` writes the platform files itself with no
+     * dependency, `packages` configures flutter_native_splash and runs its CLI.
+     */
+    mode?: 'native' | 'packages';
     record?: {
       useAppIcon?: boolean;
       splashScale?: number;
@@ -545,6 +550,40 @@ export class PanelIconSplashHandler {
       reusePaths: payload.reusePaths,
       configTarget: payload.configTarget === 'file' ? 'file' : 'pubspec'
     };
+    if (payload.mode === 'native') {
+      // Native mode: no dependency, no CLI. The writer produces the same platform
+      // files flutter_native_splash would, from the same approved preview.
+      this.ctx.postStatus('Writing native splash resources...', 'info');
+      const native = this.service.applyNativeSplash({
+        projectRoot: cwd,
+        applyAndroid: true,
+        applyIos: true,
+        backgroundColorHex: /^#[0-9a-f]{6}$/i.test(payload.backgroundColorHex || '') ? payload.backgroundColorHex! : '#FFFFFF',
+        masterSplashBase64: payload.imageBase64,
+        masterSplashDarkBase64: payload.darkImageBase64,
+        masterAndroid12Base64: payload.android12ImageBase64,
+        masterAndroid12DarkBase64: payload.darkAndroid12ImageBase64,
+        config: payload.config as Record<string, unknown> | undefined
+      });
+      if (!native.ok) {
+        this.ctx.showErrorMessage(native.message);
+        this.ctx.getPanel()?.webview.postMessage({ command: 'splashStudioApplied', success: false, message: native.message });
+        return;
+      }
+      this.persistSplashRecord(cwd, options, payload.record);
+      const nativeMessage = 'Android and iOS splash screens generated natively, with no package added.';
+      this.ctx.showSuccessMessage(nativeMessage);
+      this.ctx.postStatus(`${nativeMessage} Backup: ${native.backupPath}`, 'success');
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'splashStudioApplied',
+        success: true,
+        message: nativeMessage,
+        writtenFiles: native.writtenFiles,
+        backupPath: native.backupPath,
+        mode: 'native'
+      });
+      return;
+    }
     this.ctx.postStatus('Creating splash snapshot and preparing flutter_native_splash...', 'info');
     let result = this.service.prepareSplashStudio(options);
     if (!result.ok && result.conflict) {

@@ -634,6 +634,26 @@ export function getIconSplashViewHtml(): string {
                         </label>
                         <p class="is-layer-status" id="splashSourceStatus">Upload a valid app icon or choose dedicated splash artwork.</p>
 
+                        <div class="is-modes-grid" role="radiogroup" aria-label="Splash generation mode" id="splashModeGrid">
+                            <label class="is-mode-card is-selected">
+                                <input type="radio" name="splashDeploymentMode" value="native" checked>
+                                <span class="is-card-head">
+                                    <strong><i class="fas fa-bolt"></i> Direct native assets</strong>
+                                    <span class="status-badge is-enabled">Zero dependency</span>
+                                </span>
+                                <span class="is-card-desc">Writes the splash resources itself: drawable densities, night variants, values / values-night / values-v31 / values-night-v31, launch_background.xml and the iOS launch catalogue. Nothing is added to pubspec.yaml.</span>
+                            </label>
+                            <label class="is-mode-card">
+                                <input type="radio" name="splashDeploymentMode" value="packages">
+                                <span class="is-card-head">
+                                    <strong><i class="fas fa-boxes-stacked"></i> Flutter package</strong>
+                                    <span class="status-badge">CLI</span>
+                                </span>
+                                <span class="is-card-desc">Configures <span class="mono">flutter_native_splash</span> in the pubspec or a separate <span class="mono">flutter_native_splash.yaml</span>, adds the dev dependency and runs its generator.</span>
+                            </label>
+                        </div>
+                        <p class="is-layer-status" id="splashModeNote">Native mode writes the platform files directly: no <span class="mono">flutter pub add</span> and no <span class="mono">dart run</span>.</p>
+
                         <div class="is-splash-theme-block" id="splashDarkControls" hidden>
                             <div class="is-transform-scope">
                                 <span class="is-transform-scope-label">Dark mode overrides</span>

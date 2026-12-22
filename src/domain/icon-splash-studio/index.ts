@@ -2,6 +2,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { load as loadYaml } from 'js-yaml';
 import { backupBeforeWriteSync } from '../../infra/fs-backup';
+import { NativeSplashWriter, NATIVE_SPLASH_ANDROID_DIRS } from './native-splash';
+import type { NativeSplashOptions } from './native-splash';
+
+export type { NativeSplashOptions } from './native-splash';
 
 export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
 
@@ -1636,6 +1640,45 @@ export class IconSplashStudioService {
       return { ok: true, message: 'Updated pubspec.yaml with flutter_native_splash configuration.' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * Native (no-package) splash apply: the writer produces the platform files
+   * itself, with the same snapshot/rollback contract as the package path, without
+   * touching pubspec.yaml and without running any CLI.
+   */
+  public applyNativeSplash(options: NativeSplashOptions): {
+    ok: boolean;
+    message: string;
+    writtenFiles: string[];
+    backupPath?: string;
+  } {
+    let backupPath: string | undefined;
+    try {
+      if (!options.applyAndroid && !options.applyIos) {
+        return { ok: false, message: 'Choose Android, iOS, or both.', writtenFiles: [] };
+      }
+      const directories: string[] = [];
+      if (options.applyAndroid) directories.push(...NATIVE_SPLASH_ANDROID_DIRS);
+      if (options.applyIos) directories.push('ios/Runner/Assets.xcassets');
+      backupPath = this.createBackup(options.projectRoot, ['ios/Runner/Base.lproj/LaunchScreen.storyboard'], directories);
+      this.ensureBackupIgnored(options.projectRoot);
+      const result = new NativeSplashWriter().write(options);
+      return {
+        ok: true,
+        message: `Wrote ${result.writtenFiles.length} native splash files.`,
+        writtenFiles: result.writtenFiles,
+        backupPath
+      };
+    } catch (error) {
+      if (backupPath) this.restoreBackup(options.projectRoot, backupPath);
+      return {
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+        writtenFiles: [],
+        backupPath
+      };
     }
   }
 

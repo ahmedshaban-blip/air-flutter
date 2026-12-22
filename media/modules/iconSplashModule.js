@@ -418,6 +418,19 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('closeSplashReviewBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('cancelSplashApplyBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('confirmSplashApplyBtn')?.addEventListener('click', () => this.applySplashStudio());
+        document.querySelectorAll('input[name="splashDeploymentMode"]').forEach((input) => {
+            input.addEventListener('change', () => {
+                document.querySelectorAll('#splashModeGrid .is-mode-card').forEach((card) => {
+                    card.classList.toggle('is-selected', card.querySelector('input')?.checked === true);
+                });
+                const note = document.getElementById('splashModeNote');
+                if (note) {
+                    note.textContent = this.getSplashDeploymentMode() === 'native'
+                        ? 'Native mode writes the platform files directly: no flutter pub add and no dart run.'
+                        : 'Package mode adds flutter_native_splash as a dev dependency and runs its generator.';
+                }
+            });
+        });
 
         document.getElementById('closeIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
         document.getElementById('cancelIconConvertBtn')?.addEventListener('click', () => this.closeIconConversion());
@@ -3457,6 +3470,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.clip();
     }
 
+    /** Which splash generator the run uses: the native writer or the Flutter package. */
+    getSplashDeploymentMode() {
+        const selected = document.querySelector('input[name="splashDeploymentMode"]:checked');
+        return selected && selected.value === 'packages' ? 'packages' : 'native';
+    }
+
     applySplashStudio() {
         const source = this.getSplashSource();
         if (!source || this.iconStudioState.splashApplying) return;
@@ -3489,6 +3508,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             backgroundFit: this.iconStudioState.splashBackgroundFit,
             config: this.collectSplashConfig(),
             configTarget: this.getSplashConfigTarget(),
+            mode: this.getSplashDeploymentMode(),
             reusePaths: this.collectSplashReusePaths(),
             record: {
                 useAppIcon: this.iconStudioState.splashUseAppIcon,
