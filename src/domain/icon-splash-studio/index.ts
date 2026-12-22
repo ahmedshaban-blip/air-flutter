@@ -1077,7 +1077,11 @@ export class IconSplashStudioService {
   private collectIconTargetFiles(options: IconStudioApplyOptions): string[] {
     const targets = new Set<string>(['.gitignore']);
     if (options.mode === 'packages') {
-      targets.add(options.configTarget === 'file' ? 'flutter_launcher_icons.yaml' : 'pubspec.yaml');
+      // The standalone path strips the pubspec block before writing the file, so the
+      // pubspec is a rollback target for either destination — the splash flow already
+      // backs it up unconditionally for the same reason.
+      targets.add('pubspec.yaml');
+      if (options.configTarget === 'file') targets.add('flutter_launcher_icons.yaml');
       targets.add('pubspec.lock');
       if (options.applyAndroid) {
         targets.add(`${PACKAGE_ASSET_DIR}/android_legacy.png`);
@@ -1941,7 +1945,10 @@ export class IconSplashStudioService {
    * pubspec block that would shadow (or be shadowed by) a standalone config file.
    */
   private hasTopLevelBlock(content: string, key: string): boolean {
-    const pattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`, 'm');
+    // `\\r?` keeps CRLF (Windows-authored) pubspecs detectable: the line ends in \r
+    // before the \n, which `$` alone does not match. A single-line flow mapping
+    // (`key: {…}`) is a top-level block too, even though it has no indented body.
+    const pattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?\\r?$|^${key}:[ \\t]*\\{.*\\}[ \\t]*\\r?$`, 'm');
     return pattern.test(content);
   }
 
@@ -1951,7 +1958,9 @@ export class IconSplashStudioService {
    * "Duplicate mapping key" error, so the callers below operate on all of them.
    */
   private topLevelBlockStarts(lines: string[], key: string): number[] {
-    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
+    // A CRLF pubspec still carries its trailing \r on every line, and a flow mapping
+    // is a top-level block with no indented body.
+    const startPattern = new RegExp(`^${key}:[ \\t]*(?:#.*)?\\r?$|^${key}:[ \\t]*\\{.*\\}[ \\t]*\\r?$`);
     const starts: number[] = [];
     for (let index = 0; index < lines.length; index += 1) {
       if (startPattern.test(lines[index])) starts.push(index);
@@ -1975,7 +1984,8 @@ export class IconSplashStudioService {
    * standalone config file, after the caller has taken a backup.
    */
   private removeTopLevelBlock(content: string, key: string): string {
-    const lines = content.split('\n');
+    const crlf = content.includes('\r\n');
+    const lines = (crlf ? content.replace(/\r\n/g, '\n') : content).split('\n');
     // Remove every occurrence so a duplicated block cannot survive as a YAML
     // "Duplicate mapping key" error. Iterate from the bottom so earlier indices
     // stay valid as lines are spliced out.
@@ -1989,7 +1999,8 @@ export class IconSplashStudioService {
       if (end === endTrimmed && end < lines.length && lines[end].trim() === '') end += 1;
       lines.splice(start, end - start);
     }
-    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
+    const stripped = `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
+    return crlf ? stripped.replace(/\n/g, '\r\n') : stripped;
   }
 
   /**
@@ -2030,10 +2041,17 @@ export class IconSplashStudioService {
   }
 
   private replaceTopLevelBlock(content: string, key: string, block: string): string {
-    const lines = content.split('\n');
+    // Work in LF and restore the file's own line endings on the way out, so a
+    // Windows pubspec keeps its CRLF instead of being silently rewritten.
+    const crlf = content.includes('\r\n');
+    const source = crlf ? content.replace(/\r\n/g, '\n') : content;
+    const lines = source.split('\n');
     const starts = this.topLevelBlockStarts(lines, key);
 
-    if (!starts.length) return `${content.trimEnd()}\n\n${block}\n`;
+    if (!starts.length) {
+      const appended = `${source.trimEnd()}\n\n${block}\n`;
+      return crlf ? appended.replace(/\n/g, '\r\n') : appended;
+    }
 
     // Collect every block's line range in one pass, then rebuild the file with the
     // first range swapped for the new block and all later duplicates dropped. A
@@ -2057,7 +2075,8 @@ export class IconSplashStudioService {
       cursor = range.end;
     });
     output.push(...lines.slice(cursor));
-    return output.join('\n');
+    const rebuilt = output.join('\n');
+    return crlf ? rebuilt.replace(/\n/g, '\r\n') : rebuilt;
   }
 
   public restoreLatestBackup(projectRoot: string): { ok: boolean; message: string; backupPath?: string } {
@@ -2106,8 +2125,10 @@ export class IconSplashStudioService {
       if (entry.existed) {
         fs.mkdirSync(path.dirname(destination), { recursive: true });
         fs.copyFileSync(path.join(backupPath, 'files', ...safe.split('/')), destination);
-      } else if (fs.existsSync(destination)) {
-        fs.rmSync(destination, { recursive: true, force: true });
+      } else if (fs.existsSync(destination) && !fs.statSync(destination).isDirectory()) {
+        // `existed:false` only means "no file here before"; a directory that was
+        // already there must never be wiped by a rollback that did not create it.
+        fs.rmSync(destination, { force: true });
       }
     }
   }
