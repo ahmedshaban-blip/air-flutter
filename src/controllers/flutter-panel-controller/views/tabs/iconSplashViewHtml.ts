@@ -297,6 +297,7 @@ export function getIconSplashViewHtml(): string {
                     <label><input type="radio" name="iconPreviewPlatform" value="windows"> Windows <b class="is-chip-scale mono" data-platform-scale="windows"></b></label>
                     <label><input type="radio" name="iconPreviewPlatform" value="web"> Web <b class="is-chip-scale mono" data-platform-scale="web"></b></label>
                 </div>
+                <p class="is-kicker is-preview-scope-note" id="iconPreviewScopeNote">Filters the preview only. What gets generated is ticked under Generation plan.</p>
 
                 <div class="is-appearance-bar" id="iconAppearanceBar" hidden>
                     <div class="is-appearance-row">

@@ -687,6 +687,13 @@
     cursor: pointer;
 }
 
+/* The platform radios above only filter the preview; the hint sits tight under
+   the row so it reads as part of it, not as a warning. */
+.is-preview-scope-note {
+    margin-top: 5px;
+    font-size: 10.5px;
+}
+
 /* Appearance selector: iOS 18+ Dark / Tinted variants, set beside the platform
    toggle and styled with the same tokens so it reads as part of the editor. */
 .is-appearance-bar {
