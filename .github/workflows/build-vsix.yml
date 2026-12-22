@@ -17,6 +17,9 @@ on:
   push:
     branches:
       - feature/device-discovery
+      # The native splash / desktop splash work is built from its own branch so a
+      # push there produces a vsix without touching main or the release branch.
+      - instinct/icon-splash-native-mode
 
 # The build only reads the repository and uploads an artifact. No token, no secret,
 # no write scope is needed for that.
@@ -33,7 +36,10 @@ jobs:
         with:
           # A dispatch with no input falls back to the branch this workflow exists
           # to build; a push always builds the ref that was pushed.
-          ref: ${{ inputs.ref || 'feature/device-discovery' }}
+          # On a push there is no input, so follow the pushed ref: hardcoding a
+          # branch here built feature/device-discovery for every push, whatever
+          # branch was pushed.
+          ref: ${{ inputs.ref || github.ref_name }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
