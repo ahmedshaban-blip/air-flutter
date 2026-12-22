@@ -855,6 +855,9 @@ export class FlutterPanelController extends ADBBaseController {
             case 'applySplashStudio':
               await this.iconSplashHandler.applySplashStudio(message);
               break;
+            case 'applyDesktopSplash':
+              await this.iconSplashHandler.applyDesktopSplash(message);
+              break;
             case 'getDeviceEnvironmentState':
               await this.deviceEnvironmentHandler.fetchState();
               break;

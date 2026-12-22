@@ -969,6 +969,77 @@ export function getIconSplashViewHtml(): string {
                 </div>
             </section>
 
+            <section class="ff-section is-desktop-splash" aria-labelledby="desktopSplashHeading">
+                <div class="ff-section-head">
+                    <div>
+                        <h2 id="desktopSplashHeading">Desktop splash</h2>
+                        <p class="is-kicker">Windows, macOS and Linux only. Each part is independent; nothing here touches Android or iOS.</p>
+                    </div>
+                    <span class="ff-section-note">Optional</span>
+                </div>
+
+                <div class="is-splash-parts" role="group" aria-label="Desktop splash parts">
+                    <label class="is-mode-card is-selected">
+                        <input type="checkbox" name="desktopSplashPart" value="window-background" checked>
+                        <span class="is-card-head">
+                            <strong><i class="fas fa-fill-drip"></i> Window background</strong>
+                            <span class="status-badge">runner</span>
+                        </span>
+                        <span class="is-card-desc">Paints the splash colour as the native window background, so the first frame is the splash colour instead of white.</span>
+                    </label>
+                    <label class="is-mode-card is-selected">
+                        <input type="checkbox" name="desktopSplashPart" value="splash-window" checked>
+                        <span class="is-card-head">
+                            <strong><i class="fas fa-window-maximize"></i> Splash window</strong>
+                            <span class="status-badge">native</span>
+                        </span>
+                        <span class="is-card-desc">Shows a real splash window before Flutter starts and closes it on the first frame. macOS holds it for a fixed time instead.</span>
+                    </label>
+                    <label class="is-mode-card is-selected">
+                        <input type="checkbox" name="desktopSplashPart" value="dart-splash" checked>
+                        <span class="is-card-head">
+                            <strong><i class="fas fa-code"></i> Dart splash</strong>
+                            <span class="status-badge">lib/</span>
+                        </span>
+                        <span class="is-card-desc">Generates <span class="mono">lib/features/splash/</span> and wires it as the first route. The only part that may add <span class="mono">flutter_bloc</span>, and only when the project lacks it.</span>
+                    </label>
+                </div>
+
+                <div class="is-desktop-splash-controls">
+                    <fieldset class="is-layer-choice">
+                        <legend>Native window appearance</legend>
+                        <label><input type="radio" name="desktopSplashAppearance" value="light" checked> Light</label>
+                        <label><input type="radio" name="desktopSplashAppearance" value="dark"> Dark</label>
+                        <p class="is-layer-status">The native window is painted once; the Dart splash follows the system brightness.</p>
+                    </fieldset>
+                    <label class="is-range-control">
+                        <span>macOS hold (ms)</span>
+                        <input type="number" id="desktopSplashHoldInput" min="0" max="5000" step="100" value="900">
+                    </label>
+                </div>
+
+                <ul class="is-desktop-platforms">
+                    <li><strong>Windows</strong> — window background, splash window, Dart splash</li>
+                    <li><strong>macOS</strong> — window background, splash window (fixed hold), Dart splash</li>
+                    <li><strong>Linux</strong> — window background, splash window, Dart splash</li>
+                </ul>
+
+                <div class="is-btn-row">
+                    <button class="btn btn-quiet" id="previewDesktopSplashBtn" type="button"><i class="fas fa-eye"></i> Preview changes</button>
+                    <button class="btn btn-primary" id="applyDesktopSplashBtn" type="button"><i class="fas fa-wand-magic-sparkles"></i> Apply desktop splash</button>
+                    <button class="btn btn-quiet" id="revertDesktopSplashBtn" type="button"><i class="fas fa-rotate-left"></i> Revert</button>
+                </div>
+                <p class="is-layer-status" id="desktopSplashStatus" hidden></p>
+                <div class="is-review-panel" id="desktopSplashResult" hidden>
+                    <div class="is-review-head">
+                        <div><h3 id="desktopSplashResultTitle">Desktop splash</h3><p id="desktopSplashResultSummary"></p></div>
+                        <button class="btn btn-quiet btn-xs" id="closeDesktopSplashResultBtn" type="button">Close</button>
+                    </div>
+                    <ul class="is-review-list" id="desktopSplashPartList"></ul>
+                    <p class="is-layer-status" id="desktopSplashInstructions" hidden></p>
+                </div>
+            </section>
+
             <div class="is-convert-backdrop" id="iconConvertModal" hidden>
                 <div class="is-convert-dialog" role="dialog" aria-modal="true" aria-labelledby="iconConvertTitle" aria-describedby="iconConvertSubtitle">
                     <header class="is-convert-head">

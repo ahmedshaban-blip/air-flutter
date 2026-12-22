@@ -18,6 +18,8 @@ import {
   ConfigConflict
 } from '../../../domain/icon-splash-studio';
 import { PanelHandlerContext } from './panelCompatHandler';
+import { applyNativeSplashDesktop } from '../../../domain/icon-splash-studio/native-splash-desktop';
+import type { DesktopSplashPart } from '../../../domain/icon-splash-studio/native-splash-desktop';
 import { runVisibleTask } from '../../../infra/vscode/run-visible-task';
 import { PubPackageRegistry } from '../../../domain/pub-package-registry';
 
@@ -499,6 +501,61 @@ export class PanelIconSplashHandler {
     });
   }
 
+  /**
+   * Desktop splash (Windows, macOS, Linux). The module owns the plan and the
+   * revert, so this method forwards its result verbatim: the panel renders the
+   * part rows, reasons, file actions and manual instructions it returns.
+   */
+  public async applyDesktopSplash(payload: {
+    dryRun?: boolean;
+    revert?: boolean;
+    parts?: DesktopSplashPart[];
+    appearance?: 'light' | 'dark';
+    holdMilliseconds?: number;
+    config?: SplashConfig;
+  }): Promise<void> {
+    const cwd = this.ctx.getInitialProjectPath();
+    if (!cwd) {
+      this.ctx.showErrorMessage('No Flutter project workspace is open.');
+      return;
+    }
+    this.ctx.postStatus(
+      payload.revert ? 'Reverting desktop splash...' : payload.dryRun ? 'Planning desktop splash...' : 'Applying desktop splash...',
+      'info'
+    );
+    try {
+      const result = await applyNativeSplashDesktop({
+        projectRoot: cwd,
+        config: payload.config || ({ color: '#FFFFFF' } as SplashConfig),
+        parts: payload.parts,
+        appearance: payload.appearance === 'dark' ? 'dark' : 'light',
+        dryRun: payload.dryRun === true,
+        revert: payload.revert === true,
+        holdMilliseconds: typeof payload.holdMilliseconds === 'number' ? payload.holdMilliseconds : undefined
+      });
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'desktopSplashResult',
+        result,
+        mode: payload.revert ? 'revert' : payload.dryRun ? 'preview' : 'apply'
+      });
+      if (!result.ok) {
+        this.ctx.showErrorMessage(result.error || 'Desktop splash could not be applied.');
+      } else if (!payload.dryRun) {
+        this.ctx.showSuccessMessage(payload.revert ? 'Desktop splash reverted.' : 'Desktop splash applied.');
+      }
+      this.ctx.postStatus(
+        result.ok
+          ? `Desktop splash ${payload.revert ? 'reverted' : payload.dryRun ? 'planned' : 'applied'}: ${result.parts.reduce((total, part) => total + part.files.length, 0) || result.writtenFiles.length} file(s).`
+          : result.error || 'Desktop splash failed.',
+        result.ok ? 'success' : 'error'
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.ctx.showErrorMessage(message);
+      this.ctx.getPanel()?.webview.postMessage({ command: 'desktopSplashResult', result: { ok: false, error: message, parts: [], writtenFiles: [], warnings: [], instructions: [], rolledBack: false }, mode: 'apply' });
+    }
+  }
+
   public async applySplashStudio(payload: {
     imageBase64?: string;
     /** Dedicated Android 12+ master (1152 or 960 px), when it differs from the base image. */
@@ -507,11 +564,6 @@ export class PanelIconSplashHandler {
     /** Dark-mode masters baked from the dark logo. */
     darkImageBase64?: string;
     darkAndroid12ImageBase64?: string;
-    /** Per-density Android masters for native mode (mdpi..xxxhdpi). */
-    androidSplash?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
-    androidSplashDark?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
-    android12Splash?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
-    android12SplashDark?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
     darkAndroid12ImageSize?: number;
     backgroundColorHex?: string;
     fullscreen?: boolean;

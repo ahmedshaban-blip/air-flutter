@@ -16,11 +16,6 @@ import { decodePng, densitySize, encodePng, resize, solidPng } from './native-sp
  * `native-splash-ios.ts` and is reached through `writeIos` below.
  */
 
-export interface NativeSplashDensityImage {
-  density: AndroidDensity;
-  base64Png: string;
-}
-
 export interface NativeSplashIosImage {
   scale: '1x' | '2x' | '3x';
   base64Png: string;
@@ -45,11 +40,6 @@ export interface NativeSplashOptions {
   darkBackgroundImageBase64?: string;
   /** The merged studio config: the same object package mode serialises. */
   config?: SplashConfig;
-  /** Optional pre-baked per-density sets; when absent the writer derives them. */
-  androidSplash?: NativeSplashDensityImage[];
-  androidSplashDark?: NativeSplashDensityImage[];
-  android12Splash?: NativeSplashDensityImage[];
-  android12SplashDark?: NativeSplashDensityImage[];
 }
 
 export interface NativeSplashResult {

@@ -443,6 +443,20 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('closeSplashReviewBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('cancelSplashApplyBtn')?.addEventListener('click', closeSplashReview);
         document.getElementById('confirmSplashApplyBtn')?.addEventListener('click', () => this.applySplashStudio());
+        document.getElementById('previewDesktopSplashBtn')?.addEventListener('click', () => this.requestDesktopSplash('preview'));
+        document.getElementById('applyDesktopSplashBtn')?.addEventListener('click', () => this.requestDesktopSplash('apply'));
+        document.getElementById('revertDesktopSplashBtn')?.addEventListener('click', () => this.requestDesktopSplash('revert'));
+        document.getElementById('closeDesktopSplashResultBtn')?.addEventListener('click', () => {
+            const panel = document.getElementById('desktopSplashResult');
+            if (panel) panel.hidden = true;
+        });
+        document.querySelectorAll('input[name="desktopSplashPart"]').forEach((input) => {
+            input.addEventListener('change', () => {
+                input.closest('.is-mode-card')?.classList.toggle('is-selected', input.checked);
+                this.updateDesktopSplashAvailability();
+            });
+        });
+        this.updateDesktopSplashAvailability();
         document.querySelectorAll('input[name="splashDeploymentMode"]').forEach((input) => {
             input.addEventListener('change', () => {
                 document.querySelectorAll('#splashModeGrid .is-mode-card').forEach((card) => {
@@ -3125,38 +3139,6 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
-     * Per-density Android masters for the native (no-package) writer.
-     *
-     * The writer needs one PNG per drawable bucket, at the pixel sizes it will
-     * verify: 480/720/960/1440/1920 for the classic launch drawable and
-     * 288/432/576/864/1152 for the Android 12 mask canvas. Classic uses the
-     * unclipped 'legacyIos' geometry so the artwork is not pre-masked.
-     */
-    bakeAndroidSplashSets() {
-        const state = this.iconStudioState;
-        const lightSource = state.splashUseAppIcon ? state.foreground : state.splash;
-        if (!lightSource?.image) return {};
-        const CLASSIC = { mdpi: 480, hdpi: 720, xhdpi: 960, xxhdpi: 1440, xxxhdpi: 1920 };
-        const ANDROID12 = { mdpi: 288, hdpi: 432, xhdpi: 576, xxhdpi: 864, xxxhdpi: 1152 };
-        const set = (sizes, platform, source, transform) => Object.entries(sizes).map(([density, size]) => ({
-            density,
-            base64Png: this.bakeSplashAsset(size, platform, transform, source).toDataURL('image/png')
-        }));
-        const lightTransform = platform => this.resolveSplashTransformForTheme(platform, 'light');
-        const sets = {
-            androidSplash: set(CLASSIC, 'legacyIos', lightSource, lightTransform('legacyIos')),
-            android12Splash: set(ANDROID12, 'android12', lightSource, lightTransform('android12'))
-        };
-        if (this.splashDarkHasOverrides()) {
-            const darkSource = state.splashDark?.image ? state.splashDark : lightSource;
-            const darkTransform = this.resolveSplashDarkTransform();
-            sets.androidSplashDark = set(CLASSIC, 'legacyIos', darkSource, darkTransform);
-            sets.android12SplashDark = set(ANDROID12, 'android12', darkSource, darkTransform);
-        }
-        return sets;
-    }
-
-    /**
      * The per-platform baked splash masters.
      *
      * Android 12+ masks the icon into a 192 dp circle inside a 288 dp frame
@@ -3652,6 +3634,101 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.clip();
     }
 
+    /** The desktop parts the user ticked. */
+    getDesktopSplashParts() {
+        return [...document.querySelectorAll('input[name="desktopSplashPart"]:checked')].map(input => input.value);
+    }
+
+    updateDesktopSplashAvailability() {
+        const apply = document.getElementById('applyDesktopSplashBtn');
+        const preview = document.getElementById('previewDesktopSplashBtn');
+        const enabled = this.getDesktopSplashParts().length > 0;
+        if (apply) apply.disabled = !enabled;
+        if (preview) preview.disabled = !enabled;
+    }
+
+    requestDesktopSplash(mode) {
+        const parts = this.getDesktopSplashParts();
+        if (!parts.length) return;
+        const appearance = document.querySelector('input[name="desktopSplashAppearance"]:checked')?.value === 'dark' ? 'dark' : 'light';
+        const hold = Number.parseInt(document.getElementById('desktopSplashHoldInput')?.value || '900', 10);
+        const status = document.getElementById('desktopSplashStatus');
+        if (status) {
+            status.hidden = false;
+            status.textContent = mode === 'revert' ? 'Reverting desktop splash…' : mode === 'preview' ? 'Planning desktop splash…' : 'Applying desktop splash…';
+        }
+        this.sendMessage('applyDesktopSplash', {
+            dryRun: mode === 'preview',
+            revert: mode === 'revert',
+            parts,
+            appearance,
+            holdMilliseconds: Number.isFinite(hold) ? hold : undefined,
+            config: this.collectSplashConfig()
+        });
+    }
+
+    handleDesktopSplashResult(message) {
+        const result = message?.result || {};
+        const status = document.getElementById('desktopSplashStatus');
+        if (status) {
+            status.hidden = false;
+            status.textContent = result.ok
+                ? `${message?.mode === 'revert' ? 'Reverted' : message?.mode === 'preview' ? 'Plan ready' : 'Applied'}: ${this.countDesktopSplashFiles(result)} file(s).`
+                : (result.error || 'Desktop splash failed.');
+        }
+        this.renderDesktopSplashResult(result, message?.mode || 'apply');
+    }
+
+    /**
+     * A dry run reports the files it would touch per part and leaves `writtenFiles`
+     * empty, so the count comes from the parts when there is one.
+     */
+    countDesktopSplashFiles(result) {
+        const fromParts = (result.parts || []).reduce((total, part) => total + (part.files || []).length, 0);
+        return fromParts || (result.writtenFiles || []).length;
+    }
+
+    /** Renders exactly what the module reported: part rows, file actions, instructions. */
+    renderDesktopSplashResult(result, mode) {
+        const panel = document.getElementById('desktopSplashResult');
+        const list = document.getElementById('desktopSplashPartList');
+        if (!panel || !list) return;
+        const title = document.getElementById('desktopSplashResultTitle');
+        const summary = document.getElementById('desktopSplashResultSummary');
+        if (title) title.textContent = mode === 'preview' ? 'Planned desktop splash' : mode === 'revert' ? 'Desktop splash reverted' : 'Desktop splash applied';
+        if (summary) {
+            summary.textContent = result.ok
+                ? `${(result.parts || []).length} part(s), ${this.countDesktopSplashFiles(result)} file(s)${result.rolledBack ? ' — rolled back after a failure' : ''}.`
+                : (result.error || 'The run failed.');
+        }
+        list.innerHTML = '';
+        for (const part of result.parts || []) {
+            const item = document.createElement('li');
+            const label = `${part.part} · ${part.platform}`;
+            item.textContent = `${label} — ${part.status}${part.reason ? ` (${part.reason})` : ''}`;
+            const files = (part.files || []).map(file => `${file.action} ${file.relativePath}`);
+            if (files.length) {
+                const sub = document.createElement('div');
+                sub.className = 'is-layer-status';
+                sub.textContent = files.join(', ');
+                item.appendChild(sub);
+            }
+            list.appendChild(item);
+        }
+        for (const warning of result.warnings || []) {
+            const item = document.createElement('li');
+            item.textContent = `warning: ${warning}`;
+            list.appendChild(item);
+        }
+        const instructions = document.getElementById('desktopSplashInstructions');
+        if (instructions) {
+            const text = (result.instructions || []).join(' ');
+            instructions.hidden = !text;
+            instructions.textContent = text;
+        }
+        panel.hidden = false;
+    }
+
     /** Which splash generator the run uses: the native writer or the Flutter package. */
     getSplashDeploymentMode() {
         const selected = document.querySelector('input[name="splashDeploymentMode"]:checked');
@@ -3676,13 +3753,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const darkBackground = this.iconStudioState.splashDarkBackgroundImage
             ? this.createSplashBackgroundCanvas(1024, this.iconStudioState.splashDarkBackgroundImage).toDataURL('image/png')
             : undefined;
-        const androidSets = this.bakeAndroidSplashSets();
         this.sendMessage('applySplashStudio', {
             imageBase64: legacy.base64Png,
-            androidSplash: androidSets.androidSplash,
-            androidSplashDark: androidSets.androidSplashDark,
-            android12Splash: androidSets.android12Splash,
-            android12SplashDark: androidSets.android12SplashDark,
             android12ImageBase64: android12?.base64Png,
             android12ImageSize: android12?.size,
             darkImageBase64: baked.darkLegacyIos?.base64Png,

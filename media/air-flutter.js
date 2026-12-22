@@ -924,6 +924,9 @@ class AirFlutterWebview {
                 case 'splashStudioApplied':
                     this.handleSplashStudioApplied?.(message);
                     break;
+                case 'desktopSplashResult':
+                    this.handleDesktopSplashResult?.(message);
+                    break;
                 case 'splashStudioApplyCancelled':
                     this.handleSplashStudioApplyCancelled?.();
                     break;
