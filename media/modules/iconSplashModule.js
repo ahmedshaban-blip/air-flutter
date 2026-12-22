@@ -4108,7 +4108,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const colour = dark
             ? (this.iconStudioState.splashBackgroundDarkColor || this.iconStudioState.splashBackgroundColor || '#101820')
             : (this.iconStudioState.splashBackgroundColor || '#FFFFFF');
-        const logo = this.iconStudioState.splash?.image || (this.iconStudioState.splashUseAppIcon ? this.iconStudioState.foreground?.image : null);
+        // Draw the desktop target being edited: its own artwork when it has one,
+        // and its own scale, so the preview cannot show a logo the writer will not
+        // produce. Windows is the primary case when no desktop target is active.
+        const activeTarget = this.normalizeSplashTransformPlatform(this.iconStudioState.splashPreviewPlatform || 'all');
+        const target = ['windows', 'macos', 'linux'].includes(activeTarget) ? activeTarget : 'windows';
+        const logo = this.splashSourceFor(target)
+            || this.iconStudioState.splash?.image
+            || (this.iconStudioState.splashUseAppIcon ? this.iconStudioState.foreground?.image : null);
 
         const width = canvas.width;
         const height = canvas.height;
@@ -4145,7 +4152,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.lineWidth = 1;
         context.strokeRect(x + 0.5, y + 0.5, windowWidth - 1, windowHeight - 1);
 
-        const boxSide = Math.min(windowWidth, windowHeight) * geometry.logoBoxRatio;
+        // The writer derives its own geometry from the target's scale, so the
+        // preview does the same.
+        const scalePercent = this.resolveSplashTransform(target).scale;
+        const ratio = scalePercent / 100;
+        const boxSide = Math.min(windowWidth, windowHeight) * ratio;
         const boxX = x + (windowWidth - boxSide) / 2;
         const boxY = y + (windowHeight - boxSide) / 2;
         if (logo) {
@@ -4166,10 +4177,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
 
         if (meta) {
-            const logoBox = Math.round(Math.min(logicalWidth, logicalHeight) * geometry.logoBoxRatio);
+            const logoBox = Math.round(Math.min(logicalWidth, logicalHeight) * ratio);
             const dpi150w = Math.round(logicalWidth * 1.5);
             const dpi150h = Math.round(logicalHeight * 1.5);
-            meta.textContent = `Window ${logicalWidth} x ${logicalHeight} logical px, centred on the work area · logo box ${logoBox} x ${logoBox} (${Math.round(geometry.logoBoxRatio * 100)}% of the short side) · Windows multiplies by DPI/${geometry.referenceDpi}: ${dpi150w} x ${dpi150h} device px at 150%`;
+            const frame = Math.round(Math.min(logicalWidth, logicalHeight) * ratio / (geometry.logoBoxRatio / geometry.macosLogoFrameRatio));
+            const linuxBox = Math.round(logicalHeight * ratio);
+            const shape = target === 'macos'
+                ? `macOS centres it in a ${frame} x ${frame} frame`
+                : target === 'linux'
+                    ? `Linux scales it into a fixed ${linuxBox} x ${linuxBox} box`
+                    : `Windows multiplies by DPI/${geometry.referenceDpi}: ${dpi150w} x ${dpi150h} device px at 150%`;
+            meta.textContent = `${target} · window ${logicalWidth} x ${logicalHeight} logical px, centred on the work area · logo box ${logoBox} x ${logoBox} (${Math.round(ratio * 100)}% of the short side) · ${shape}`;
         }
     }
 
