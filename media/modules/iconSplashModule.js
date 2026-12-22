@@ -3940,9 +3940,18 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
         const hint = document.getElementById('splashTransformScopeHint');
         if (hint) {
+            // Every target names itself. A two-way ternary here used to label the
+            // desktop targets "Legacy / iOS", which is the wrong platform on screen.
+            const labels = {
+                android12: 'Android 12+',
+                legacyIos: 'Legacy / iOS',
+                windows: 'Windows',
+                macos: 'macOS',
+                linux: 'Linux'
+            };
             hint.textContent = platform === 'all'
                 ? 'Editing All: this scale applies to every platform that is still linked.'
-                : `Editing ${platform === 'android12' ? 'Android 12+' : 'Legacy / iOS'} only${overridden ? '' : ' (still linked to All)'}. The other platforms keep their own scale.`;
+                : `Editing ${labels[platform] || 'Legacy / iOS'} only${overridden ? '' : ' (still linked to All)'}. The other platforms keep their own scale.`;
         }
         const syncBtn = document.getElementById('syncSplashTransformBtn');
         if (syncBtn) {

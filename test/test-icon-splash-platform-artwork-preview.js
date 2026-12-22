@@ -86,4 +86,21 @@ assert.strictEqual(moduleInstance.resolveIconTransform('windows').scale, 140, 't
 assert.strictEqual(moduleInstance.resolveIconTransform('web').scale, 110, 'a linked Web keeps its baseline');
 assert.strictEqual(moduleInstance.iconSourceFor('windows'), windowsImage, 'changing the scale never changes the image');
 
+// 4. The scope hint above the splash sliders names the target being edited.
+for (const [value, expected] of [
+  ['windows', 'Windows'],
+  ['macos', 'macOS'],
+  ['linux', 'Linux'],
+  ['legacy', 'Legacy / iOS'],
+  ['android12', 'Android 12+']
+]) {
+  moduleInstance.iconStudioState.splashPreviewPlatform = value;
+  moduleInstance.syncSplashTransformControls();
+  const hint = window.document.getElementById('splashTransformScopeHint')?.textContent || '';
+  assert.ok(
+    hint.includes(`Editing ${expected} only`),
+    `the scope hint must name ${expected}; it said "${hint}"`
+  );
+}
+
 console.log('✅ every launcher card draws the artwork its platform resolves, at its own transform');
