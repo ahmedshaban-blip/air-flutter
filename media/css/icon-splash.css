@@ -76,7 +76,7 @@
 
 .is-guidance-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 0 28px;
     padding: 3px 2px 12px;
     border-top: 1px solid var(--rule);
@@ -166,7 +166,7 @@
 
 .is-validation {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 6px 14px;
     padding-top: 12px;
 }
@@ -846,9 +846,22 @@
     cursor: not-allowed;
 }
 
+/* Grid and flex children default to min-width:auto, so one long token (a package
+   name, a path) can force the whole studio wider than the panel. VS Code then shows
+   a clipped slice of a wide layout instead of a narrow one, which is what made the
+   two-column cards look broken. Let every section shrink to the panel width. */
+.is-splash-studio .ff-section > *,
+.is-splash-studio .ff-section > * > * {
+    min-width: 0;
+}
+
 .is-modes-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* One column, always. This panel lives in a sidebar around 480 px wide; two
+       cards side by side leave ~220 px each, which is narrower than the header
+       row (title + badge) needs, so the badge used to sit on top of the title and
+       the body text clipped instead of wrapping. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin-top: 12px;
 }
@@ -860,13 +873,31 @@
     border: 1px solid var(--rule);
     background: var(--surface);
     cursor: pointer;
+    min-width: 0;
 }
 
 .is-mode-card.is-selected { border-color: var(--accent); }
 .is-mode-card > input { position: absolute; opacity: 0; pointer-events: none; }
-.is-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.is-card-head strong { display: flex; align-items: center; gap: 7px; font-size: 12px; }
-.is-card-desc { color: var(--muted); font-size: 11px; line-height: 1.45; }
+/* The badge shares the header row with the title and never shrinks into it: it
+   wraps to its own line when the row runs out of width. */
+.is-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    min-width: 0;
+}
+.is-card-head strong { display: flex; align-items: center; gap: 7px; font-size: 12px; min-width: 0; }
+.is-card-head .status-badge { flex: 0 0 auto; white-space: nowrap; }
+.is-card-desc {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    min-width: 0;
+    /* Long identifiers such as flutter_native_splash must break rather than clip. */
+    overflow-wrap: anywhere;
+}
 
 .is-input-row { display: grid; gap: 5px; margin: 12px 0; color: var(--muted); font-size: 10.5px; }
 .is-generated-path input { font-family: var(--font-mono); }
