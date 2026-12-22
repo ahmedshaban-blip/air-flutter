@@ -524,9 +524,17 @@ export class PanelIconSplashHandler {
       'info'
     );
     try {
+      // An untouched colour field arrives empty; seed it from the studio's own
+      // splash colour, then white, so the run never starts from "nothing chosen".
+      const desktopConfig = { ...(payload.config || {}) } as SplashConfig;
+      if (!desktopConfig.color || !String(desktopConfig.color).trim()) {
+        const state = this.service.readState(cwd);
+        const fromStudio = state?.splash?.backgroundColorHex;
+        desktopConfig.color = typeof fromStudio === 'string' && fromStudio.trim() ? fromStudio.trim() : '#FFFFFF';
+      }
       const result = await applyNativeSplashDesktop({
         projectRoot: cwd,
-        config: payload.config || ({ color: '#FFFFFF' } as SplashConfig),
+        config: desktopConfig,
         parts: payload.parts,
         appearance: payload.appearance === 'dark' ? 'dark' : 'light',
         dryRun: payload.dryRun === true,

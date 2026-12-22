@@ -188,14 +188,28 @@ function dartColour(colour: Rgb): string {
   return `Color(0xFF${hex(colour.r)}${hex(colour.g)}${hex(colour.b)})`;
 }
 
-function resolveColour(config: SplashConfig, appearance: 'light' | 'dark'): Rgb {
+/**
+ * The window colour for this run.
+ *
+ * An untouched colour field arrives as an empty string, which is not a mistake the
+ * user made: it means "nothing chosen yet". That case falls back to white with a
+ * warning instead of failing the whole run, and the message never interpolates an
+ * empty value. A value that is present but unparseable is still an error, because
+ * that one really is wrong.
+ */
+function resolveColour(config: SplashConfig, appearance: 'light' | 'dark', warnings: string[]): Rgb {
   const preferred = appearance === 'dark' ? config.color_dark : config.color;
   const fallback = appearance === 'dark' ? config.color : config.color_dark;
-  const parsed = parseDesktopColour(preferred) ?? parseDesktopColour(fallback);
+  const candidates = [preferred, fallback].map(value => (value === undefined || value === null ? '' : String(value).trim()));
+  const chosen = candidates.find(value => value.length > 0);
+  if (!chosen) {
+    warnings.push('No splash colour is set yet, so the desktop splash uses white. Pick a colour above to change it.');
+    return { r: 255, g: 255, b: 255 };
+  }
+  const parsed = parseDesktopColour(chosen);
   if (!parsed) {
     throw new Error(
-      `Splash colour "${String(preferred ?? config.color ?? '')}" is not a hex colour. ` +
-        'Use #rgb or #rrggbb, with or without the leading #.'
+      `Splash colour "${chosen}" is not a hex colour. Use #rgb or #rrggbb, with or without the leading #.`
     );
   }
   return parsed;
@@ -1934,7 +1948,7 @@ export async function applyNativeSplashDesktop(
       throw new Error(`Project root not found: ${options.projectRoot}`);
     }
     const appearance = options.appearance === 'dark' ? 'dark' : 'light';
-    const colour = resolveColour(options.config, appearance);
+    const colour = resolveColour(options.config, appearance, result.warnings);
     const darkColour = parseDesktopColour(options.config.color_dark) ?? colour;
     const context: PartContext = {
       projectRoot,
@@ -2126,7 +2140,13 @@ export async function applyNativeSplashDesktop(
     }
 
     result.parts = reports;
-    result.warnings = [...context.warnings, ...planned.flatMap(item => item.plan.warnings)];
+    // Keep the warnings raised before the plan (an unset colour, for example): they
+    // are the ones a user is most likely to need.
+    result.warnings = [
+      ...result.warnings,
+      ...context.warnings,
+      ...planned.flatMap(item => item.plan.warnings)
+    ];
     result.ok = true;
     return result;
   } catch (error) {

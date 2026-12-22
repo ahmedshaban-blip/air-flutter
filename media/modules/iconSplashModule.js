@@ -3657,13 +3657,19 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             status.hidden = false;
             status.textContent = mode === 'revert' ? 'Reverting desktop splash…' : mode === 'preview' ? 'Planning desktop splash…' : 'Applying desktop splash…';
         }
+        const config = this.collectSplashConfig();
+        // The desktop section has no colour field of its own: it inherits the splash
+        // colour chosen above, and falls back to white only when that is still empty.
+        if (!config.color || !String(config.color).trim()) {
+            config.color = this.iconStudioState.splashBackgroundColor || '#FFFFFF';
+        }
         this.sendMessage('applyDesktopSplash', {
             dryRun: mode === 'preview',
             revert: mode === 'revert',
             parts,
             appearance,
             holdMilliseconds: Number.isFinite(hold) ? hold : undefined,
-            config: this.collectSplashConfig()
+            config
         });
     }
 
@@ -4351,7 +4357,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             const positionOutput = row.querySelector('output[data-stop-field="position"]');
             if (colorInput && colorInput.value.toUpperCase() !== stop.color) colorInput.value = stop.color;
             if (hexInput && document.activeElement !== hexInput) hexInput.value = stop.color;
-            if (hexInput) hexInput.classList.toggle('is-invalid', !/^#[0-9a-f]{6}$/i.test(hexInput.value.trim()));
+            if (hexInput) {
+                // Render-time validation must not flag an untouched field: empty means
+                // "not chosen yet", so only a non-empty value that fails to parse is
+                // marked invalid.
+                const rawHex = hexInput.value.trim();
+                hexInput.classList.toggle('is-invalid', rawHex.length > 0 && !/^#[0-9a-f]{6}$/i.test(rawHex));
+            }
             // Never write `.value` back onto the range input the user is actively
             // dragging: in Chromium/Electron a programmatic value write on an
             // actively-dragged range aborts the drag session, so the thumb starts to
