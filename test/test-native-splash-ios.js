@@ -215,6 +215,44 @@ const storyboard = 'ios/Runner/Base.lproj/LaunchScreen.storyboard';
       assert.strictEqual(plist.match(/UIStatusBarHidden/g).length, 1, 'the existing key is replaced, not duplicated');
     }
 
+    // --- 4b. background image wins over the colour -----------------------
+    {
+      const root = makeProject();
+      const image = writePng(root, 'assets/splash.png', solidPng(1024, 1024, [5, 5, 5, 255]));
+      const backgroundSource = solidPng(1080, 1920, [180, 60, 20, 255]);
+      const darkBackgroundSource = solidPng(1080, 2400, [10, 20, 30, 255]);
+      const background_image = writePng(root, 'assets/background.png', backgroundSource);
+      const background_image_dark = writePng(root, 'assets/background_dark.png', darkBackgroundSource);
+      // The native caller keeps `color` in the merged config even when a background
+      // image takes over the layer. Testing the colour first shipped a 1x1 bug.
+      await writeNativeIosSplash(root, {
+        image,
+        color: '#F4A261',
+        color_dark: '#111111',
+        background_image,
+        background_image_dark
+      });
+
+      assert.deepStrictEqual(
+        pngSize(root, `${launchBackground}/background.png`),
+        [1080, 1920],
+        'a configured background image is written at its own size, not as a 1x1 colour'
+      );
+      assert.ok(
+        read(root, `${launchBackground}/background.png`).equals(backgroundSource),
+        'the background image is copied, not replaced by the colour'
+      );
+      assert.deepStrictEqual(
+        pngSize(root, `${launchBackground}/darkbackground.png`),
+        [1080, 2400],
+        'the dark background image is written at its own size too'
+      );
+      assert.ok(read(root, `${launchBackground}/darkbackground.png`).equals(darkBackgroundSource));
+      const backgroundContents = contents(root, `${launchBackground}/Contents.json`);
+      assert.strictEqual(backgroundContents.images[0].filename, 'background.png');
+      assert.strictEqual(backgroundContents.images[1].filename, 'darkbackground.png');
+    }
+
     // --- 5. non-square source --------------------------------------------
     {
       const root = makeProject();

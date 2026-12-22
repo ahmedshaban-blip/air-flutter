@@ -3,9 +3,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { IconSplashStudioService } = require('../out/domain/icon-splash-studio');
-const { NATIVE_SPLASH_SIZES, NATIVE_ANDROID12_SIZES } = require('../out/domain/icon-splash-studio/native-splash');
+const { encodePng } = require('../out/domain/icon-splash-studio/native-splash-raster');
 
-console.log('🧪 Testing native (no-package) splash writer, Android half...');
+console.log('🧪 Testing the native (no-package) splash writer, Android half...');
 
 const service = new IconSplashStudioService();
 let failed = false;
@@ -14,14 +14,18 @@ const check = async (fn, message) => {
   catch (error) { failed = true; console.error(`  ✗ ${message}: ${error.message}`); }
 };
 
-function png(width, height) {
-  const buffer = Buffer.alloc(24);
-  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(buffer);
-  buffer.writeUInt32BE(width, 16);
-  buffer.writeUInt32BE(height, 20);
-  return `data:image/png;base64,${buffer.toString('base64')}`;
+/** A real PNG, because the writer decodes and resizes the master. */
+function png(width, height, rgb = [30, 120, 200]) {
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i += 1) {
+    rgba[i * 4] = rgb[0];
+    rgba[i * 4 + 1] = rgb[1];
+    rgba[i * 4 + 2] = rgb[2];
+    rgba[i * 4 + 3] = 255;
+  }
+  return `data:image/png;base64,${encodePng({ width, height, rgba }).toString('base64')}`;
 }
-const densitySet = (sizes) => Object.entries(sizes).map(([density, size]) => ({ density, base64Png: png(size, size) }));
+
 const makeProject = (extra = {}) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'air-flutter-native-splash-'));
   fs.mkdirSync(path.join(root, 'android', 'app', 'src', 'main', 'res', 'values'), { recursive: true });
@@ -33,105 +37,118 @@ const makeProject = (extra = {}) => {
   }
   return root;
 };
-const readRes = (root, relative) => fs.readFileSync(path.join(root, 'android/app/src/main/res', ...relative.split('/')), 'utf8');
-const existsRes = (root, relative) => fs.existsSync(path.join(root, 'android/app/src/main/res', ...relative.split('/')));
-const pubspec = (root) => fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
-
-const androidOptions = (root, overrides = {}) => ({
-  projectRoot: root,
-  applyAndroid: true,
-  applyIos: false,
-  backgroundColorHex: '#123456',
-  backgroundColorDarkHex: '#000000',
-  androidSplash: densitySet(NATIVE_SPLASH_SIZES),
-  androidSplashDark: densitySet(NATIVE_SPLASH_SIZES),
-  android12Splash: densitySet(NATIVE_ANDROID12_SIZES),
-  android12SplashDark: densitySet(NATIVE_ANDROID12_SIZES),
-  ...overrides
-});
+const resPath = (root, relative) => path.join(root, 'android/app/src/main/res', ...relative.split('/'));
+const readRes = (root, relative) => fs.readFileSync(resPath(root, relative), 'utf8');
+const existsRes = (root, relative) => fs.existsSync(resPath(root, relative));
+const sizeOf = (root, relative) => {
+  const buffer = fs.readFileSync(resPath(root, relative));
+  return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+};
 
 (async () => {
 await check(async () => {
   const root = makeProject();
-  const before = pubspec(root);
-  const result = await service.applyNativeSplash(androidOptions(root));
+  const before = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#0EA5E9', fullscreen: true,
+    config: { android: true, ios: false }
+  });
   assert.ok(result.ok, JSON.stringify(result));
-  for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
-    assert.ok(existsRes(root, `drawable-${density}/splash.png`), `light ${density}`);
-    assert.ok(existsRes(root, `drawable-night-${density}/splash.png`), `dark ${density}`);
-    assert.ok(existsRes(root, `drawable-${density}/android12splash.png`), `android12 ${density}`);
-    assert.ok(existsRes(root, `drawable-night-${density}/android12splash.png`), `android12 dark ${density}`);
-    const png = fs.readFileSync(path.join(root, 'android/app/src/main/res', `drawable-${density}`, 'splash.png'));
-    assert.strictEqual(png.readUInt32BE(16), NATIVE_SPLASH_SIZES[density], `${density} pixel width`);
+  const expected = { mdpi: 256, hdpi: 384, xhdpi: 512, xxhdpi: 768, xxxhdpi: 1024 };
+  for (const [density, size] of Object.entries(expected)) {
+    assert.deepStrictEqual(sizeOf(root, `drawable-${density}/splash.png`), [size, size], `${density} density`);
   }
-  assert.ok(existsRes(root, 'drawable/launch_background.xml'));
-  assert.ok(existsRes(root, 'drawable-night/launch_background.xml'));
-  assert.ok(existsRes(root, 'values-v31/styles.xml'));
-  assert.ok(existsRes(root, 'values-night-v31/styles.xml'));
-  assert.ok(readRes(root, 'values-v31/styles.xml').includes('android:windowSplashScreenAnimatedIcon">@drawable/android12splash'));
-  assert.ok(readRes(root, 'values-v31/styles.xml').includes('android:windowSplashScreenBackground">@color/splash_background'));
-  assert.ok(readRes(root, 'values-night-v31/styles.xml').includes('Theme.Black.NoTitleBar'));
-  assert.ok(readRes(root, 'values/colors.xml').includes('<color name="splash_background">#123456</color>'));
-  assert.ok(readRes(root, 'values-night/colors.xml').includes('<color name="splash_background">#000000</color>'));
-  assert.ok(readRes(root, 'values/styles.xml').includes('@drawable/launch_background'));
-  assert.strictEqual(pubspec(root), before, 'native mode must not touch pubspec.yaml');
-}, 'writes the full Android splash file set and leaves pubspec alone');
+  assert.deepStrictEqual(sizeOf(root, 'drawable/background.png'), [1, 1], 'background is a 1x1 colour');
+  const launch = readRes(root, 'drawable/launch_background.xml');
+  assert.ok(launch.includes('@drawable/background') && launch.includes('@drawable/splash'), 'layer list references both');
+  assert.ok(launch.includes('android:gravity="center"'), 'default gravity');
+  const styles = readRes(root, 'values/styles.xml');
+  assert.ok(styles.includes('android:forceDarkAllowed">false<'), 'forceDarkAllowed');
+  assert.ok(styles.includes('android:windowFullscreen">true<'), 'windowFullscreen');
+  assert.ok(styles.includes('android:windowLayoutInDisplayCutoutMode">shortEdges<'), 'cutout mode');
+  assert.ok(readRes(root, 'values-v31/styles.xml').includes('android:windowSplashScreenBackground">#0EA5E9<'), 'v31 colour');
+  assert.strictEqual(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8'), before, 'pubspec untouched');
+}, 'a 1024 master becomes the five density buckets, with styles and v31');
 
 await check(async () => {
-  const existing = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">@drawable/launch_background</item>\n    </style>\n    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">?android:colorBackground</item>\n    </style>\n    <style name="MyCustomStyle" parent="@android:style/Theme.Light.NoTitleBar" />\n</resources>\n';
-  const colors = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n';
-  const root = makeProject({ 'android/app/src/main/res/values/styles.xml': existing, 'android/app/src/main/res/values/colors.xml': colors });
-  const result = await service.applyNativeSplash(androidOptions(root));
+  const root = makeProject();
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(2048, 512), backgroundColorHex: '#123456',
+    config: { android: true, ios: false, android_min_sdk: 21, android_gravity: 'fill' }
+  });
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.deepStrictEqual(sizeOf(root, 'drawable-mdpi/splash.png'), [512, 128], 'per-axis trunc, never squared');
+  assert.deepStrictEqual(sizeOf(root, 'drawable-xxxhdpi/splash.png'), [2048, 512]);
+  assert.ok(readRes(root, 'drawable/launch_background.xml').includes('android:gravity="fill"'), 'android_gravity honoured');
+  assert.ok(!existsRes(root, 'drawable-v21/launch_background.xml'), 'min_sdk 21 drops drawable-v21');
+  assert.ok(existsRes(root, 'values-v31/styles.xml'), 'min_sdk 21 keeps values-v31');
+}, 'non-square masters scale per axis and min_sdk 21 drops drawable-v21');
+
+await check(async () => {
+  const root = makeProject();
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#123456',
+    config: { android: true, ios: false, android_min_sdk: 31 }
+  });
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.ok(!existsRes(root, 'values-v31/styles.xml'), 'min_sdk 31 must not ship values-v31');
+  assert.ok(readRes(root, 'values/styles.xml').includes('windowSplashScreenBackground'), 'v31 items collapse into values/styles.xml');
+}, 'min_sdk 31 collapses the v31 styles into values/styles.xml');
+
+await check(async () => {
+  const existing = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">@drawable/launch_background</item>\n        <item name="android:forceDarkAllowed">true</item>\n    </style>\n    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">?android:colorBackground</item>\n    </style>\n    <style name="MyCustomStyle" parent="@android:style/Theme.Light.NoTitleBar" />\n</resources>\n';
+  const root = makeProject({ 'android/app/src/main/res/values/styles.xml': existing });
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#0EA5E9', fullscreen: false,
+    config: { android: true, ios: false }
+  });
   assert.ok(result.ok, JSON.stringify(result));
   const styles = readRes(root, 'values/styles.xml');
   assert.ok(styles.includes('MyCustomStyle'), 'unrelated styles survive');
   assert.ok(styles.includes('NormalTheme'), 'NormalTheme survives');
-  assert.strictEqual((styles.match(/windowBackground/g) || []).length >= 2, true);
-  const merged = readRes(root, 'values/colors.xml');
-  assert.ok(merged.includes('ic_launcher_background'), 'existing colours survive');
-  assert.ok(merged.includes('splash_background'), 'splash colour added');
-}, 'merges into existing styles.xml and colors.xml instead of replacing them');
+  assert.ok(styles.includes('android:windowFullscreen">false<'), 'fullscreen false is written, not omitted');
+  assert.strictEqual((styles.match(/android:forceDarkAllowed/g) || []).length, 1, 'owned attributes are replaced, not duplicated');
+}, 'merges into an existing styles.xml without duplicating attributes');
 
 await check(async () => {
+  const brandingPath = 'assets/branding.png';
   const root = makeProject();
-  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: undefined, masterSplashBase64: png(512, 512), androidSplashDark: undefined, android12Splash: undefined }));
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'assets/branding.png'), Buffer.from(png(800, 320).split(',')[1], 'base64'));
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#0EA5E9',
+    config: { android: true, ios: false, branding: brandingPath, branding_mode: 'bottomLeft', branding_bottom_padding: 24 }
+  });
   assert.ok(result.ok, JSON.stringify(result));
-  assert.ok(existsRes(root, 'drawable-nodpi/splash.png'), 'master falls back to nodpi');
-  assert.ok(!existsRes(root, 'drawable-mdpi/splash.png'), 'no fake per-density copies');
-  assert.ok(!existsRes(root, 'values-v31/styles.xml') || readRes(root, 'values-v31/styles.xml').includes('@drawable/splash'));
-}, 'a single master goes to drawable-nodpi and v31 falls back to the classic drawable');
+  assert.deepStrictEqual(sizeOf(root, 'drawable-mdpi/branding.png'), [200, 80], 'branding density math');
+  const launch = readRes(root, 'drawable/launch_background.xml');
+  assert.ok(launch.includes('@drawable/branding'), 'branding layer');
+  assert.ok(launch.includes('android:gravity="bottom|left"'), 'branding mode');
+  assert.ok(launch.includes('android:bottom="24dp"'), 'branding padding');
+}, 'branding lands under every density with its mode and padding');
 
 await check(async () => {
   const root = makeProject();
-  const wrong = densitySet(NATIVE_SPLASH_SIZES).map((image, index) => index === 0 ? { ...image, base64Png: png(999, 999) } : image);
-  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: wrong }));
-  assert.strictEqual(result.ok, false, 'a wrong-size density must be rejected');
-  assert.ok(/expected/.test(result.message), result.message);
-}, 'rejects a density baked at the wrong pixel size');
-
-await check(async () => {
-  const root = makeProject();
-  const partial = densitySet(NATIVE_SPLASH_SIZES).slice(0, 3);
-  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: partial }));
-  assert.strictEqual(result.ok, false);
-  assert.ok(/missing/.test(result.message), result.message);
-}, 'rejects an incomplete density set');
-
-await check(async () => {
-  const original = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar" />\n</resources>\n';
-  const root = makeProject({ 'android/app/src/main/res/values/styles.xml': original });
-  const result = await service.applyNativeSplash(androidOptions(root, { android12Splash: densitySet(NATIVE_ANDROID12_SIZES).map((image, index) => index === 1 ? { ...image, base64Png: png(3, 3) } : image) }));
-  assert.strictEqual(result.ok, false, 'the run must fail');
-  assert.strictEqual(readRes(root, 'values/styles.xml'), original, 'a failed run restores the files it snapshotted');
-}, 'a failed run rolls back the snapshot');
-
-await check(async () => {
-  const root = makeProject();
-  const result = await service.applyNativeSplash({ ...androidOptions(root), applyIos: true, masterSplashBase64: png(1024, 1024) });
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#0EA5E9',
+    config: { android: false, ios: false }
+  });
   assert.ok(result.ok, JSON.stringify(result));
-  assert.ok(/no ios\/ folder/.test(result.message), result.message);
+  assert.strictEqual(result.writtenFiles.length, 0, 'nothing written');
+  assert.ok(!existsRes(root, 'drawable/launch_background.xml'), 'no res files at all');
+}, 'both platforms disabled succeeds and writes nothing');
+
+await check(async () => {
+  const root = makeProject();
+  const result = await service.applyNativeSplash({
+    projectRoot: root, imageBase64: png(1024, 1024), backgroundColorHex: '#0EA5E9',
+    config: { android: true, ios: true }
+  });
+  assert.ok(result.ok, JSON.stringify(result));
+  const said = `${result.message} ${(result.warnings || []).join(' ')}`;
+  assert.ok(/no ios\/ folder/.test(said), said);
   assert.ok(existsRes(root, 'drawable-mdpi/splash.png'), 'Android still generated');
-}, 'an iOS target on a project with no ios/ folder is skipped with a warning, not failed');
+}, 'an iOS target on a project with no ios/ folder is skipped with a warning');
 
 await check(async () => {
   const root = makeProject();
@@ -139,17 +156,9 @@ await check(async () => {
   const platforms = service.getProjectPlatforms(root);
   assert.deepStrictEqual(platforms, { android: true, ios: true, windows: true, macos: false, web: true, linux: false });
   const info = service.getProjectInfo(root);
-  assert.deepStrictEqual(info.platforms, platforms, 'project info carries the same detection');
+  assert.deepStrictEqual(info.platformReport.folders, platforms, 'getProjectPlatforms mirrors platformReport.folders');
 }, 'detects which platform folders the project actually has');
 
-await check(async () => {
-  const root = makeProject();
-  const result = await service.applyNativeSplash(androidOptions(root, { backgroundColorHex: 'not-a-colour' }));
-  assert.ok(result.ok, JSON.stringify(result));
-  assert.ok(readRes(root, 'values/colors.xml').includes('#FFFFFF'), 'invalid colour falls back to white');
-}, 'an invalid colour falls back to #FFFFFF');
-
-})().then(() => {
-  if (failed) { console.error('FAILED'); process.exit(1); }
-  console.log('✅ native splash writer (Android) passed');
-});
+if (failed) { console.error('FAILED'); process.exit(1); }
+console.log('✅ native splash writer (Android) passed');
+})();

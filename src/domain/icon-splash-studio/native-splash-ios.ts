@@ -296,12 +296,12 @@ class SplashWriter {
   }
 
   async writeLaunchBackground(resolved: ResolvedImages): Promise<void> {
-    const light = backgroundPixel(resolved.color, resolved.backgroundPath);
+    const light = backgroundPixel(resolved.backgroundPath, resolved.color);
     if (!light) {
       throw new Error('No iOS background: set a background colour or a background image.');
     }
     this.write(`${LAUNCH_BACKGROUND_DIR}/background.png`, light);
-    const dark = backgroundPixel(resolved.darkColor, resolved.darkBackgroundPath);
+    const dark = backgroundPixel(resolved.darkBackgroundPath, resolved.darkColor);
     if (dark) {
       this.write(`${LAUNCH_BACKGROUND_DIR}/darkbackground.png`, dark);
     } else {
@@ -516,27 +516,28 @@ function transparentPixel(): RasterImage {
 }
 
 /**
- * The background layer as a PNG. The colour wins when both are set, which is the
- * order `flutter_native_splash._createBackground` uses; the studio never sends
- * both because it drops `color` once a background image takes over.
+ * The background layer as a PNG. A configured background image wins over the
+ * colour and is written at its own size; the colour is only the fallback, as a
+ * 1x1 PNG. `flutter_native_splash._createBackground` tests the colour first, but
+ * it never sees both keys from the studio: package mode deletes `color` once a
+ * background image takes over the layer. The native caller keeps the colour in
+ * the merged config (it is still the fallback for the other platform), so the
+ * image has to be tested first here or the artwork silently becomes 1x1.
  */
-function backgroundPixel(color?: string, imagePath?: string): Buffer | undefined {
-  if (color) {
-    const rgba = new Uint8Array([
-      parseInt(color.slice(0, 2), 16),
-      parseInt(color.slice(2, 4), 16),
-      parseInt(color.slice(4, 6), 16),
-      255
-    ]);
-    return encodePng(1, 1, rgba);
-  }
+function backgroundPixel(imagePath?: string, color?: string): Buffer | undefined {
   if (imagePath) {
     const bytes = fs.readFileSync(imagePath);
     if (path.extname(imagePath).toLowerCase() === '.png') return bytes;
     const image = decodePng(bytes);
     return encodePng(image.width, image.height, image.rgba);
   }
-  return undefined;
+  if (!color) return undefined;
+  return encodePng(1, 1, new Uint8Array([
+    parseInt(color.slice(0, 2), 16),
+    parseInt(color.slice(2, 4), 16),
+    parseInt(color.slice(4, 6), 16),
+    255
+  ]));
 }
 
 /** flutter_native_splash's rule: `source * density / 4`, area-averaged. */
