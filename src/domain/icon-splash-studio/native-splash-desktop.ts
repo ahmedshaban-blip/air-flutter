@@ -82,7 +82,9 @@ const MARKER = 'air-flutter:splash';
 const DEFAULT_HOLD_MS = 900;
 const MAX_LOGO_BYTES = 256 * 1024;
 const LOGO_EXTENSIONS = ['.png', '.jpg', '.jpeg'];
-const FLUTTER_BLOC_VERSION = '^9.1.4';
+// ^9.0.0 resolves on current stable Flutter (Dart 3.6); 9.1.4 needs a much
+// newer SDK and would fail `flutter pub get` on an ordinary stable install.
+const FLUTTER_BLOC_VERSION = '^9.0.0';
 const SPLASH_FEATURE_DIR = 'lib/features/splash';
 
 interface Rgb {
@@ -294,6 +296,12 @@ interface TextPatch {
    * being clobbered.
    */
   anchors?: string[];
+  /**
+   * Compare anchors byte for byte, indentation included. YAML needs this: a
+   * pubspec has both a top-level `flutter:` and a nested one under
+   * `dependencies:`.
+   */
+  exactAnchors?: boolean;
   /** Lines added inside the block, relative to the anchor's indentation. */
   lines: string[];
 }
@@ -383,12 +391,19 @@ function buildBlock(
   return block;
 }
 
-function findAnchor(document: TextDocument, anchors: string[], relativePath: string): number {
+function findAnchor(
+  document: TextDocument,
+  anchors: string[],
+  relativePath: string,
+  exact: boolean
+): number {
   for (const anchor of anchors) {
     const wanted = anchor.trim();
     const matches: number[] = [];
     for (let index = 0; index < document.lines.length; index += 1) {
-      if (document.lines[index].trim() === wanted) {
+      const line = document.lines[index];
+      const hit = exact ? line.replace(/\s+$/, '') === anchor : line.trim() === wanted;
+      if (hit) {
         matches.push(index);
       }
     }
@@ -437,7 +452,7 @@ function applyPatch(content: string, patch: TextPatch): PatchResult {
 
   const anchorIndex = existing
     ? -1
-    : findAnchor(document, patch.anchors ?? [], patch.relativePath);
+    : findAnchor(document, patch.anchors ?? [], patch.relativePath, patch.exactAnchors === true);
   const indent = existing ? existing.indent : indentOf(document.lines[anchorIndex]);
   // A replaced line is kept commented out inside the block; reusing it keeps a
   // second run byte-identical to the first.
@@ -1583,6 +1598,41 @@ function dartFiles(colour: Rgb, darkColour: Rgb, logoAsset: string | null): Reco
   return files;
 }
 
+/**
+ * Adds the splash logo to the pubspec assets list. Returns undefined when the
+ * file has no single list this can safely extend, so the caller can fall back
+ * to a manual instruction instead of guessing at YAML structure.
+ */
+function planAssetDeclaration(pubspec: string, logoPath: string): TextPatch | undefined {
+  const lines = pubspec.split(/\r?\n/);
+  const count = (value: string) => lines.filter(line => line === value).length;
+  const assetsKeys = lines.filter(line => line.trim() === 'assets:').length;
+
+  // `  assets:` under the top-level `flutter:` block: add one list item.
+  if (assetsKeys === 1 && count('  assets:') === 1) {
+    return {
+      relativePath: 'pubspec.yaml',
+      style: 'insert-after',
+      blockId: 'asset',
+      anchors: ['  assets:'],
+      exactAnchors: true,
+      lines: [`  - ${logoPath}`]
+    };
+  }
+  // A `flutter:` block with no assets list yet: add the list.
+  if (assetsKeys === 0 && count('flutter:') === 1) {
+    return {
+      relativePath: 'pubspec.yaml',
+      style: 'insert-after',
+      blockId: 'asset',
+      anchors: ['flutter:'],
+      exactAnchors: true,
+      lines: ['  assets:', `    - ${logoPath}`]
+    };
+  }
+  return undefined;
+}
+
 function planDart(projectRoot: string, context: PartContext): PartPlan {
   const plan = emptyPlan();
   const pubspec = readProjectFile(projectRoot, 'pubspec.yaml');
@@ -1599,6 +1649,7 @@ function planDart(projectRoot: string, context: PartContext): PartPlan {
       style: 'insert-after',
       blockId: 'dependency',
       anchors: ['dependencies:'],
+      exactAnchors: true,
       lines: [`  flutter_bloc: ${FLUTTER_BLOC_VERSION}`]
     });
     plan.warnings.push(
@@ -1607,19 +1658,31 @@ function planDart(projectRoot: string, context: PartContext): PartPlan {
     );
   }
 
-  // The logo is only usable from Dart when the project already ships it as an asset.
+  // The Dart route can only show the logo once the pubspec ships it as an asset.
   let logoAsset: string | null = null;
   if (context.logo) {
-    if (pubspec.includes(context.logo.relativePath)) {
-      logoAsset = context.logo.relativePath;
+    const logoPath = context.logo.relativePath;
+    if (pubspec.includes(logoPath)) {
+      logoAsset = logoPath;
     } else {
-      plan.warnings.push(
-        `Splash logo "${context.logo.relativePath}" is not declared as an asset, so the Dart splash ` +
-          'shows the colour only. Declare it to show it:'
-      );
-      plan.instructions.push(
-        `Add this to pubspec.yaml so the Dart splash can show the logo:\nflutter:\n  assets:\n    - ${context.logo.relativePath}`
-      );
+      const assetPatch = planAssetDeclaration(pubspec, logoPath);
+      if (assetPatch) {
+        plan.patches.push(assetPatch);
+        logoAsset = logoPath;
+        plan.warnings.push(
+          `Splash logo "${logoPath}" was added to the pubspec assets so the Dart splash can show ` +
+            'it. Run `flutter pub get`.'
+        );
+      } else {
+        plan.warnings.push(
+          `Splash logo "${logoPath}" is not declared as an asset and the pubspec has no single ` +
+            '`flutter:` assets list this studio can extend, so the Dart splash shows the colour only.'
+        );
+        plan.instructions.push(
+          `Add this to pubspec.yaml so the Dart splash can show the logo:\n` +
+            `flutter:\n  assets:\n    - ${logoPath}`
+        );
+      }
     }
   }
 
@@ -1786,6 +1849,34 @@ function fileExists(projectRoot: string, relativePath: string): boolean {
 
 function absolutePath(projectRoot: string, relativePath: string): string {
   return path.join(projectRoot, ...relativePath.split('/'));
+}
+
+/**
+ * Removes the directories a revert leaves empty, deepest first, so a folder
+ * emptied by another folder's removal still goes. Never touches a directory
+ * that still holds anything.
+ */
+function removeEmptyDirectories(projectRoot: string, removedPaths: string[]): void {
+  const directories = new Set<string>();
+  for (const relativePath of removedPaths) {
+    let current = path.posix.dirname(relativePath);
+    while (current && current !== '.' && current !== '/') {
+      directories.add(current);
+      current = path.posix.dirname(current);
+    }
+  }
+  const deepestFirst = Array.from(directories).sort((left, right) => right.length - left.length);
+  for (const directory of deepestFirst) {
+    const absolute = absolutePath(projectRoot, directory);
+    try {
+      if (!fs.statSync(absolute).isDirectory() || fs.readdirSync(absolute).length > 0) {
+        continue;
+      }
+      fs.rmdirSync(absolute);
+    } catch {
+      // A directory that vanished or is not removable is not worth failing a revert.
+    }
+  }
 }
 
 function actionFor(
@@ -1983,6 +2074,16 @@ export async function applyNativeSplashDesktop(
       }
       result.rolledBack = originals.size > 0;
       throw error;
+    }
+
+    // A revert that only deleted files would leave the feature folders behind.
+    if (revert && !options.dryRun) {
+      removeEmptyDirectories(
+        projectRoot,
+        Array.from(contents.entries())
+          .filter(([, content]) => content === undefined)
+          .map(([relativePath]) => relativePath)
+      );
     }
 
     // Report in a stable order: every selected part, in platform order.

@@ -570,6 +570,19 @@ const partStatus = (result, part, platform) => {
     assert.deepStrictEqual(snapshot(root), before, 'reverting a clean project must change nothing');
   }, 'reverting a project that was never applied changes nothing');
 
+  await checkAsync(async () => {
+    const root = makeProject();
+    await applyNativeSplashDesktop({ projectRoot: root, config: config() });
+    const reverted = await applyNativeSplashDesktop({
+      projectRoot: root,
+      config: config(),
+      revert: true
+    });
+    assert.ok(reverted.ok, reverted.error);
+    assert.ok(!fs.existsSync(path.join(root, 'lib/features/splash')), 'the generated feature folder must be gone');
+    assert.ok(fs.existsSync(path.join(root, 'lib/main.dart')), 'lib/ must stay');
+  }, 'revert removes the empty folders it created');
+
   // --- A runner file the user edited ------------------------------------------
   await checkAsync(async () => {
     const root = makeProject({
@@ -649,12 +662,16 @@ const partStatus = (result, part, platform) => {
       `main.dart must wire the splash as the first route:\n${main}`
     );
     assert.ok(main.includes('// home: const HomePage(),'), 'the original line is kept for an exact revert');
-    assert.ok(read(root, 'pubspec.yaml').includes('flutter_bloc: ^9.1.4'));
+    assert.ok(read(root, 'pubspec.yaml').includes('flutter_bloc: ^9.0.0'));
     const parsed = yaml.load(read(root, 'pubspec.yaml'));
     assert.strictEqual(
       parsed.dependencies.flutter_bloc,
-      '^9.1.4',
+      '^9.0.0',
       'the pubspec must still parse as YAML with the dependency in place'
+    );
+    assert.ok(
+      !read(root, 'pubspec.yaml').includes('^9.1.4'),
+      'the floor must resolve on current stable Flutter, not require a newer SDK'
     );
     assert.strictEqual(parsed.name, 'demo_app', 'the rest of the pubspec must survive');
     for (const relativePath of [
@@ -783,9 +800,55 @@ const partStatus = (result, part, platform) => {
       projectRoot: root,
       config: { color: '#1E88E5', image: 'assets/logo.png' }
     });
+    assert.ok(result.ok, result.error);
+    const pubspec = yaml.load(read(root, 'pubspec.yaml'));
+    assert.deepStrictEqual(
+      pubspec.flutter.assets,
+      ['assets/logo.png'],
+      'an undeclared logo must be declared in the pubspec assets list'
+    );
+    assert.strictEqual(pubspec.flutter['uses-material-design'], true, 'the rest of the flutter block must survive');
+    assert.ok(
+      read(root, 'lib/features/splash/splash_bootstrap.dart').includes(
+        "const String? kSplashLogoAsset = 'assets/logo.png';"
+      ),
+      'the Dart splash must actually show the logo'
+    );
+    assert.ok(result.instructions.length === 0, 'no manual step is needed when the pubspec can be extended');
+  }, 'an undeclared logo is added to the pubspec assets list automatically');
+
+  await checkAsync(async () => {
+    // A pubspec with two assets lists is not safe to extend automatically.
+    const root = makeProject({
+      declareAsset: false,
+      pubspec: PUBSPEC.replace('flutter:\n  uses-material-design: true', 'flutter:\n  uses-material-design: true\n  assets:\n    - assets/one.png')
+        .replace('dev_dependencies:', 'extra:\n  assets:\n    - assets/two.png\n\ndev_dependencies:')
+    });
+    const before = yaml.load(read(root, 'pubspec.yaml'));
+    const result = await applyNativeSplashDesktop({
+      projectRoot: root,
+      config: { color: '#1E88E5', image: 'assets/logo.png' }
+    });
+    const after = yaml.load(read(root, 'pubspec.yaml'));
+    assert.deepStrictEqual(after.flutter.assets, before.flutter.assets, 'the flutter assets list must be untouched');
+    assert.deepStrictEqual(after.extra.assets, before.extra.assets, 'the other assets list must be untouched');
     assert.ok(read(root, 'lib/features/splash/splash_bootstrap.dart').includes('kSplashLogoAsset = null'));
     assert.ok(result.instructions.some(text => text.includes('assets:\n    - assets/logo.png')));
-  }, 'an undeclared asset logo falls back to colour only, with the exact YAML to add');
+  }, 'an ambiguous pubspec gets the manual asset step instead of a guess');
+
+  await checkAsync(async () => {
+    const root = makeProject({
+      declareAsset: false,
+      pubspec: PUBSPEC.replace('flutter:\n  uses-material-design: true', 'flutter:\n  generate: true')
+    });
+    const result = await applyNativeSplashDesktop({
+      projectRoot: root,
+      config: { color: '#1E88E5', image: 'assets/logo.png' }
+    });
+    assert.ok(result.ok, result.error);
+    const pubspec = yaml.load(read(root, 'pubspec.yaml'));
+    assert.deepStrictEqual(pubspec.flutter.assets, ['assets/logo.png'], 'a flutter block without assets gets one');
+  }, 'a flutter block with no assets list gets one');
 
   // --- Rollback when a write fails part way through ---------------------------
   await checkAsync(async () => {
