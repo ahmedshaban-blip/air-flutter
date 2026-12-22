@@ -1535,7 +1535,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             const context = thumb.getContext('2d');
             if (context) {
                 context.clearRect(0, 0, thumb.width, thumb.height);
-                if (entry?.image) context.drawImage(entry.image, 0, 0, thumb.width, thumb.height);
+                // With no own image the row shows the artwork the platform really
+                // draws: the app-icon foreground when the splash reuses it, or All's
+                // image in the icon tab.
+                const shown = entry?.image
+                    || (prefix === 'splash'
+                        ? this.splashSourceFor(platform)
+                        : this.iconSourceFor(platform));
+                if (shown) context.drawImage(shown, 0, 0, thumb.width, thumb.height);
             }
         }
     }
@@ -3710,12 +3717,21 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         return ['android12', 'legacyIos', 'windows', 'macos', 'linux'];
     }
 
-    /** The splash artwork a target actually draws: its own, or the shared one. */
+    /**
+     * The splash artwork a target actually draws: its own image, else the shared
+     * splash source.
+     *
+     * The shared source is resolved through `getSplashSource()`, not through
+     * `state.splash`, because a project that reuses the app-icon foreground has no
+     * dedicated splash artwork at all. Reading `state.splash` directly left the
+     * desktop preview with nothing to draw in exactly that case.
+     */
     splashSourceFor(target) {
         const key = this.normalizeSplashTransformPlatform(target);
         const own = this.iconStudioState?.splashPlatformArtwork?.[key];
         if (own?.image) return own.image;
-        return this.iconStudioState?.splash?.image || null;
+        const shared = this.getSplashSource();
+        return shared?.image || this.iconStudioState?.splash?.image || null;
     }
 
     /** True when a splash target draws its own image instead of the shared one. */
@@ -4122,9 +4138,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         // produce. Windows is the primary case when no desktop target is active.
         const activeTarget = this.normalizeSplashTransformPlatform(this.iconStudioState.splashPreviewPlatform || 'all');
         const target = ['windows', 'macos', 'linux'].includes(activeTarget) ? activeTarget : 'windows';
-        const logo = this.splashSourceFor(target)
-            || this.iconStudioState.splash?.image
-            || (this.iconStudioState.splashUseAppIcon ? this.iconStudioState.foreground?.image : null);
+        const logo = this.splashSourceFor(target);
 
         const width = canvas.width;
         const height = canvas.height;

@@ -36,7 +36,7 @@ const fakeContext = () => ({
   canvas: null,
   save() {}, restore() {}, beginPath() {}, clip() {}, closePath() {}, rect() {},
   moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arcTo() {}, arc() {}, fill() {},
-  stroke() {}, clearRect() {}, fillRect() {}, setTransform() {}, setLineDash() {}, translate() {},
+  stroke() {}, strokeRect() {}, fillRect() {}, clearRect() {}, setTransform() {}, setLineDash() {}, translate() {}, scale() {},
   drawImage: (...args) => drawn.push(args[0]),
   fillText() {}, strokeText() {}, createLinearGradient: () => ({ addColorStop() {} })
 });
@@ -101,6 +101,44 @@ for (const [value, expected] of [
     hint.includes(`Editing ${expected} only`),
     `the scope hint must name ${expected}; it said "${hint}"`
   );
+}
+
+// 5. Reuse-the-app-icon: no dedicated splash artwork, no per-platform artwork.
+{
+  const appIconImage = { id: 'app-icon-foreground', width: 1024, height: 1024 };
+  moduleInstance.iconStudioState.foreground = { image: appIconImage, analysis: { hasTransparency: true } };
+  moduleInstance.iconStudioState.splash = null;
+  moduleInstance.iconStudioState.splashUseAppIcon = true;
+  moduleInstance.iconStudioState.splashPlatformArtwork = { android12: null, legacyIos: null, windows: null, macos: null, linux: null };
+
+  assert.strictEqual(
+    moduleInstance.splashSourceFor('windows'),
+    appIconImage,
+    'a desktop target with no own artwork reuses the app-icon foreground'
+  );
+
+  const desktop = window.document.getElementById('desktopSplashPreviewCanvas');
+  moduleInstance.iconStudioState.desktopSplashGeometry = {
+    window: { width: 480, height: 320 }, referenceDpi: 96, logoBoxRatio: 0.45, macosLogoFrameRatio: 0.5, linuxLogoBox: 160
+  };
+  moduleInstance.iconStudioState.splashPreviewPlatform = 'windows';
+  drawn.length = 0;
+  if (desktop) moduleInstance.renderDesktopSplashPreview();
+  assert.ok(
+    drawn.includes(appIconImage),
+    `the desktop splash window must draw the reused app-icon foreground; it drew ${drawn.length} image(s)`
+  );
+}
+
+// 6. The icon tab's artwork row shows the shared foreground when the platform has
+//    no own image, instead of an empty slot.
+{
+  const appIconImage = { id: 'app-icon-foreground', width: 1024, height: 1024 };
+  moduleInstance.iconStudioState.foreground = { image: appIconImage, analysis: { hasTransparency: true } };
+  moduleInstance.iconStudioState.platformArtwork.windows = null;
+  drawn.length = 0;
+  moduleInstance.syncArtworkRow('icon', 'windows', null, 'Using All artwork');
+  assert.ok(drawn.includes(appIconImage), 'the icon artwork row falls back to the shared foreground');
 }
 
 console.log('✅ every launcher card draws the artwork its platform resolves, at its own transform');
