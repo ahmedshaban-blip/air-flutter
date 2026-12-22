@@ -2312,25 +2312,30 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             }
         };
         this.platformBakePaths = {};
-        if (platforms.android) {
+        // The generation plan decides which platforms this run writes. A platform
+        // the user did not select gets no paths injected at all, and its block is
+        // switched off explicitly below, so the package cannot regenerate it.
+        const selection = this.getIconDeploySelection();
+        const targets = this.iconStudioState.platformTargets || {};
+        if (platforms.android && selection.android) {
             const p = `${assetDir}/${platforms.android.filename}`;
             this.platformBakePaths.android = p;
             assign('adaptive_icon_foreground', p);
             assign('image_path_android', p);
         }
-        if (platforms.ios) {
+        if (platforms.ios && selection.ios) {
             const p = `${assetDir}/${platforms.ios.filename}`;
             this.platformBakePaths.ios = p;
             assign('image_path_ios', p);
         }
         // iOS 18+ appearance paths. The package reads these two keys directly, so
         // the baked dark/tinted masters are pointed at here.
-        if (platforms.ios_dark) {
+        if (platforms.ios_dark && selection.ios) {
             const p = `${assetDir}/${platforms.ios_dark.filename}`;
             this.platformBakePaths.ios_dark = p;
             assign('image_path_ios_dark_transparent', p);
         }
-        if (platforms.ios_tinted) {
+        if (platforms.ios_tinted && selection.ios) {
             const p = `${assetDir}/${platforms.ios_tinted.filename}`;
             this.platformBakePaths.ios_tinted = p;
             assign('image_path_ios_tinted_grayscale', p);
@@ -2352,18 +2357,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         }
         // The generation-plan checkboxes own the platform blocks: a selected platform
         // is written with generate: true and the master the studio baked for it, and
-        // an unselected one is dropped so a stale hydrated block cannot regenerate
-        // icons the user just turned off. Linux is never written here — the package
-        // has no Linux target.
-        const selection = this.getIconDeploySelection();
-        const targets = this.iconStudioState.platformTargets || {};
+        // an unselected one is switched off EXPLICITLY. Deleting the block is not
+        // enough: a block hydrated from the project's own config would come back on
+        // the next merge, and the package regenerates every enabled platform, which
+        // is how a Windows-only run used to overwrite Android and web icons.
         ['windows', 'macos', 'web'].forEach(platform => {
             const existing = { ...(config[platform] || {}) };
             if (!selection[platform]) {
-                // The plan is authoritative only for a platform the project actually
-                // has: turning it off drops the block so a hydrated config cannot
-                // regenerate icons the user just unchecked. For a platform with no
-                // folder the studio has no opinion and leaves the advanced fields be.
+                // The generation plan is authoritative for a platform the project
+                // actually has: drop the block so a hydrated config cannot ask the
+                // package to regenerate it. The apply payload also switches every
+                // unselected platform off explicitly before it is written.
                 if (targets[platform] === true) delete config[platform];
                 return;
             }
@@ -2376,6 +2380,41 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             config[platform] = { ...existing, generate: true };
         });
         return config;
+    }
+
+    /**
+     * Forces the generation plan into the config that is actually written.
+     *
+     * `flutter_launcher_icons` regenerates every platform that is enabled, and a
+     * project's own pubspec block usually enables Android (`android: true` is the
+     * value the package's README ships). Writing a config that merely omits an
+     * unselected platform therefore still overwrote that platform's icons. Every
+     * unselected platform is switched off here explicitly, and the domain enforces
+     * the same rule again before it writes the block.
+     */
+    applyDeploySelectionToConfig(config = {}) {
+        const selection = this.getIconDeploySelection();
+        const next = { ...config };
+        if (selection.android) {
+            if (next.android === undefined) next.android = true;
+        } else {
+            next.android = false;
+            delete next.image_path_android;
+        }
+        if (selection.ios) {
+            if (next.ios === undefined) next.ios = true;
+        } else {
+            next.ios = false;
+            delete next.image_path_ios;
+        }
+        for (const platform of ['windows', 'macos', 'web']) {
+            if (selection[platform]) {
+                next[platform] = { ...(next[platform] || {}), generate: true };
+            } else if (next[platform]) {
+                next[platform] = { ...next[platform], generate: false };
+            }
+        }
+        return next;
     }
 
     refreshLauncherIconsCount() {
@@ -3403,6 +3442,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         if (value === 'all' || value === 'default') return 'all';
         if (value === 'android12' || value === 'android') return 'android12';
         if (value === 'legacy' || value === 'legacyios' || value === 'ios' || value === 'androidlegacy') return 'legacyIos';
+        if (value === 'windows') return 'windows';
+        if (value === 'macos') return 'macos';
+        if (value === 'linux') return 'linux';
         return 'all';
     }
 
@@ -5106,7 +5148,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             if (applyWeb) payload.webIcons = this.generateWebIcons();
             if (applyLinux) payload.linuxIcons = this.generateLinuxIcons();
             if (mode === 'packages') {
-                payload.launcherIconsConfig = this.collectLauncherIconsConfig();
+                payload.launcherIconsConfig = this.applyDeploySelectionToConfig(this.collectLauncherIconsConfig());
                 // Per-platform baked 1024×1024 masters, each carrying its own
                 // transform, plus the paths the config now references.
                 payload.platformBakedIcons = this.collectPlatformBakedIcons();

@@ -27,11 +27,20 @@ const byId = id => window.document.getElementById(id);
 // 1. The transform map ships every platform, all linked by default.
 {
   const transforms = moduleInstance.iconStudioState.splashPlatformTransforms;
-  assert.deepStrictEqual(Object.keys(transforms).sort(), ['all', 'android12', 'legacyIos'], 'three splash slots ship');
+  assert.deepStrictEqual(
+    Object.keys(transforms).sort(),
+    ['all', 'android12', 'legacyIos', 'linux', 'macos', 'windows'],
+    'every splash target ships a slot'
+  );
   for (const key of Object.keys(transforms)) {
     assert.strictEqual(transforms[key].linked, true, `${key} starts linked`);
   }
   assert.strictEqual(moduleInstance.resolveSplashTransform('android12').scale, 45, 'linked Android 12+ follows all');
+  // A linked desktop target keeps its own larger baseline, because a 480x320
+  // splash window needs more logo than a 360x780 phone screen.
+  assert.strictEqual(moduleInstance.resolveSplashTransform('windows').scale, 55, 'linked Windows keeps its desktop baseline');
+  assert.strictEqual(moduleInstance.resolveSplashTransform('macos').scale, 55, 'linked macOS keeps its desktop baseline');
+  assert.strictEqual(moduleInstance.resolveSplashTransform('linux').scale, 50, 'linked Linux keeps its fixed-box baseline');
 }
 
 // 2. Editing `all` propagates to linked platforms.

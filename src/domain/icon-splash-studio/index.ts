@@ -58,6 +58,12 @@ export interface LauncherIconsConfigOptions {
   imagePath: string;
   android?: boolean;
   ios?: boolean;
+  /**
+   * Desktop platforms this run generates. A platform listed as false is switched
+   * off explicitly in the written config, so a block hydrated from the project's
+   * own config cannot make the package regenerate icons the user did not select.
+   */
+  desktopPlatforms?: { windows?: boolean; macos?: boolean; web?: boolean };
   backgroundColorHex?: string;
   adaptiveIconBackground?: string;
   androidImagePath?: string;
@@ -1306,6 +1312,11 @@ export class IconSplashStudioService {
           adaptiveMonochromePath: reuse.androidMonochrome || `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
           backgroundColorHex: options.backgroundColorHex,
           config: this.withDesktopPlatformConfig(options),
+          desktopPlatforms: {
+            windows: options.applyWindows === true,
+            macos: options.applyMacos === true,
+            web: options.applyWeb === true
+          },
           configTarget: options.configTarget,
           replaceConflictingBlock: options.replaceConflictingBlock === true,
           reusePaths: reuse,
@@ -1476,6 +1487,18 @@ export class IconSplashStudioService {
   private withDesktopPlatformConfig(options: IconStudioApplyOptions): LauncherIconsConfig {
     const config: LauncherIconsConfig = { ...(options.launcherIconsConfig || {}) };
     const baked = options.platformBakePaths || {};
+    // A desktop platform this run does not generate is switched off explicitly.
+    // The package honours `generate: false`; a stale block left enabled would
+    // regenerate that platform's icons from the studio's master.
+    const desktopSelection: Array<['windows' | 'macos' | 'web', boolean]> = [
+      ['windows', options.applyWindows === true],
+      ['macos', options.applyMacos === true],
+      ['web', options.applyWeb === true]
+    ];
+    for (const [platform, selected] of desktopSelection) {
+      if (selected) continue;
+      if (config[platform]) config[platform] = { ...config[platform], generate: false };
+    }
     if (options.applyWindows) {
       const imagePath = baked.windows || config.windows?.image_path;
       if (!imagePath) throw new Error('Windows package asset is incomplete. Re-open the preview and try again.');
@@ -1820,13 +1843,41 @@ export class IconSplashStudioService {
         if (merged.adaptive_icon_foreground_inset === undefined) merged.adaptive_icon_foreground_inset = 0;
         const overwrite = options.overwriteStudioPaths === true;
         if (!merged.image_path || overwrite) merged.image_path = androidPath;
-        // Guarantee the platform flags the package needs to generate at all. The
-        // panel leaves `android`/`ios` blank unless the user typed a value, and an
-        // absent flag makes `dart run flutter_launcher_icons` skip that platform
-        // silently. Assert each flag to this run's intent so a blank field can
-        // never disable a platform the user chose (or claim one they did not).
-        if (merged.android === undefined) merged.android = options.android !== false;
-        if (merged.ios === undefined) merged.ios = options.ios !== false;
+        // Guarantee the platform flags match this run's intent exactly. The package
+        // regenerates every platform that is enabled, so a flag hydrated from an
+        // older config (`android: true` is the value every flutter_launcher_icons
+        // README example ships) must be turned OFF when this run does not generate
+        // that platform. Leaving it set is what made a Windows-only run overwrite a
+        // project's Android launcher icons.
+        if (options.android === false) {
+          merged.android = false;
+          delete merged.image_path_android;
+          delete merged.adaptive_icon_foreground;
+          delete merged.adaptive_icon_background;
+          delete merged.adaptive_icon_monochrome;
+          delete merged.adaptive_icon_foreground_inset;
+        } else if (merged.android === undefined || merged.android === false) {
+          merged.android = true;
+        }
+        if (options.ios === false) {
+          merged.ios = false;
+          // Only the studio-owned path is dropped: every other key the user set is
+          // theirs and stays in the file even while iOS is not generated.
+          delete merged.image_path_ios;
+        } else if (merged.ios === undefined) {
+          merged.ios = true;
+        }
+        // Desktop platforms follow the same rule: off means off, explicitly. Only an
+        // apply run states its selection; a direct caller that passes no selection
+        // keeps whatever its own config says.
+        const desktopSelection = options.desktopPlatforms;
+        if (desktopSelection) {
+          for (const platform of ['windows', 'macos', 'web'] as const) {
+            if (desktopSelection[platform] === true) continue;
+            const block = merged[platform];
+            if (block) merged[platform] = { ...block, generate: false };
+          }
+        }
         if (options.android !== false) {
           if (!merged.image_path_android || overwrite) merged.image_path_android = androidPath;
           // The adaptive foreground is owned by the studio: it must always match the
@@ -1852,16 +1903,19 @@ export class IconSplashStudioService {
           'flutter_launcher_icons:',
           `  android: ${options.android === false ? 'false' : '"launcher_icon"'}`,
           `  ios: ${options.ios !== false}`,
-          `  image_path_android: "${androidPath}"`,
-          `  image_path_ios: "${iosPath}"`,
-          '  remove_alpha_ios: true',
-          '  min_sdk_android: 21',
-          `  adaptive_icon_background: "${bg}"`,
-          `  adaptive_icon_foreground: "${foregroundPath}"`,
-          '  adaptive_icon_foreground_inset: 0',
-          ...(options.adaptiveMonochromePath
-            ? [`  adaptive_icon_monochrome: "${options.adaptiveMonochromePath}"`]
-            : [])
+          ...(options.android === false
+            ? []
+            : [
+                `  image_path_android: "${androidPath}"`,
+                '  min_sdk_android: 21',
+                `  adaptive_icon_background: "${bg}"`,
+                `  adaptive_icon_foreground: "${foregroundPath}"`,
+                '  adaptive_icon_foreground_inset: 0',
+                ...(options.adaptiveMonochromePath
+                  ? [`  adaptive_icon_monochrome: "${options.adaptiveMonochromePath}"`]
+                  : [])
+              ]),
+          ...(options.ios === false ? [] : [`  image_path_ios: "${iosPath}"`, '  remove_alpha_ios: true'])
         ].join('\n');
       }
       content = this.replaceTopLevelBlock(content, 'flutter_launcher_icons', configBlock);
