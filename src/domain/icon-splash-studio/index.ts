@@ -1648,27 +1648,31 @@ export class IconSplashStudioService {
    * itself, with the same snapshot/rollback contract as the package path, without
    * touching pubspec.yaml and without running any CLI.
    */
-  public applyNativeSplash(options: NativeSplashOptions): {
+  public async applyNativeSplash(options: NativeSplashOptions): Promise<{
     ok: boolean;
     message: string;
     writtenFiles: string[];
+    warnings: string[];
     backupPath?: string;
-  } {
+  }> {
     let backupPath: string | undefined;
     try {
       if (!options.applyAndroid && !options.applyIos) {
-        return { ok: false, message: 'Choose Android, iOS, or both.', writtenFiles: [] };
+        return { ok: false, message: 'Choose Android, iOS, or both.', writtenFiles: [], warnings: [] };
       }
       const directories: string[] = [];
       if (options.applyAndroid) directories.push(...NATIVE_SPLASH_ANDROID_DIRS);
       if (options.applyIos) directories.push('ios/Runner/Assets.xcassets');
+      if (options.applyIos) directories.push('ios/Runner/Base.lproj');
       backupPath = this.createBackup(options.projectRoot, ['ios/Runner/Base.lproj/LaunchScreen.storyboard'], directories);
       this.ensureBackupIgnored(options.projectRoot);
-      const result = new NativeSplashWriter().write(options);
+      const result = await new NativeSplashWriter().write(options);
+      const note = result.warnings.length ? ` ${result.warnings.join(' ')}` : '';
       return {
         ok: true,
-        message: `Wrote ${result.writtenFiles.length} native splash files.`,
+        message: `Wrote ${result.writtenFiles.length} native splash files.${note}`,
         writtenFiles: result.writtenFiles,
+        warnings: result.warnings,
         backupPath
       };
     } catch (error) {
@@ -1677,6 +1681,7 @@ export class IconSplashStudioService {
         ok: false,
         message: error instanceof Error ? error.message : String(error),
         writtenFiles: [],
+        warnings: [],
         backupPath
       };
     }

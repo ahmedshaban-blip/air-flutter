@@ -2975,6 +2975,38 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
+     * Per-density Android masters for the native (no-package) writer.
+     *
+     * The writer needs one PNG per drawable bucket, at the pixel sizes it will
+     * verify: 480/720/960/1440/1920 for the classic launch drawable and
+     * 288/432/576/864/1152 for the Android 12 mask canvas. Classic uses the
+     * unclipped 'legacyIos' geometry so the artwork is not pre-masked.
+     */
+    bakeAndroidSplashSets() {
+        const state = this.iconStudioState;
+        const lightSource = state.splashUseAppIcon ? state.foreground : state.splash;
+        if (!lightSource?.image) return {};
+        const CLASSIC = { mdpi: 480, hdpi: 720, xhdpi: 960, xxhdpi: 1440, xxxhdpi: 1920 };
+        const ANDROID12 = { mdpi: 288, hdpi: 432, xhdpi: 576, xxhdpi: 864, xxxhdpi: 1152 };
+        const set = (sizes, platform, source, transform) => Object.entries(sizes).map(([density, size]) => ({
+            density,
+            base64Png: this.bakeSplashAsset(size, platform, transform, source).toDataURL('image/png')
+        }));
+        const lightTransform = platform => this.resolveSplashTransformForTheme(platform, 'light');
+        const sets = {
+            androidSplash: set(CLASSIC, 'legacyIos', lightSource, lightTransform('legacyIos')),
+            android12Splash: set(ANDROID12, 'android12', lightSource, lightTransform('android12'))
+        };
+        if (this.splashDarkHasOverrides()) {
+            const darkSource = state.splashDark?.image ? state.splashDark : lightSource;
+            const darkTransform = this.resolveSplashDarkTransform();
+            sets.androidSplashDark = set(CLASSIC, 'legacyIos', darkSource, darkTransform);
+            sets.android12SplashDark = set(ANDROID12, 'android12', darkSource, darkTransform);
+        }
+        return sets;
+    }
+
+    /**
      * The per-platform baked splash masters.
      *
      * Android 12+ masks the icon into a 192 dp circle inside a 288 dp frame
@@ -3494,8 +3526,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const darkBackground = this.iconStudioState.splashDarkBackgroundImage
             ? this.createSplashBackgroundCanvas(1024, this.iconStudioState.splashDarkBackgroundImage).toDataURL('image/png')
             : undefined;
+        const androidSets = this.bakeAndroidSplashSets();
         this.sendMessage('applySplashStudio', {
             imageBase64: legacy.base64Png,
+            androidSplash: androidSets.androidSplash,
+            androidSplashDark: androidSets.androidSplashDark,
+            android12Splash: androidSets.android12Splash,
+            android12SplashDark: androidSets.android12SplashDark,
             android12ImageBase64: android12?.base64Png,
             android12ImageSize: android12?.size,
             darkImageBase64: baked.darkLegacyIos?.base64Png,

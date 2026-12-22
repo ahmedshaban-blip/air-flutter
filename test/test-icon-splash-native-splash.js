@@ -9,8 +9,8 @@ console.log('🧪 Testing native (no-package) splash writer, Android half...');
 
 const service = new IconSplashStudioService();
 let failed = false;
-const check = (fn, message) => {
-  try { fn(); console.log(`  ✓ ${message}`); }
+const check = async (fn, message) => {
+  try { await fn(); console.log(`  ✓ ${message}`); }
   catch (error) { failed = true; console.error(`  ✗ ${message}: ${error.message}`); }
 };
 
@@ -50,10 +50,11 @@ const androidOptions = (root, overrides = {}) => ({
   ...overrides
 });
 
-check(() => {
+(async () => {
+await check(async () => {
   const root = makeProject();
   const before = pubspec(root);
-  const result = service.applyNativeSplash(androidOptions(root));
+  const result = await service.applyNativeSplash(androidOptions(root));
   assert.ok(result.ok, JSON.stringify(result));
   for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     assert.ok(existsRes(root, `drawable-${density}/splash.png`), `light ${density}`);
@@ -76,11 +77,11 @@ check(() => {
   assert.strictEqual(pubspec(root), before, 'native mode must not touch pubspec.yaml');
 }, 'writes the full Android splash file set and leaves pubspec alone');
 
-check(() => {
+await check(async () => {
   const existing = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">@drawable/launch_background</item>\n    </style>\n    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">\n        <item name="android:windowBackground">?android:colorBackground</item>\n    </style>\n    <style name="MyCustomStyle" parent="@android:style/Theme.Light.NoTitleBar" />\n</resources>\n';
   const colors = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n';
   const root = makeProject({ 'android/app/src/main/res/values/styles.xml': existing, 'android/app/src/main/res/values/colors.xml': colors });
-  const result = service.applyNativeSplash(androidOptions(root));
+  const result = await service.applyNativeSplash(androidOptions(root));
   assert.ok(result.ok, JSON.stringify(result));
   const styles = readRes(root, 'values/styles.xml');
   assert.ok(styles.includes('MyCustomStyle'), 'unrelated styles survive');
@@ -91,52 +92,55 @@ check(() => {
   assert.ok(merged.includes('splash_background'), 'splash colour added');
 }, 'merges into existing styles.xml and colors.xml instead of replacing them');
 
-check(() => {
+await check(async () => {
   const root = makeProject();
-  const result = service.applyNativeSplash(androidOptions(root, { androidSplash: undefined, masterSplashBase64: png(512, 512), androidSplashDark: undefined, android12Splash: undefined }));
+  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: undefined, masterSplashBase64: png(512, 512), androidSplashDark: undefined, android12Splash: undefined }));
   assert.ok(result.ok, JSON.stringify(result));
   assert.ok(existsRes(root, 'drawable-nodpi/splash.png'), 'master falls back to nodpi');
   assert.ok(!existsRes(root, 'drawable-mdpi/splash.png'), 'no fake per-density copies');
   assert.ok(!existsRes(root, 'values-v31/styles.xml') || readRes(root, 'values-v31/styles.xml').includes('@drawable/splash'));
 }, 'a single master goes to drawable-nodpi and v31 falls back to the classic drawable');
 
-check(() => {
+await check(async () => {
   const root = makeProject();
   const wrong = densitySet(NATIVE_SPLASH_SIZES).map((image, index) => index === 0 ? { ...image, base64Png: png(999, 999) } : image);
-  const result = service.applyNativeSplash(androidOptions(root, { androidSplash: wrong }));
+  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: wrong }));
   assert.strictEqual(result.ok, false, 'a wrong-size density must be rejected');
   assert.ok(/expected/.test(result.message), result.message);
 }, 'rejects a density baked at the wrong pixel size');
 
-check(() => {
+await check(async () => {
   const root = makeProject();
   const partial = densitySet(NATIVE_SPLASH_SIZES).slice(0, 3);
-  const result = service.applyNativeSplash(androidOptions(root, { androidSplash: partial }));
+  const result = await service.applyNativeSplash(androidOptions(root, { androidSplash: partial }));
   assert.strictEqual(result.ok, false);
   assert.ok(/missing/.test(result.message), result.message);
 }, 'rejects an incomplete density set');
 
-check(() => {
+await check(async () => {
   const original = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar" />\n</resources>\n';
   const root = makeProject({ 'android/app/src/main/res/values/styles.xml': original });
-  const result = service.applyNativeSplash(androidOptions(root, { android12Splash: densitySet(NATIVE_ANDROID12_SIZES).map((image, index) => index === 1 ? { ...image, base64Png: png(3, 3) } : image) }));
+  const result = await service.applyNativeSplash(androidOptions(root, { android12Splash: densitySet(NATIVE_ANDROID12_SIZES).map((image, index) => index === 1 ? { ...image, base64Png: png(3, 3) } : image) }));
   assert.strictEqual(result.ok, false, 'the run must fail');
   assert.strictEqual(readRes(root, 'values/styles.xml'), original, 'a failed run restores the files it snapshotted');
 }, 'a failed run rolls back the snapshot');
 
-check(() => {
+await check(async () => {
   const root = makeProject();
-  const result = service.applyNativeSplash({ ...androidOptions(root), applyIos: true });
-  assert.strictEqual(result.ok, false, 'iOS without the module must fail loudly');
-  assert.ok(/iOS/.test(result.message), result.message);
-}, 'iOS target fails loudly when the iOS module is absent, instead of silently skipping');
+  const result = await service.applyNativeSplash({ ...androidOptions(root), applyIos: true, masterSplashBase64: png(1024, 1024) });
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.ok(/no ios\/ folder/.test(result.message), result.message);
+  assert.ok(existsRes(root, 'drawable-mdpi/splash.png'), 'Android still generated');
+}, 'an iOS target on a project with no ios/ folder is skipped with a warning, not failed');
 
-check(() => {
+await check(async () => {
   const root = makeProject();
-  const result = service.applyNativeSplash(androidOptions(root, { backgroundColorHex: 'not-a-colour' }));
+  const result = await service.applyNativeSplash(androidOptions(root, { backgroundColorHex: 'not-a-colour' }));
   assert.ok(result.ok, JSON.stringify(result));
   assert.ok(readRes(root, 'values/colors.xml').includes('#FFFFFF'), 'invalid colour falls back to white');
 }, 'an invalid colour falls back to #FFFFFF');
 
-if (failed) { console.error('FAILED'); process.exit(1); }
-console.log('✅ native splash writer (Android) passed');
+})().then(() => {
+  if (failed) { console.error('FAILED'); process.exit(1); }
+  console.log('✅ native splash writer (Android) passed');
+});

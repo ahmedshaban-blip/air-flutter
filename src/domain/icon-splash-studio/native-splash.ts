@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { AndroidDensity } from './index';
+import type { AndroidDensity, SplashConfig } from './index';
+import { writeNativeIosSplash } from './native-splash-ios';
 
 /**
  * Native (no-package) splash writer — Android half.
@@ -45,11 +46,15 @@ export interface NativeSplashOptions {
   iosSplashDark?: NativeSplashIosImage[];
   iosSplashLogicalSize?: number;
   /** Splash config the run came from, so native and package modes cannot drift. */
-  config?: Record<string, unknown>;
+  config?: SplashConfig;
 }
 
 export interface NativeSplashResult {
   writtenFiles: string[];
+  /** Paths the iOS writer deleted (stale dark/branding artwork). */
+  removedFiles: string[];
+  /** Non-fatal notes to show next to the success message. */
+  warnings: string[];
 }
 
 const DENSITY_ORDER: AndroidDensity[] = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
@@ -68,18 +73,23 @@ export const NATIVE_ANDROID12_SIZES: Record<AndroidDensity, number> = {
 export const NATIVE_SPLASH_ANDROID_DIRS = ['android/app/src/main/res'];
 
 const RES = 'android/app/src/main/res';
+const SPLASH_ASSET_DIR = 'assets/air_flutter_splash';
 
 export class NativeSplashWriter {
-  public write(options: NativeSplashOptions): NativeSplashResult {
+  public async write(options: NativeSplashOptions): Promise<NativeSplashResult> {
     const writtenFiles: string[] = [];
+    const removedFiles: string[] = [];
+    const warnings: string[] = [];
     const light = normalizeHex(options.backgroundColorHex, '#FFFFFF');
     const dark = options.backgroundColorDarkHex ? normalizeHex(options.backgroundColorDarkHex, light) : light;
     if (options.applyAndroid) this.writeAndroid(options, light, dark, writtenFiles);
-    if (options.applyIos) this.writeIos(options, light, dark, writtenFiles);
-    if (!writtenFiles.length) {
+    if (options.applyIos) {
+      await this.writeIos(options, light, dark, writtenFiles, removedFiles, warnings);
+    }
+    if (!writtenFiles.length && !warnings.length) {
       throw new Error('Nothing to generate: choose Android, iOS, or both.');
     }
-    return { writtenFiles };
+    return { writtenFiles, removedFiles, warnings };
   }
 
   private writeAndroid(
@@ -134,27 +144,43 @@ export class NativeSplashWriter {
   }
 
   /**
-   * Single call site for the iOS half. The module is owned by a separate branch, so
-   * it is resolved at run time: native Android work must not be blocked by it, and a
-   * missing module must fail loudly instead of silently skipping iOS.
+   * iOS half. The module is written against the studio's own SplashConfig, so the
+   * native run resolves the same config the package run would serialise: the
+   * studio's masters are written first, then the config points at them.
    */
-  private writeIos(
+  private async writeIos(
     options: NativeSplashOptions,
     light: string,
     dark: string,
-    writtenFiles: string[]
-  ): void {
-    let module: { writeNativeSplashIos?: (options: NativeSplashOptions, light: string, dark: string) => string[] };
-    try {
-      // @ts-ignore - optional sibling module, resolved only when it exists
-      module = require('./native-splash-ios');
-    } catch {
-      throw new Error('Native iOS splash support is not available in this build. Generate Android only, or use the Flutter package mode.');
+    writtenFiles: string[],
+    removedFiles: string[],
+    warnings: string[]
+  ): Promise<void> {
+    const config: SplashConfig = {
+      ...(options.config || {}),
+      ios: true,
+      color: light,
+      ...(options.backgroundColorDarkHex ? { color_dark: dark } : {})
+    };
+    const masterPath = this.writeIosMaster(options, 'splash.png', options.masterSplashBase64);
+    if (masterPath) config.image = masterPath;
+    const darkMasterPath = this.writeIosMaster(options, 'splash_dark.png', options.masterSplashDarkBase64);
+    if (darkMasterPath) config.image_dark = darkMasterPath;
+    if (!config.image) {
+      throw new Error('No splash artwork for iOS: the run needs an approved splash image.');
     }
-    if (typeof module.writeNativeSplashIos !== 'function') {
-      throw new Error('Native iOS splash support is not available in this build. Generate Android only, or use the Flutter package mode.');
-    }
-    writtenFiles.push(...module.writeNativeSplashIos(options, light, dark));
+    const result = await writeNativeIosSplash(options.projectRoot, config);
+    writtenFiles.push(...result.writtenFiles);
+    removedFiles.push(...result.removedFiles);
+    warnings.push(...result.warnings);
+  }
+
+  /** Writes one master the iOS config can point at, and returns its project-relative path. */
+  private writeIosMaster(options: NativeSplashOptions, filename: string, base64Png?: string): string | undefined {
+    if (!base64Png) return undefined;
+    const relativePath = `${SPLASH_ASSET_DIR}/${filename}`;
+    this.put(options.projectRoot, relativePath, stripBase64(base64Png), [], true);
+    return relativePath;
   }
 
   private read(res: string, relative: string): string {

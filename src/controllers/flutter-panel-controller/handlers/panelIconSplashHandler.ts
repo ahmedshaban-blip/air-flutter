@@ -479,6 +479,11 @@ export class PanelIconSplashHandler {
     /** Dark-mode masters baked from the dark logo. */
     darkImageBase64?: string;
     darkAndroid12ImageBase64?: string;
+    /** Per-density Android masters for native mode (mdpi..xxxhdpi). */
+    androidSplash?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
+    androidSplashDark?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
+    android12Splash?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
+    android12SplashDark?: Array<{ density: 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi'; base64Png: string }>;
     darkAndroid12ImageSize?: number;
     backgroundColorHex?: string;
     fullscreen?: boolean;
@@ -554,7 +559,7 @@ export class PanelIconSplashHandler {
       // Native mode: no dependency, no CLI. The writer produces the same platform
       // files flutter_native_splash would, from the same approved preview.
       this.ctx.postStatus('Writing native splash resources...', 'info');
-      const native = this.service.applyNativeSplash({
+      const native = await this.service.applyNativeSplash({
         projectRoot: cwd,
         applyAndroid: true,
         applyIos: true,
@@ -563,6 +568,10 @@ export class PanelIconSplashHandler {
         masterSplashDarkBase64: payload.darkImageBase64,
         masterAndroid12Base64: payload.android12ImageBase64,
         masterAndroid12DarkBase64: payload.darkAndroid12ImageBase64,
+        androidSplash: payload.androidSplash,
+        androidSplashDark: payload.androidSplashDark,
+        android12Splash: payload.android12Splash,
+        android12SplashDark: payload.android12SplashDark,
         config: payload.config as Record<string, unknown> | undefined
       });
       if (!native.ok) {
