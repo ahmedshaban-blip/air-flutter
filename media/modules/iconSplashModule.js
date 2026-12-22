@@ -1,4 +1,12 @@
 window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
+    /**
+     * The Linux caveat, in one place: the support line and the review plan both
+     * state it, so it cannot drift into "wired up" phrasing in one of them.
+     */
+    static get LINUX_ICON_NOTE() {
+        return 'Linux icons are PNGs only and native mode only: flutter_launcher_icons has no Linux target, and Flutter Linux takes its icon from the .desktop file used at packaging time.';
+    }
+
     initIconSplash() {
         const dropZone = document.getElementById('iconDropZone');
         if (!dropZone) return;
@@ -12,8 +20,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             offsetX: 0,
             offsetY: 0,
             // Native targets the open project actually has, filled from
-            // iconStudioProjectInfo. Defaults to both until the host answers.
-            platformTargets: { android: true, ios: true },
+            // iconStudioProjectInfo. Defaults to both mobile targets until the host
+            // answers; every other platform stays off until it is confirmed.
+            platformTargets: { android: true, ios: true, windows: false, macos: false, web: false, linux: false },
+            platformFolders: { android: true, ios: true, windows: false, macos: false, web: false, linux: false },
+            platformReasons: {},
+            platformSummary: '',
             // Per-platform transform overrides. `all` mirrors the global
             // scale/offsetX/offsetY sliders; every platform starts linked so a
             // fresh project behaves exactly like the old single-transform UI.
@@ -284,11 +296,24 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     card.classList.toggle('is-selected', card.querySelector('input')?.checked === true);
                 });
                 this.syncLauncherIconsVisibility();
+                this.syncLinuxIconDirVisibility();
+                this.updateIconApplyAvailability();
+                if (!document.getElementById('iconReviewPanel')?.hidden) this.openIconReview();
                 this.iconStudioState.dirty = true;
             });
         });
         document.getElementById('deployAndroidCheckbox')?.addEventListener('change', () => this.updateIconApplyAvailability());
         document.getElementById('deployIosCheckbox')?.addEventListener('change', () => this.updateIconApplyAvailability());
+        ['deployWindowsCheckbox', 'deployMacosCheckbox', 'deployWebCheckbox', 'deployLinuxCheckbox'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', () => {
+                this.syncLinuxIconDirVisibility();
+                this.updateIconApplyAvailability();
+                if (!document.getElementById('iconReviewPanel')?.hidden) this.openIconReview();
+            });
+        });
+        document.getElementById('linuxIconDirInput')?.addEventListener('input', () => {
+            if (!document.getElementById('iconReviewPanel')?.hidden) this.openIconReview();
+        });
 
         document.querySelectorAll('input[name="iconConfigTarget"]').forEach(input => {
             input.addEventListener('change', () => {
@@ -1013,19 +1038,119 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.updateIconApplyAvailability();
     }
 
+    /**
+     * The platforms the generation plan currently targets.
+     *
+     * Linux is forced off in package mode: `flutter_launcher_icons` has no Linux
+     * target, so leaving it on would produce a silent no-op.
+     */
+    getIconDeploySelection() {
+        const checked = id => document.getElementById(id)?.checked === true;
+        return {
+            android: checked('deployAndroidCheckbox'),
+            ios: checked('deployIosCheckbox'),
+            windows: checked('deployWindowsCheckbox'),
+            macos: checked('deployMacosCheckbox'),
+            web: checked('deployWebCheckbox'),
+            linux: checked('deployLinuxCheckbox') && this.isIconNativeMode()
+        };
+    }
+
+    isIconNativeMode() {
+        return (document.querySelector('input[name="iconDeploymentMode"]:checked')?.value || 'native') === 'native';
+    }
+
+    /** The Linux folder field only means something while Linux is selected. */
+    syncLinuxIconDirVisibility() {
+        const row = document.getElementById('linuxIconDirRow');
+        if (!row) return;
+        row.hidden = document.getElementById('deployLinuxCheckbox')?.checked !== true || !this.isIconNativeMode();
+    }
+
     updateIconApplyAvailability() {
         const valid = Boolean(this.iconStudioState?.foreground);
         const backgroundReady = this.iconStudioState?.backgroundMode !== 'image'
             || Boolean(this.iconStudioState?.backgroundImage);
-        const android = document.getElementById('deployAndroidCheckbox')?.checked === true;
-        const ios = document.getElementById('deployIosCheckbox')?.checked === true;
+        const selection = this.getIconDeploySelection();
+        const anyPlatform = Object.keys(selection).some(platform => selection[platform]);
         // A variant appearance is only applied when it carries its own artwork, so
         // enabling apply for an empty Dark/Tinted slot would generate a stale icon.
         const variant = this.normalizeIconAppearance(this.iconStudioState?.activeAppearance);
         const variantReady = variant === 'default'
             || Boolean(this.iconStudioState?.appearanceSlots?.[variant]?.foreground);
         const button = document.getElementById('deployNativeIconsBtn');
-        if (button) button.disabled = !valid || !variantReady || !backgroundReady || (!android && !ios) || this.iconStudioState.applying;
+        if (button) button.disabled = !valid || !variantReady || !backgroundReady || !anyPlatform || this.iconStudioState.applying;
+    }
+
+    /**
+     * Applies the availability rules to every platform checkbox.
+     *
+     * A platform the project has no folder for is hidden and disabled; one whose
+     * folder exists but whose target path is missing stays visible and disabled, so
+     * the reason in the summary has something to point at. A platform that just
+     * became available is selected; a platform whose availability did not change
+     * keeps whatever the user chose.
+     */
+    syncPlatformCheckboxStates() {
+        const targets = this.iconStudioState.platformTargets || {};
+        const folders = this.iconStudioState.platformFolders || {};
+        const previous = this.platformTargetsBeforeSync || {};
+        const previouslyModeBlocked = this.platformModeBlocked || {};
+        const modeBlockedNow = {};
+        const nativeMode = this.isIconNativeMode();
+        ['android', 'ios', 'windows', 'macos', 'web', 'linux'].forEach(platform => {
+            const suffix = platform.charAt(0).toUpperCase() + platform.slice(1);
+            const box = document.getElementById(`deploy${suffix}Checkbox`);
+            const label = document.getElementById(`deploy${suffix}Label`);
+            if (!box) return;
+            const available = targets[platform] === true;
+            // Linux has no package target at all.
+            const modeBlocked = platform === 'linux' && !nativeMode;
+            modeBlockedNow[platform] = modeBlocked;
+            box.disabled = !available || modeBlocked;
+            if (!available || modeBlocked) {
+                box.checked = false;
+            } else if (previous[platform] !== true || previouslyModeBlocked[platform] === true) {
+                // Newly available, or unblocked by leaving package mode: the earlier
+                // uncheck was the mode's doing, not the user's choice.
+                box.checked = true;
+            }
+            if (label) label.hidden = folders[platform] !== true;
+        });
+        this.platformTargetsBeforeSync = { ...targets };
+        this.platformModeBlocked = modeBlockedNow;
+        this.syncLinuxIconDirVisibility();
+    }
+
+    /**
+     * One plain sentence about this project: what the studio can generate for and
+     * what it cannot, with the reason. Comes from the host's platform report so the
+     * panel and the apply guard cannot describe the project differently.
+     */
+    buildPlatformSupportSummary(targets, folders, reasons) {
+        const label = { android: 'Android', ios: 'iOS', windows: 'Windows', macos: 'macOS', web: 'Web', linux: 'Linux' };
+        const platforms = ['android', 'ios', 'windows', 'macos', 'web', 'linux'];
+        const available = platforms.filter(platform => targets[platform] === true);
+        const unavailable = platforms.filter(platform => targets[platform] !== true);
+        if (!available.length && !unavailable.length) return '';
+        const parts = [];
+        parts.push(available.length
+            ? `This project can generate icons for ${available.map(platform => label[platform]).join(', ')}.`
+            : 'The studio cannot generate icons for any platform in this project.');
+        if (unavailable.length) {
+            const detail = unavailable.map(platform => {
+                const reason = reasons?.[platform]
+                    || (folders[platform] === true
+                        ? 'the folder is there but its icon path is missing'
+                        : `there is no ${platform}/ folder`);
+                return `${label[platform]} (${reason})`;
+            });
+            parts.push(`Not available: ${detail.join('; ')}.`);
+        }
+        if (targets.linux === true) {
+            parts.push(AirFlutterIconSplashModule.LINUX_ICON_NOTE);
+        }
+        return parts.join(' ');
     }
 
     syncIconTransformControls() {
@@ -2077,6 +2202,31 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.platformBakePaths.web = p;
             assign('web.image_path', p);
         }
+        // The generation-plan checkboxes own the platform blocks: a selected platform
+        // is written with generate: true and the master the studio baked for it, and
+        // an unselected one is dropped so a stale hydrated block cannot regenerate
+        // icons the user just turned off. Linux is never written here — the package
+        // has no Linux target.
+        const selection = this.getIconDeploySelection();
+        const targets = this.iconStudioState.platformTargets || {};
+        ['windows', 'macos', 'web'].forEach(platform => {
+            const existing = { ...(config[platform] || {}) };
+            if (!selection[platform]) {
+                // The plan is authoritative only for a platform the project actually
+                // has: turning it off drops the block so a hydrated config cannot
+                // regenerate icons the user just unchecked. For a platform with no
+                // folder the studio has no opinion and leaves the advanced fields be.
+                if (targets[platform] === true) delete config[platform];
+                return;
+            }
+            const baked = this.platformBakePaths?.[platform];
+            if (baked && !touched.has(`${platform}.image_path`)) existing.image_path = baked;
+            if (platform === 'windows' && existing.icon_size === undefined) existing.icon_size = 256;
+            if (platform === 'web' && existing.background_color === undefined) {
+                existing.background_color = this.iconStudioState.backgroundColor;
+            }
+            config[platform] = { ...existing, generate: true };
+        });
         return config;
     }
 
@@ -4409,9 +4559,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
     openIconReview() {
         if (!this.iconStudioState.foreground) return;
-        const android = document.getElementById('deployAndroidCheckbox')?.checked === true;
-        const ios = document.getElementById('deployIosCheckbox')?.checked === true;
-        const mode = document.querySelector('input[name="iconDeploymentMode"]:checked')?.value || 'native';
+        const selection = this.getIconDeploySelection();
+        const android = selection.android;
+        const ios = selection.ios;
+        const mode = this.isIconNativeMode() ? 'native' : 'packages';
         const items = [];
         if (android) {
             items.push(mode === 'native'
@@ -4427,6 +4578,25 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 : 'Themed icon: foreground alpha fallback');
         }
         if (ios) items.push(mode === 'native' ? 'iOS: complete AppIcon.appiconset + Contents.json' : 'iOS: opaque processed master + package config');
+        if (selection.windows) {
+            items.push(mode === 'native'
+                ? 'Windows: windows/runner/resources/app_icon.ico with 16, 24, 32, 48, 64, 128 and 256 px entries'
+                : 'Windows: baked master + windows block (generate, icon_size 256)');
+        }
+        if (selection.macos) {
+            items.push(mode === 'native'
+                ? 'macOS: AppIcon.appiconset with all 10 slots (16–1024 px) + Contents.json'
+                : 'macOS: baked master (body baked in) + macos block');
+        }
+        if (selection.web) {
+            items.push(mode === 'native'
+                ? 'Web: Icon-192/512, Icon-maskable-192/512, favicon.png, and manifest.json kept in sync'
+                : 'Web: baked master + web block; the package rewrites manifest.json');
+        }
+        if (selection.linux) {
+            const dir = document.getElementById('linuxIconDirInput')?.value?.trim() || 'linux/icons';
+            items.push(`Linux: PNGs 16–512 into ${dir}/hicolor/<size>x<size>/apps/ — for your .desktop packaging, not wired into the build`);
+        }
         if (mode === 'packages') {
             const licon = this.collectLauncherIconsConfig();
             const extra = ['web', 'windows', 'macos']
@@ -4439,7 +4609,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         const list = document.getElementById('iconReviewList');
         if (list) list.innerHTML = items.map(item => `<li>${this.escapeIconStudioHtml(item)}</li>`).join('');
         const summary = document.getElementById('iconReviewSummary');
-        if (summary) summary.textContent = `${android && ios ? 'Android and iOS' : android ? 'Android' : 'iOS'} · ${mode === 'native' ? 'Direct native assets' : 'Flutter package mode'}`;
+        if (summary) {
+            const labels = { android: 'Android', ios: 'iOS', windows: 'Windows', macos: 'macOS', web: 'Web', linux: 'Linux' };
+            const names = Object.keys(selection).filter(platform => selection[platform])
+                .map(platform => labels[platform] || platform);
+            const target = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
+            summary.textContent = `${target || 'No platform'} · ${mode === 'native' ? 'Direct native assets' : 'Flutter package mode'}`;
+        }
         const panel = document.getElementById('iconReviewPanel');
         if (panel) {
             panel.hidden = false;
@@ -4465,11 +4641,17 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         try {
             const variantActive = this.isVariantAppearanceActive();
             const activeAppearance = this.normalizeIconAppearance(this.iconStudioState.activeAppearance);
-            // A Dark/Tinted appearance is iOS-only: Android keeps its themed icon,
-            // so the variant apply never touches Android assets.
-            const applyAndroid = !variantActive && document.getElementById('deployAndroidCheckbox')?.checked === true;
-            const applyIos = document.getElementById('deployIosCheckbox')?.checked === true;
-            const mode = document.querySelector('input[name="iconDeploymentMode"]:checked')?.value || 'native';
+            // A Dark/Tinted appearance is iOS-only: Android keeps its themed icon and
+            // the desktop/web targets have no appearance concept, so a variant apply
+            // never touches them.
+            const selection = this.getIconDeploySelection();
+            const applyAndroid = !variantActive && selection.android;
+            const applyIos = selection.ios;
+            const applyWindows = !variantActive && selection.windows;
+            const applyMacos = !variantActive && selection.macos;
+            const applyWeb = !variantActive && selection.web;
+            const applyLinux = !variantActive && selection.linux;
+            const mode = this.isIconNativeMode() ? 'native' : 'packages';
             const gradientMode = this.iconStudioState.backgroundMode === 'gradient';
             const backgroundRaster = gradientMode
                 || (this.iconStudioState.backgroundMode === 'image' && Boolean(this.iconStudioState.backgroundImage));
@@ -4480,6 +4662,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 mode,
                 applyAndroid,
                 applyIos,
+                applyWindows,
+                applyMacos,
+                applyWeb,
+                applyLinux,
+                linuxIconDir: document.getElementById('linuxIconDirInput')?.value?.trim() || undefined,
                 backgroundColorHex: fallbackColor,
                 configTarget: this.getIconConfigTarget(),
                 record: {
@@ -4518,6 +4705,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                     else payload.iosTintedIcons = this.generateIosIconSet('tinted');
                 }
             }
+            if (applyWindows) payload.windowsIcons = this.generateWindowsIcons();
+            if (applyMacos) payload.macosIcons = this.generateMacosIcons();
+            if (applyWeb) payload.webIcons = this.generateWebIcons();
+            if (applyLinux) payload.linuxIcons = this.generateLinuxIcons();
             if (mode === 'packages') {
                 payload.launcherIconsConfig = this.collectLauncherIconsConfig();
                 // Per-platform baked 1024×1024 masters, each carrying its own
@@ -4667,7 +4858,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         };
         baked.macos = {
             filename: 'icon_macos.png',
-            base64Png: this.bakePlatformIcon(1024, 'macos', 'foreground', this.resolveIconTransform('macos')),
+            // The body-bearing bake, so package mode's icon_macos.png is the same
+            // artwork the native macOS appiconset writes.
+            base64Png: this.bakeMacosIcon(1024),
             transform: this.resolveIconTransform('macos')
         };
         baked.windows = {
@@ -4691,6 +4884,87 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             };
         }
         return baked;
+    }
+
+    /**
+     * Bakes the macOS icon exactly as the macOS preview card shows it.
+     *
+     * macOS does not mask app icons the way iOS does, so the 824/1024 squircle
+     * body has to be part of the artwork or the Dock renders a raw square. Both
+     * modes use this bake (native writes it per size, package mode ships the 1024
+     * as `icon_macos.png`), so the two cannot drift.
+     */
+    bakeMacosIcon(size) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        if (!context) return canvas.toDataURL('image/png');
+        const layout = this.computeIconPreviewLayout('macos', size);
+        layout.platform = 'macos';
+        context.save();
+        this.traceIconMask(context, size, 'macos', layout.body);
+        context.clip();
+        this.drawIconBackground(context, size, layout);
+        this.drawIconForeground(context, size, this.iconStudioState.foreground.image, layout, this.resolveIconTransform('macos'));
+        context.restore();
+        // The preview card casts this shadow; keeping it keeps the export 1:1.
+        if (layout.shadow) this.drawIconDropShadow(context, size, layout);
+        return canvas.toDataURL('image/png');
+    }
+
+    /** Windows .ico images: one baked PNG per size Windows chooses from. */
+    generateWindowsIcons() {
+        return [16, 24, 32, 48, 64, 128, 256].map(size => ({
+            size,
+            base64Png: this.bakePlatformIcon(size, 'windows', 'foreground', this.resolveIconTransform('windows'))
+        }));
+    }
+
+    /** The macOS AppIcon slots. Two slots can share one file (16@2x and 32@1x). */
+    generateMacosIcons() {
+        const slots = [
+            ['app_icon_16.png', 16, 1, 16],
+            ['app_icon_32.png', 16, 2, 32],
+            ['app_icon_32.png', 32, 1, 32],
+            ['app_icon_64.png', 32, 2, 64],
+            ['app_icon_128.png', 128, 1, 128],
+            ['app_icon_256.png', 128, 2, 256],
+            ['app_icon_256.png', 256, 1, 256],
+            ['app_icon_512.png', 256, 2, 512],
+            ['app_icon_512.png', 512, 1, 512],
+            ['app_icon_1024.png', 512, 2, 1024]
+        ];
+        return slots.map(([filename, size, scale, pixels]) => ({
+            filename,
+            size,
+            scale,
+            base64Png: this.bakeMacosIcon(pixels)
+        }));
+    }
+
+    /**
+     * The five web files. The maskable icons carry the same artwork: a maskable
+     * icon is the full-bleed image the OS crops to its own shape, which is what
+     * flutter_launcher_icons writes too.
+     */
+    generateWebIcons() {
+        const bake = size => this.bakePlatformIcon(size, 'web', 'foreground', this.resolveIconTransform('web'));
+        return {
+            icon192: bake(192),
+            icon512: bake(512),
+            maskable192: bake(192),
+            maskable512: bake(512),
+            favicon: bake(16)
+        };
+    }
+
+    /** Linux PNGs, baked from the shared transform (Linux has no transform slot). */
+    generateLinuxIcons() {
+        return [16, 24, 32, 48, 64, 128, 256, 512].map(size => ({
+            size,
+            base64Png: this.bakePlatformIcon(size, 'all', 'foreground', this.resolveIconTransform('all'))
+        }));
     }
 
     renderIconExport(size, kind, appearance = 'default') {
@@ -4737,59 +5011,68 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /**
-     * Reflects which native targets the open project actually has. An unavailable
-     * platform is unchecked and disabled, and an explanatory note is shown, so the
-     * apply action can never be offered for a target the host would reject.
+     * Reflects which platforms the open project actually has.
+     *
+     * The host sends the full report (targets, folders, reasons, summary); older
+     * payloads carry only the two mobile flags, which are treated as before. A
+     * platform that is unavailable is unchecked and disabled, and the support line
+     * says what can be generated for this project and why the rest cannot.
      */
     applyPlatformAvailability(message) {
         const hasError = Boolean(message.error);
-        const hasAndroid = !hasError && message.hasAndroidTarget !== false;
-        const hasIos = !hasError && message.hasIosTarget !== false;
-        this.iconStudioState.platformTargets = { android: hasAndroid, ios: hasIos };
-        const androidBox = document.getElementById('deployAndroidCheckbox');
-        const iosBox = document.getElementById('deployIosCheckbox');
-        if (androidBox) {
-            androidBox.disabled = !hasAndroid;
-            androidBox.checked = hasAndroid;
-            const label = androidBox.closest('label');
-            if (label) label.hidden = !hasAndroid;
-        }
-        if (iosBox) {
-            iosBox.disabled = !hasIos;
-            iosBox.checked = hasIos;
-            const label = iosBox.closest('label');
-            if (label) label.hidden = !hasIos;
-        }
+        const report = message.platformReport || null;
+        const reported = report?.targets || null;
+        const reportedFolders = report?.folders || null;
+        const targets = {};
+        const folders = {};
+        const legacy = {
+            android: !hasError && message.hasAndroidTarget !== false,
+            ios: !hasError && message.hasIosTarget !== false,
+            windows: !hasError && message.hasWindowsTarget === true,
+            macos: !hasError && message.hasMacosTarget === true,
+            web: !hasError && message.hasWebTarget === true,
+            linux: !hasError && message.hasLinuxTarget === true
+        };
+        Object.keys(legacy).forEach(platform => {
+            targets[platform] = hasError
+                ? false
+                : (typeof reported?.[platform] === 'boolean' ? reported[platform] : legacy[platform]);
+            // Without a folder map, a supported platform is assumed to have its
+            // folder, so a missing field can never hide a platform that works.
+            folders[platform] = hasError
+                ? false
+                : (typeof reportedFolders?.[platform] === 'boolean' ? reportedFolders[platform] : targets[platform]);
+        });
+        this.iconStudioState.platformTargets = targets;
+        this.iconStudioState.platformFolders = folders;
+        this.iconStudioState.platformReasons = report?.reasons || {};
+        this.syncPlatformCheckboxStates();
+
         const note = document.getElementById('deployPlatformNote');
         if (note) {
             const missing = [];
-            if (!hasAndroid) missing.push('Android (no android/app/src/main)');
-            if (!hasIos) missing.push('iOS (no ios/Runner)');
-            // Every folder the project carries, so the panel states what it is
-            // rather than only what the two checkboxes happen to cover.
-            const platforms = message.platforms || null;
-            if (platforms) {
-                const present = Object.keys(platforms).filter((key) => platforms[key] === true);
-                const absent = Object.keys(platforms).filter((key) => platforms[key] !== true);
-                const generated = ['android', 'ios'];
-                const unsupported = present.filter((key) => !generated.includes(key));
-                const parts = [`This project has: ${present.length ? present.join(', ') : 'no platform folders'}.`];
-                if (absent.length) parts.push(`Not present, so nothing can be written for: ${absent.join(', ')}.`);
-                if (unsupported.length) {
-                    parts.push(`${unsupported.join(', ')} artwork is not generated yet by this studio, so those folders will be left alone.`);
-                }
-                note.hidden = false;
-                note.textContent = parts.join(' ');
-            } else {
-                note.hidden = missing.length === 0;
-                note.textContent = missing.length
-                    ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
-                    : '';
-            }
+            if (!targets.android) missing.push('Android (no android/app/src/main)');
+            if (!targets.ios) missing.push('iOS (no ios/Runner)');
+            note.hidden = missing.length === 0;
+            note.textContent = missing.length
+                ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
+                : '';
+        }
+        const support = document.getElementById('deployPlatformSupport');
+        if (support) {
+            const summary = hasError
+                ? 'Open a Flutter project to see which platforms the studio can generate for.'
+                : (report?.summary || this.buildPlatformSupportSummary(targets, folders, this.iconStudioState.platformReasons));
+            // The host summary is about availability; the Linux caveat is the panel's
+            // job, because it is what the user sees next to the Linux checkbox.
+            const linuxNote = !hasError && targets.linux === true ? AirFlutterIconSplashModule.LINUX_ICON_NOTE : '';
+            const text = [summary, linuxNote].filter(Boolean).join(' ');
+            support.textContent = text;
+            support.hidden = !text;
         }
         // If iOS is not a target the appearance bar hides; force the editor back
         // to Default so a stale Dark/Tinted selection cannot block apply.
-        if (!hasIos && this.normalizeIconAppearance(this.iconStudioState.activeAppearance) !== 'default') {
+        if (!targets.ios && this.normalizeIconAppearance(this.iconStudioState.activeAppearance) !== 'default') {
             this.setActiveAppearance('default');
         }
         this.syncIconAppearanceControls();

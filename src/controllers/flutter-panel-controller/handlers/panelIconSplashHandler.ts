@@ -179,6 +179,16 @@ export class PanelIconSplashHandler {
     mode?: 'native' | 'packages';
     applyAndroid?: boolean;
     applyIos?: boolean;
+    /** Windows, macOS, Web and Linux beyond the two mobile targets. */
+    applyWindows?: boolean;
+    applyMacos?: boolean;
+    applyWeb?: boolean;
+    applyLinux?: boolean;
+    windowsIcons?: Array<{ size: number; base64Png: string }>;
+    macosIcons?: Array<{ filename: string; size: number; scale: 1 | 2; base64Png: string }>;
+    webIcons?: { icon192: string; icon512: string; maskable192: string; maskable512: string; favicon: string };
+    linuxIcons?: Array<{ size: number; base64Png: string }>;
+    linuxIconDir?: string;
     backgroundColorHex?: string;
     legacyIcons?: IconDensityData[];
     adaptiveForegroundIcons?: IconDensityData[];
@@ -228,14 +238,23 @@ export class PanelIconSplashHandler {
     }
 
     const mode = payload.mode === 'packages' ? 'packages' : 'native';
-    const platforms = [payload.applyAndroid !== false ? 'Android' : '', payload.applyIos !== false ? 'iOS' : '']
-      .filter(Boolean)
-      .join(' + ');
+    const selectedPlatforms = [
+      payload.applyAndroid !== false ? 'Android' : '',
+      payload.applyIos !== false ? 'iOS' : '',
+      payload.applyWindows === true ? 'Windows' : '',
+      payload.applyMacos === true ? 'macOS' : '',
+      payload.applyWeb === true ? 'Web' : '',
+      payload.applyLinux === true ? 'Linux' : ''
+    ].filter(Boolean);
+    const platforms = selectedPlatforms.join(' + ');
+    const linuxNote = payload.applyLinux === true
+      ? '\n\nLinux: the PNG set is written to the folder you chose as a freedesktop hicolor tree. Flutter Linux takes its icon from the .desktop file used at packaging time, so nothing is wired into the build automatically.'
+      : '';
     const commandSummary = mode === 'packages'
       ? 'This will save generated assets, add flutter_launcher_icons, run flutter pub get, and generate platform icons.'
       : 'This will replace native launcher assets in the selected platforms.';
     const choice = await vscode.window.showWarningMessage(
-      `${commandSummary}\n\nTarget: ${platforms || 'No platform selected'}\nA restorable backup will be created first.`,
+      `${commandSummary}\n\nTarget: ${platforms || 'No platform selected'}\nA restorable backup will be created first.${linuxNote}`,
       { modal: true },
       'Generate & Apply'
     );
@@ -249,6 +268,15 @@ export class PanelIconSplashHandler {
       mode,
       applyAndroid: payload.applyAndroid !== false,
       applyIos: payload.applyIos !== false,
+      applyWindows: payload.applyWindows === true,
+      applyMacos: payload.applyMacos === true,
+      applyWeb: payload.applyWeb === true,
+      applyLinux: payload.applyLinux === true,
+      windowsIcons: payload.windowsIcons,
+      macosIcons: payload.macosIcons,
+      webIcons: payload.webIcons,
+      linuxIcons: payload.linuxIcons,
+      linuxIconDir: payload.linuxIconDir,
       backgroundColorHex: /^#[0-9a-f]{6}$/i.test(payload.backgroundColorHex || '')
         ? payload.backgroundColorHex!
         : '#FFFFFF',

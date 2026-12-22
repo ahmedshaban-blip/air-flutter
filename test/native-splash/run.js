@@ -66,6 +66,21 @@ function writeMasters(root, masters) {
   return { written, sources };
 }
 
+/** Every file under a directory, with its byte size: used to tell "written by the run" from "already there". */
+function snapshotDir(dir) {
+  const seen = new Map();
+  if (!fs.existsSync(dir)) return seen;
+  const walk = current => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const target = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(target);
+      else seen.set(path.relative(dir, target), fs.statSync(target).size);
+    }
+  };
+  walk(dir);
+  return seen;
+}
+
 function buildOptions(root, testCase, written) {
   const config = testCase.config;
   const payload = testCase.payload || {};
@@ -97,6 +112,13 @@ async function runCase(writer, testCase, args) {
   const options = buildOptions(root, testCase, written);
 
   const pubspecBefore = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
+  // The fixture already ships a LaunchImage.imageset and a res/ tree (a real
+  // flutter create project does too), so "written by this run" has to be a diff
+  // against the state before the writer ran, not a presence check.
+  const resDirForDiff = path.join(root, 'android/app/src/main/res');
+  const launchSetForDiff = path.join(root, 'ios/Runner/Assets.xcassets/LaunchImage.imageset');
+  const resBefore = snapshotDir(resDirForDiff);
+  const launchBefore = snapshotDir(launchSetForDiff);
   let result;
   try {
     result = await writer.apply(options);
@@ -120,10 +142,11 @@ async function runCase(writer, testCase, args) {
     }
   }
   if (testCase.config.android === false && testCase.config.ios === false) {
-    const resDir = path.join(root, 'android/app/src/main/res');
-    const launchSet = path.join(root, 'ios/Runner/Assets.xcassets/LaunchImage.imageset');
-    const wroteAndroid = fs.existsSync(path.join(resDir, 'drawable-mdpi/splash.png')) || fs.existsSync(path.join(resDir, 'values-v31'));
-    const wroteIos = fs.existsSync(launchSet) && fs.readdirSync(launchSet).some(file => file.startsWith('LaunchImage'));
+    const resAfter = snapshotDir(resDirForDiff);
+    const launchAfter = snapshotDir(launchSetForDiff);
+    const changed = (before, after) => [...after].some(([file, size]) => before.get(file) !== size);
+    const wroteAndroid = changed(resBefore, resAfter);
+    const wroteIos = changed(launchBefore, launchAfter);
     if (wroteAndroid || wroteIos) failures.push({ path: '(platforms)', message: 'both platforms are disabled but splash files were written' });
   }
 

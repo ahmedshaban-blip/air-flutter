@@ -6,6 +6,21 @@ import { NativeSplashWriter, NATIVE_SPLASH_ANDROID_DIRS } from './native-splash'
 import type { NativeSplashOptions } from './native-splash';
 
 export type { NativeSplashOptions } from './native-splash';
+import { detectPlatformTargets, PlatformTargetReport, StudioPlatform } from './platform-targets';
+import {
+  LINUX_ICON_SIZES,
+  MACOS_APPSET_DIR,
+  MACOS_ICON_FILES,
+  MacosIconFile,
+  NativeDesktopIconWriter,
+  SizedPng,
+  WEB_ICON_SPECS,
+  WEB_MANIFEST_PATH,
+  WebIconPayload,
+  WINDOWS_ICON_PATH,
+  linuxIconFileName,
+  normalizeLinuxIconDir
+} from './native-icons-desktop';
 
 export type AndroidDensity = 'mdpi' | 'hdpi' | 'xhdpi' | 'xxhdpi' | 'xxxhdpi';
 
@@ -277,6 +292,26 @@ export interface IconStudioApplyOptions {
   androidBackgroundMasterBase64?: string;
   androidMonochromeMasterBase64?: string;
   iosMasterBase64?: string;
+  /**
+   * The platforms beyond Android and iOS. Each is written by the native writer in
+   * `native` mode and by `flutter_launcher_icons` in `packages` mode, from the
+   * same baked masters, so both modes ship the same artwork.
+   */
+  applyWindows?: boolean;
+  applyMacos?: boolean;
+  applyWeb?: boolean;
+  /** Native only: flutter_launcher_icons has no Linux target. */
+  applyLinux?: boolean;
+  /** Windows .ico images, one PNG per size (16 … 256). */
+  windowsIcons?: SizedPng[];
+  /** macOS AppIcon slots, each already baked at `size × scale` pixels. */
+  macosIcons?: MacosIconFile[];
+  /** The four PWA icons plus the favicon. */
+  webIcons?: WebIconPayload;
+  /** Linux PNGs, written as a freedesktop hicolor tree. */
+  linuxIcons?: SizedPng[];
+  /** Project-relative folder for the Linux hicolor tree. Defaults to linux/icons. */
+  linuxIconDir?: string;
 }
 
 export interface IconStudioApplyResult {
@@ -512,6 +547,15 @@ export interface DiscoveredProjectAssets {
 
 const DENSITIES: AndroidDensity[] = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 const PACKAGE_ASSET_DIR = 'assets/air_flutter_icon';
+/** Why a requested platform was refused, phrased for the panel's error line. */
+const PLATFORM_MISSING_MESSAGES: Record<StudioPlatform, string> = {
+  android: 'The selected project does not contain an Android app (android/app/src/main is missing).',
+  ios: 'The selected project does not contain an iOS Runner target (ios/Runner is missing).',
+  windows: 'The selected project does not contain a Windows runner (windows/runner/resources is missing).',
+  macos: 'The selected project does not contain a macOS asset catalog (macos/Runner/Assets.xcassets is missing).',
+  web: 'The selected project does not contain a web/ folder.',
+  linux: 'The selected project does not contain a linux/ folder.'
+};
 const STATE_DIR = '.air-flutter';
 const STATE_FILE = 'icon-splash-state.json';
 const STATE_IMAGE_DIR = 'icon-splash';
@@ -616,11 +660,17 @@ export class IconSplashStudioService {
    * writer would then reject (the two used to test different paths, which is
    * what produced the late "no iOS Runner target" failure).
    */
-  public getPlatformTargets(projectRoot: string): { android: boolean; ios: boolean } {
-    return {
-      android: fs.existsSync(path.join(projectRoot, 'android', 'app', 'src', 'main')),
-      ios: fs.existsSync(path.join(projectRoot, 'ios', 'Runner'))
-    };
+  public getPlatformTargets(projectRoot: string): Record<StudioPlatform, boolean> {
+    return detectPlatformTargets(projectRoot).targets;
+  }
+
+  /**
+   * The same answer, with the reasons behind it: which platform folders exist,
+   * which of them are missing the path the writer needs, and one plain sentence
+   * the panel shows so the user knows what can be generated for this project.
+   */
+  public getPlatformTargetReport(projectRoot: string): PlatformTargetReport {
+    return detectPlatformTargets(projectRoot);
   }
 
   /**
@@ -630,6 +680,12 @@ export class IconSplashStudioService {
    * while the per-platform writers are still landing, so the availability logic
    * does not depend on which writers exist.
    */
+  /**
+   * Which platform folders the project carries. Delegates to the shared
+   * `detectPlatformTargets` so there is one detector, not two: that one also
+   * separates "no folder" from "folder present but the writer's target path is
+   * missing", which is what the panel's support line reports.
+   */
   public getProjectPlatforms(projectRoot: string): {
     android: boolean;
     ios: boolean;
@@ -638,14 +694,14 @@ export class IconSplashStudioService {
     web: boolean;
     linux: boolean;
   } {
-    const has = (...segments: string[]): boolean => fs.existsSync(path.join(projectRoot, ...segments));
+    const report = detectPlatformTargets(projectRoot);
     return {
-      android: has('android'),
-      ios: has('ios'),
-      windows: has('windows'),
-      macos: has('macos'),
-      web: has('web'),
-      linux: has('linux')
+      android: report.folders.android,
+      ios: report.folders.ios,
+      windows: report.folders.windows,
+      macos: report.folders.macos,
+      web: report.folders.web,
+      linux: report.folders.linux
     };
   }
 
@@ -654,29 +710,27 @@ export class IconSplashStudioService {
     latestBackupPath?: string;
     hasAndroidTarget: boolean;
     hasIosTarget: boolean;
-    platforms: {
-      android: boolean;
-      ios: boolean;
-      windows: boolean;
-      macos: boolean;
-      web: boolean;
-      linux: boolean;
-    };
+    hasWindowsTarget: boolean;
+    hasMacosTarget: boolean;
+    hasWebTarget: boolean;
+    hasLinuxTarget: boolean;
+    platformTargets: Record<StudioPlatform, boolean>;
+    platformReport: PlatformTargetReport;
   } {
-    let appName = path.basename(projectRoot);
-    const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
-    if (fs.existsSync(pubspecPath)) {
-      const match = fs.readFileSync(pubspecPath, 'utf8').match(/^name:\s*([\w-]+)/m);
-      if (match?.[1]) appName = match[1];
-    }
+    const appName = this.readAppName(projectRoot);
     const backups = this.listBackups(projectRoot);
-    const targets = this.getPlatformTargets(projectRoot);
+    const report = detectPlatformTargets(projectRoot);
     return {
       appName,
       latestBackupPath: backups[0],
-      hasAndroidTarget: targets.android,
-      hasIosTarget: targets.ios,
-      platforms: this.getProjectPlatforms(projectRoot)
+      hasAndroidTarget: report.targets.android,
+      hasIosTarget: report.targets.ios,
+      hasWindowsTarget: report.targets.windows,
+      hasMacosTarget: report.targets.macos,
+      hasWebTarget: report.targets.web,
+      hasLinuxTarget: report.targets.linux,
+      platformTargets: report.targets,
+      platformReport: report
     };
   }
 
@@ -1031,32 +1085,54 @@ export class IconSplashStudioService {
       if (!fs.existsSync(path.join(options.projectRoot, 'pubspec.yaml'))) {
         return { ok: false, message: 'pubspec.yaml not found', writtenFiles };
       }
-      if (!options.applyAndroid && !options.applyIos) {
-        return { ok: false, message: 'Select Android, iOS, or both.', writtenFiles };
+      const applyWindows = options.applyWindows === true;
+      const applyMacos = options.applyMacos === true;
+      const applyWeb = options.applyWeb === true;
+      const applyLinux = options.applyLinux === true;
+      if (!options.applyAndroid && !options.applyIos && !applyWindows && !applyMacos && !applyWeb && !applyLinux) {
+        return { ok: false, message: 'Select at least one platform.', writtenFiles };
+      }
+      if (applyLinux && options.mode !== 'native') {
+        // The package has no Linux target at all, so offering it here would be a
+        // silent no-op. Say why instead.
+        return {
+          ok: false,
+          message: 'Linux icons are native-mode only: flutter_launcher_icons has no Linux target, and Flutter Linux takes its icon from the .desktop file used at packaging time. Switch to Direct native assets.',
+          writtenFiles
+        };
       }
       const targets = this.getPlatformTargets(options.projectRoot);
-      if (options.applyAndroid && !targets.android) {
-        return { ok: false, message: 'The selected project does not contain an Android app (android/app/src/main is missing).', writtenFiles };
-      }
-      if (options.applyIos && !targets.ios) {
-        return { ok: false, message: 'The selected project does not contain an iOS Runner target (ios/Runner is missing).', writtenFiles };
+      const missing = ([['android', options.applyAndroid], ['ios', options.applyIos], ['windows', applyWindows], ['macos', applyMacos], ['web', applyWeb], ['linux', applyLinux]] as Array<[StudioPlatform, boolean]>)
+        .filter(([platform, wanted]) => wanted && !targets[platform])
+        .map(([platform]) => platform);
+      if (missing.length) {
+        return { ok: false, message: `${missing.map(platform => PLATFORM_MISSING_MESSAGES[platform]).join(' ')}`, writtenFiles };
       }
 
       const targetFiles = this.collectIconTargetFiles(options);
-      backupPath = this.createBackup(options.projectRoot, targetFiles);
+      backupPath = this.createBackup(options.projectRoot, targetFiles, this.collectIconTargetDirectories(options));
       this.ensureBackupIgnored(options.projectRoot);
 
       if (options.mode === 'native') {
         if (options.applyAndroid) this.writeNativeAndroid(options, writtenFiles);
         if (options.applyIos) this.writeNativeIos(options, writtenFiles);
+        this.writeNativeDesktopPlatforms(options, writtenFiles);
       } else {
         const reuse = options.reuseProjectImages !== false
           ? this.resolveReusableIconPaths(options)
           : {};
         this.writePackageIconAssets(options, writtenFiles, reuse);
+        // The top-level image_path must resolve to a file that exists: with only
+        // Windows, macOS or Web selected there is no Android master to fall back to.
+        const fallbackMaster = reuse.androidLegacy
+          || (options.applyIos ? reuse.ios : undefined)
+          || options.platformBakePaths?.windows
+          || options.platformBakePaths?.macos
+          || options.platformBakePaths?.web
+          || `${PACKAGE_ASSET_DIR}/android_legacy.png`;
         const configResult = this.configureFlutterLauncherIcons({
           projectRoot: options.projectRoot,
-          imagePath: `${PACKAGE_ASSET_DIR}/android_legacy.png`,
+          imagePath: fallbackMaster,
           android: options.applyAndroid,
           ios: options.applyIos,
           androidImagePath: reuse.androidLegacy || `${PACKAGE_ASSET_DIR}/android_legacy.png`,
@@ -1070,7 +1146,7 @@ export class IconSplashStudioService {
           adaptiveBackgroundIsRaster: Boolean(reuse.androidBackground || options.androidBackgroundMasterBase64),
           adaptiveMonochromePath: reuse.androidMonochrome || `${PACKAGE_ASSET_DIR}/android_monochrome.png`,
           backgroundColorHex: options.backgroundColorHex,
-          config: options.launcherIconsConfig,
+          config: this.withDesktopPlatformConfig(options),
           configTarget: options.configTarget,
           replaceConflictingBlock: options.replaceConflictingBlock === true,
           reusePaths: reuse,
@@ -1158,7 +1234,105 @@ export class IconSplashStudioService {
       }
       targets.add('ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json');
     }
+    if (options.applyWindows) {
+      targets.add(WINDOWS_ICON_PATH);
+    }
+    if (options.applyMacos) {
+      for (const filename of MACOS_ICON_FILES) targets.add(`${MACOS_APPSET_DIR}/${filename}`);
+      targets.add(`${MACOS_APPSET_DIR}/Contents.json`);
+    }
+    if (options.applyWeb) {
+      for (const spec of WEB_ICON_SPECS) targets.add(spec.relativePath);
+      targets.add(WEB_MANIFEST_PATH);
+    }
     return [...targets];
+  }
+
+  /**
+   * Whole directories the write owns, so a rollback can remove a tree it created
+   * (the Linux hicolor folder) or restore one that was already there. Files inside
+   * are not listed separately: the directory snapshot already covers them.
+   */
+  private collectIconTargetDirectories(options: IconStudioApplyOptions): string[] {
+    if (!options.applyLinux || options.mode !== 'native') return [];
+    return [`${this.resolveLinuxIconDir(options)}/hicolor`];
+  }
+
+  private resolveLinuxIconDir(options: IconStudioApplyOptions): string {
+    return normalizeLinuxIconDir(options.linuxIconDir);
+  }
+
+  private readAppName(projectRoot: string): string {
+    let appName = path.basename(projectRoot);
+    const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
+    if (fs.existsSync(pubspecPath)) {
+      const match = fs.readFileSync(pubspecPath, 'utf8').match(/^name:\s*([\w-]+)/m);
+      if (match?.[1]) appName = match[1];
+    }
+    return appName;
+  }
+
+  /**
+   * Windows, macOS, Web and Linux in native mode: the studio's baked PNGs are
+   * written straight into the platform folders, with no package and no CLI.
+   *
+   * Every platform is written from the same bake the package mode references, so
+   * switching modes cannot change the artwork.
+   */
+  private writeNativeDesktopPlatforms(options: IconStudioApplyOptions, writtenFiles: string[]): void {
+    const writer = new NativeDesktopIconWriter();
+    if (options.applyWindows) {
+      writtenFiles.push(...writer.writeWindows(options.projectRoot, options.windowsIcons || []));
+    }
+    if (options.applyMacos) {
+      writtenFiles.push(...writer.writeMacos(options.projectRoot, options.macosIcons || []));
+    }
+    if (options.applyWeb) {
+      if (!options.webIcons) throw new Error('Web icon export is incomplete. Re-open the preview and try again.');
+      writtenFiles.push(...writer.writeWeb(options.projectRoot, options.webIcons, {
+        backgroundColorHex: options.backgroundColorHex,
+        appName: this.readAppName(options.projectRoot)
+      }));
+    }
+    if (options.applyLinux) {
+      writtenFiles.push(...writer.writeLinux(
+        options.projectRoot,
+        this.resolveLinuxIconDir(options),
+        this.readAppName(options.projectRoot),
+        options.linuxIcons || []
+      ));
+    }
+  }
+
+  /**
+   * Folds the selected desktop and web platforms into the flutter_launcher_icons
+   * config used by package mode.
+   *
+   * The generation-plan checkboxes are the primary control, so they set
+   * `generate` and point each platform at the master the studio baked for it; an
+   * `icon_size` the user typed survives. Windows gets 256 by default because the
+   * package's own default (48) would produce a smaller .ico than the native
+   * writer's multi-size file from the same artwork.
+   */
+  private withDesktopPlatformConfig(options: IconStudioApplyOptions): LauncherIconsConfig {
+    const config: LauncherIconsConfig = { ...(options.launcherIconsConfig || {}) };
+    const baked = options.platformBakePaths || {};
+    if (options.applyWindows) {
+      const imagePath = baked.windows || config.windows?.image_path;
+      if (!imagePath) throw new Error('Windows package asset is incomplete. Re-open the preview and try again.');
+      config.windows = { generate: true, image_path: imagePath, icon_size: config.windows?.icon_size ?? 256 };
+    }
+    if (options.applyMacos) {
+      const imagePath = baked.macos || config.macos?.image_path;
+      if (!imagePath) throw new Error('macOS package asset is incomplete. Re-open the preview and try again.');
+      config.macos = { generate: true, image_path: imagePath };
+    }
+    if (options.applyWeb) {
+      const imagePath = baked.web || config.web?.image_path;
+      if (!imagePath) throw new Error('Web package asset is incomplete. Re-open the preview and try again.');
+      config.web = { generate: true, image_path: imagePath, background_color: options.backgroundColorHex };
+    }
+    return config;
   }
 
   private writeNativeAndroid(options: IconStudioApplyOptions, writtenFiles: string[]): void {
@@ -1366,9 +1540,20 @@ export class IconSplashStudioService {
       }
     }
     // Per-platform baked masters. Each carries its own transform, so the config
-    // references one distinct PNG per platform.
+    // references one distinct PNG per platform. Only the selected platforms are
+    // written, so a project never gains artwork for a target it did not ask for.
     const baked = options.platformBakedIcons || {};
+    const enabled: Record<string, boolean> = {
+      android: options.applyAndroid,
+      ios: options.applyIos,
+      ios_dark: options.applyIos,
+      ios_tinted: options.applyIos,
+      macos: options.applyMacos === true,
+      windows: options.applyWindows === true,
+      web: options.applyWeb === true
+    };
     for (const key of ['android', 'ios', 'ios_dark', 'ios_tinted', 'macos', 'windows', 'web']) {
+      if (enabled[key] === false) continue;
       const entry = baked[key];
       if (!entry?.base64Png || !entry.filename) continue;
       IconSplashStudioService.assertPngSize(entry.base64Png, 1024);

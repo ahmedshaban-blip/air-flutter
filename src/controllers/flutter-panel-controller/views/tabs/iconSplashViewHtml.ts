@@ -345,11 +345,22 @@ export function getIconSplashViewHtml(): string {
                     <span class="ff-section-note">Step 3</span>
                 </div>
 
-                <div class="is-checkbox-group is-platform-choice">
-                    <label><input type="checkbox" id="deployAndroidCheckbox" checked> Android</label>
-                    <label><input type="checkbox" id="deployIosCheckbox" checked> iOS</label>
+                <div class="is-checkbox-group is-platform-choice" id="iconDeployPlatformChoice">
+                    <label id="deployAndroidLabel"><input type="checkbox" id="deployAndroidCheckbox" checked> Android</label>
+                    <label id="deployIosLabel"><input type="checkbox" id="deployIosCheckbox" checked> iOS</label>
+                    <label id="deployWindowsLabel"><input type="checkbox" id="deployWindowsCheckbox"> Windows</label>
+                    <label id="deployMacosLabel"><input type="checkbox" id="deployMacosCheckbox"> macOS</label>
+                    <label id="deployWebLabel"><input type="checkbox" id="deployWebCheckbox"> Web</label>
+                    <label id="deployLinuxLabel"><input type="checkbox" id="deployLinuxCheckbox"> Linux <span class="is-native-only-badge">native only</span></label>
                 </div>
                 <p class="is-platform-note" id="deployPlatformNote" hidden></p>
+                <p class="is-platform-support" id="deployPlatformSupport" hidden></p>
+
+                <div class="is-input-row is-generated-path" id="linuxIconDirRow" hidden>
+                    <label for="linuxIconDirInput">Linux icon folder</label>
+                    <input type="text" id="linuxIconDirInput" class="mono" value="linux/icons" spellcheck="false">
+                    <p class="is-layer-status">PNGs only, written as <span class="mono">&lt;folder&gt;/hicolor/&lt;size&gt;x&lt;size&gt;/apps/&lt;app&gt;.png</span>. Flutter Linux reads its icon from the <span class="mono">.desktop</span> file used at packaging time, so nothing here is wired into the build. <span class="mono">flutter_launcher_icons</span> has no Linux target.</p>
+                </div>
 
                 <div class="is-modes-grid" role="radiogroup" aria-label="Icon generation mode">
                     <label class="is-mode-card is-selected">
@@ -358,7 +369,7 @@ export function getIconSplashViewHtml(): string {
                             <strong><i class="fas fa-bolt"></i> Direct native assets</strong>
                             <span class="status-badge is-enabled">Zero dependency</span>
                         </span>
-                        <span class="is-card-desc">Writes legacy Android densities, adaptive XML and foreground layers, plus the complete iOS AppIcon asset catalog.</span>
+                        <span class="is-card-desc">Writes legacy Android densities, adaptive XML and foreground layers, the complete iOS AppIcon catalog, a multi-size Windows .ico, the macOS AppIcon set, the web icon set with manifest.json, and Linux PNGs.</span>
                     </label>
                     <label class="is-mode-card">
                         <input type="radio" name="iconDeploymentMode" value="packages">
