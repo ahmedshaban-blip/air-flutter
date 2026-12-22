@@ -504,10 +504,14 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             input.addEventListener('change', () => {
                 input.closest('.is-mode-card')?.classList.toggle('is-selected', input.checked);
                 this.updateDesktopSplashAvailability();
+            });
+        });
         document.querySelectorAll('input[name="desktopSplashAppearance"]').forEach((input) => {
             input.addEventListener('change', () => this.renderDesktopSplashPreview());
         });
-        // Per-platform artwork pickers, one row per tab.
+        // Per-platform artwork pickers, one row per tab. Bound at init: nesting
+        // them inside the part-checkbox listener left every picker dead until a
+        // desktop part was toggled.
         document.getElementById('iconPlatformArtworkFile')?.addEventListener('change', event => this.handlePlatformArtworkFile('icon', event));
         document.getElementById('iconPlatformArtworkSelect')?.addEventListener('change', event => this.handlePlatformArtworkProject('icon', event));
         document.getElementById('iconPlatformArtworkClear')?.addEventListener('click', () => this.clearPlatformArtwork(this.getActiveIconTransformPlatform()));
@@ -515,8 +519,6 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.getElementById('splashPlatformArtworkSelect')?.addEventListener('change', event => this.handlePlatformArtworkProject('splash', event));
         document.getElementById('splashPlatformArtworkClear')?.addEventListener('click', () => this.clearSplashPlatformArtwork(this.getActiveSplashTransformPlatform()));
         this.renderDesktopSplashPreview();
-            });
-        });
         this.updateDesktopSplashAvailability();
         document.querySelectorAll('input[name="splashDeploymentMode"]').forEach((input) => {
             input.addEventListener('change', () => {
@@ -3163,6 +3165,11 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.syncSplashPreviewVisibility();
         this.syncSplashPreviewTheme();
         this.updateSplashPreviewCaption();
+        // The Desktop splash preview draws the active desktop target from the same
+        // state these inputs move, so it belongs on this hook: without it the
+        // canvas and its geometry line kept the old scale until some unrelated
+        // path repainted them.
+        this.renderDesktopSplashPreview();
         if (navigator.userAgent.toLowerCase().includes('jsdom')) return;
         document.querySelectorAll('canvas[data-splash-preview]').forEach(canvas => {
             this.drawSplashPreview(canvas, canvas.dataset.splashPreview);
@@ -4210,7 +4217,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 : target === 'linux'
                     ? `Linux scales it into a fixed ${linuxBox} x ${linuxBox} box`
                     : `Windows multiplies by DPI/${geometry.referenceDpi}: ${dpi150w} x ${dpi150h} device px at 150%`;
-            meta.textContent = `${target} · window ${logicalWidth} x ${logicalHeight} logical px, centred on the work area · logo box ${logoBox} x ${logoBox} (${Math.round(ratio * 100)}% of the short side) · ${shape}`;
+            // The leading token names the target, so it is the display name, not
+            // the internal key ("macos" would read as a bug in the panel).
+            const targetLabel = target === 'macos' ? 'macOS' : target === 'windows' ? 'Windows' : 'Linux';
+            meta.textContent = `${targetLabel} · window ${logicalWidth} x ${logicalHeight} logical px, centred on the work area · logo box ${logoBox} x ${logoBox} (${Math.round(ratio * 100)}% of the short side) · ${shape}`;
         }
     }
 
