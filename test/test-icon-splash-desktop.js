@@ -583,6 +583,23 @@ const partStatus = (result, part, platform) => {
     assert.ok(fs.existsSync(path.join(root, 'lib/main.dart')), 'lib/ must stay');
   }, 'revert removes the empty folders it created');
 
+  await checkAsync(async () => {
+    // The logo is not declared, so this run adds the pubspec asset block as well
+    // as the dependency block: revert has to unwind both.
+    const root = makeProject({ declareAsset: false });
+    const before = read(root, 'pubspec.yaml');
+    const applied = await applyNativeSplashDesktop({ projectRoot: root, config: config() });
+    assert.ok(applied.ok, applied.error);
+    assert.ok(read(root, 'pubspec.yaml').includes('air-flutter:splash:asset:begin'), 'the asset block is added');
+    const reverted = await applyNativeSplashDesktop({ projectRoot: root, config: config(), revert: true });
+    assert.ok(reverted.ok, reverted.error);
+    assert.strictEqual(read(root, 'pubspec.yaml'), before, 'revert must restore the pubspec byte for byte');
+    assert.ok(
+      !read(root, 'pubspec.yaml').includes('air-flutter:splash:'),
+      'no marker may survive a revert'
+    );
+  }, 'revert restores a pubspec it added the asset block to');
+
   // --- A runner file the user edited ------------------------------------------
   await checkAsync(async () => {
     const root = makeProject({
@@ -788,7 +805,7 @@ const partStatus = (result, part, platform) => {
     await applyNativeSplashDesktop({ projectRoot: root, config: config() });
     assert.ok(
       read(root, 'lib/features/splash/splash_bootstrap.dart').includes(
-        "const String? kSplashLogoAsset = 'assets/logo.png';"
+        "const String kSplashLogoAsset = 'assets/logo.png';"
       ),
       'a declared asset logo must be used by the Dart route'
     );
@@ -810,7 +827,7 @@ const partStatus = (result, part, platform) => {
     assert.strictEqual(pubspec.flutter['uses-material-design'], true, 'the rest of the flutter block must survive');
     assert.ok(
       read(root, 'lib/features/splash/splash_bootstrap.dart').includes(
-        "const String? kSplashLogoAsset = 'assets/logo.png';"
+        "const String kSplashLogoAsset = 'assets/logo.png';"
       ),
       'the Dart splash must actually show the logo'
     );
@@ -832,7 +849,11 @@ const partStatus = (result, part, platform) => {
     const after = yaml.load(read(root, 'pubspec.yaml'));
     assert.deepStrictEqual(after.flutter.assets, before.flutter.assets, 'the flutter assets list must be untouched');
     assert.deepStrictEqual(after.extra.assets, before.extra.assets, 'the other assets list must be untouched');
-    assert.ok(read(root, 'lib/features/splash/splash_bootstrap.dart').includes('kSplashLogoAsset = null'));
+    const bootstrap = read(root, 'lib/features/splash/splash_bootstrap.dart');
+    assert.ok(
+      bootstrap.includes('const String? kSplashLogoAsset = null;'),
+      'the constant is nullable only in the branch where it stays null'
+    );
     assert.ok(result.instructions.some(text => text.includes('assets:\n    - assets/logo.png')));
   }, 'an ambiguous pubspec gets the manual asset step instead of a guess');
 

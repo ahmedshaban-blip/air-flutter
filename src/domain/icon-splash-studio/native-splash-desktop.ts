@@ -1578,8 +1578,12 @@ function dartFiles(colour: Rgb, darkColour: Rgb, logoAsset: string | null): Reco
     `const Color kSplashColour = ${dartColour(colour)};`,
     `const Color kSplashDarkColour = ${dartColour(darkColour)};`,
     '',
-    '/// Logo shown on the splash, or null when the project declares no splash asset.',
-    `const String? kSplashLogoAsset = ${logoAsset === null ? 'null' : `'${logoAsset}'`};`,
+    logoAsset === null
+      ? '/// Logo shown on the splash; null because the project declares no splash asset.'
+      : '/// Logo shown on the splash.',
+    `const ${logoAsset === null ? 'String?' : 'String'} kSplashLogoAsset = ${
+      logoAsset === null ? 'null' : `'${logoAsset}'`
+    };`,
     '',
     '/// Builds the app\'s first route: the splash, which runs [kSplashTasks] and',
     '/// then shows [next].',
@@ -1773,7 +1777,7 @@ function revertDart(projectRoot: string, context: PartContext): PartPlan {
 
   plan.reverts.push(
     { relativePath: DART_MAIN, blockIds: ['home', 'import'] },
-    { relativePath: 'pubspec.yaml', blockIds: ['dependency'] }
+    { relativePath: 'pubspec.yaml', blockIds: ['dependency', 'asset'] }
   );
   return plan;
 }
