@@ -454,6 +454,10 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             input.addEventListener('change', () => {
                 input.closest('.is-mode-card')?.classList.toggle('is-selected', input.checked);
                 this.updateDesktopSplashAvailability();
+        document.querySelectorAll('input[name="desktopSplashAppearance"]').forEach((input) => {
+            input.addEventListener('change', () => this.renderDesktopSplashPreview());
+        });
+        this.renderDesktopSplashPreview();
             });
         });
         this.updateDesktopSplashAvailability();
@@ -3634,6 +3638,88 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         context.clip();
     }
 
+    /**
+     * Draws the splash window the writer actually creates: the geometry comes from
+     * DESKTOP_SPLASH_GEOMETRY on the host, never from numbers invented here, and the
+     * numbers are printed under the canvas so the preview can be checked against the
+     * generated code.
+     */
+    renderDesktopSplashPreview() {
+        const canvas = document.getElementById('desktopSplashPreviewCanvas');
+        const meta = document.getElementById('desktopSplashPreviewMeta');
+        if (!canvas) return;
+        const geometry = this.iconStudioState.desktopSplashGeometry || null;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        const dark = document.querySelector('input[name="desktopSplashAppearance"]:checked')?.value === 'dark';
+        const colour = dark
+            ? (this.iconStudioState.splashBackgroundDarkColor || this.iconStudioState.splashBackgroundColor || '#101820')
+            : (this.iconStudioState.splashBackgroundColor || '#FFFFFF');
+        const logo = this.iconStudioState.splash?.image || (this.iconStudioState.splashUseAppIcon ? this.iconStudioState.foreground?.image : null);
+
+        const width = canvas.width;
+        const height = canvas.height;
+        context.clearRect(0, 0, width, height);
+        const gradient = context.createLinearGradient(0, 0, width, height);
+        gradient.addColorStop(0, dark ? '#0d1418' : '#20303c');
+        gradient.addColorStop(1, dark ? '#050a0c' : '#0f1a22');
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, width, height);
+        const taskbar = Math.round(height * 0.07);
+        context.fillStyle = dark ? 'rgba(4,8,10,0.85)' : 'rgba(10,18,24,0.75)';
+        context.fillRect(0, height - taskbar, width, taskbar);
+
+        if (!geometry) {
+            if (meta) meta.textContent = 'Waiting for the project info that carries the window geometry.';
+            return;
+        }
+        const logicalWidth = geometry.window.width;
+        const logicalHeight = geometry.window.height;
+        const scale = Math.min((width * 0.42) / logicalWidth, ((height - taskbar) * 0.62) / logicalHeight);
+        const windowWidth = Math.round(logicalWidth * scale);
+        const windowHeight = Math.round(logicalHeight * scale);
+        const x = Math.round((width - windowWidth) / 2);
+        const y = Math.round((height - taskbar - windowHeight) / 2);
+
+        context.save();
+        context.shadowColor = 'rgba(0,0,0,0.55)';
+        context.shadowBlur = 24;
+        context.shadowOffsetY = 10;
+        context.fillStyle = colour;
+        context.fillRect(x, y, windowWidth, windowHeight);
+        context.restore();
+        context.strokeStyle = 'rgba(255,255,255,0.22)';
+        context.lineWidth = 1;
+        context.strokeRect(x + 0.5, y + 0.5, windowWidth - 1, windowHeight - 1);
+
+        const boxSide = Math.min(windowWidth, windowHeight) * geometry.logoBoxRatio;
+        const boxX = x + (windowWidth - boxSide) / 2;
+        const boxY = y + (windowHeight - boxSide) / 2;
+        if (logo) {
+            const ratio = Math.min(boxSide / logo.width, boxSide / logo.height);
+            const logoWidth = logo.width * ratio;
+            const logoHeight = logo.height * ratio;
+            context.drawImage(logo, x + (windowWidth - logoWidth) / 2, y + (windowHeight - logoHeight) / 2, logoWidth, logoHeight);
+        } else {
+            context.setLineDash([6, 5]);
+            context.strokeStyle = 'rgba(255,255,255,0.5)';
+            context.strokeRect(boxX, boxY, boxSide, boxSide);
+            context.setLineDash([]);
+            context.fillStyle = 'rgba(255,255,255,0.72)';
+            context.font = '600 20px ui-sans-serif, system-ui, sans-serif';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText('logo', x + windowWidth / 2, y + windowHeight / 2);
+        }
+
+        if (meta) {
+            const logoBox = Math.round(Math.min(logicalWidth, logicalHeight) * geometry.logoBoxRatio);
+            const dpi150w = Math.round(logicalWidth * 1.5);
+            const dpi150h = Math.round(logicalHeight * 1.5);
+            meta.textContent = `Window ${logicalWidth} x ${logicalHeight} logical px, centred on the work area · logo box ${logoBox} x ${logoBox} (${Math.round(geometry.logoBoxRatio * 100)}% of the short side) · Windows multiplies by DPI/${geometry.referenceDpi}: ${dpi150w} x ${dpi150h} device px at 150%`;
+        }
+    }
+
     /** The desktop parts the user ticked. */
     getDesktopSplashParts() {
         return [...document.querySelectorAll('input[name="desktopSplashPart"]:checked')].map(input => input.value);
@@ -5090,8 +5176,12 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.iconStudioState.latestBackupPath = message.latestBackupPath || null;
         const restore = document.getElementById('restoreNativeIconsBtn');
         if (restore) restore.disabled = !message.latestBackupPath;
+        if (message.desktopSplashGeometry) {
+            this.iconStudioState.desktopSplashGeometry = message.desktopSplashGeometry;
+        }
         this.applyPlatformAvailability(message);
         this.applySavedAssets(message);
+        this.renderDesktopSplashPreview();
     }
 
     /**

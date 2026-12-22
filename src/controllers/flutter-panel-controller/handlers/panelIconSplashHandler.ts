@@ -18,7 +18,7 @@ import {
   ConfigConflict
 } from '../../../domain/icon-splash-studio';
 import { PanelHandlerContext } from './panelCompatHandler';
-import { applyNativeSplashDesktop } from '../../../domain/icon-splash-studio/native-splash-desktop';
+import { applyNativeSplashDesktop, DESKTOP_SPLASH_GEOMETRY } from '../../../domain/icon-splash-studio/native-splash-desktop';
 import type { DesktopSplashPart } from '../../../domain/icon-splash-studio/native-splash-desktop';
 import { runVisibleTask } from '../../../infra/vscode/run-visible-task';
 import { PubPackageRegistry } from '../../../domain/pub-package-registry';
@@ -106,6 +106,9 @@ export class PanelIconSplashHandler {
     this.ctx.getPanel()?.webview.postMessage({
       command: 'iconStudioProjectInfo',
       ...this.service.getProjectInfo(cwd),
+      // The desktop splash preview draws the same numbers the writer emits, so the
+      // panel cannot drift from the generated code.
+      desktopSplashGeometry: DESKTOP_SPLASH_GEOMETRY,
       ...this.buildSavedAssetsPayload(cwd)
     });
   }

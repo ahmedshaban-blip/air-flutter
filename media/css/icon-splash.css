@@ -424,6 +424,14 @@
 /* The desktop row carries three labels. Equal thirds wrap "Apply desktop splash"
    onto two lines at panel width, so the two quiet buttons size to their content
    and the primary takes the leftover space, with every label kept on one line. */
+.is-desktop-preview { margin-top: 12px; display: grid; gap: 6px; }
+.is-desktop-preview-stage {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 8px;
+}
+.is-desktop-preview-stage canvas { display: block; width: 100%; height: auto; }
+
 .is-desktop-splash .is-btn-row { flex-wrap: nowrap; }
 .is-desktop-splash .is-btn-row .btn {
     flex: 0 0 auto;

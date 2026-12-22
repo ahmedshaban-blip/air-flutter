@@ -80,6 +80,24 @@ export interface DesktopSplashResult {
 
 const MARKER = 'air-flutter:splash';
 const DEFAULT_HOLD_MS = 900;
+
+/**
+ * The splash window's geometry, in one place so the generated runner code and the
+ * panel preview cannot drift apart. Every number here is used by the writers below
+ * and is read back by the preview.
+ */
+export const DESKTOP_SPLASH_GEOMETRY = {
+  /** Logical window size, before DPI scaling. */
+  window: { width: 480, height: 320 },
+  /** Windows: device pixels = logical * (dpi / 96). */
+  referenceDpi: 96,
+  /** Windows and macOS: the logo fits inside this share of the shorter side. */
+  logoBoxRatio: 0.45,
+  /** macOS: the logo view is centred in a frame of this share of the window. */
+  macosLogoFrameRatio: 0.5,
+  /** Linux scales the logo into a fixed box of this many pixels. */
+  linuxLogoBox: 160
+} as const;
 const MAX_LOGO_BYTES = 256 * 1024;
 const LOGO_EXTENSIONS = ['.png', '.jpg', '.jpeg'];
 // ^9.0.0 resolves on current stable Flutter (Dart 3.6); 9.1.4 needs a much
@@ -623,8 +641,8 @@ function windowsSplashHeader(colour: Rgb, logo: LogoAsset | undefined): string {
     '    }',
     '',
     '    const double scale = DpiScale();',
-    '    const int width = static_cast<int>(480 * scale);',
-    '    const int height = static_cast<int>(320 * scale);',
+    `    const int width = static_cast<int>(${DESKTOP_SPLASH_GEOMETRY.window.width} * scale);`,
+    `    const int height = static_cast<int>(${DESKTOP_SPLASH_GEOMETRY.window.height} * scale);`,
     '',
     '    RECT work_area{};',
     '    if (!::SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0)) {',
@@ -741,7 +759,7 @@ function windowsSplashHeader(colour: Rgb, logo: LogoAsset | undefined): string {
     '',
     '    const int width = area.right - area.left;',
     '    const int height = area.bottom - area.top;',
-    '    const double box = std::min(width, height) * 0.45;',
+    `    const double box = std::min(width, height) * ${DESKTOP_SPLASH_GEOMETRY.logoBoxRatio};`,
     '    const double source_width = static_cast<double>(bitmap->GetWidth());',
     '    const double source_height = static_cast<double>(bitmap->GetHeight());',
     '    double ratio = 1.0;',
@@ -888,7 +906,7 @@ function macosSplashClass(): string {
     '',
     '  static func present(colour: NSColor, logoBase64: String?, holdMilliseconds: Int) {',
     '    guard window == nil else { return }',
-    '    let size = NSSize(width: 480, height: 320)',
+    `    let size = NSSize(width: ${DESKTOP_SPLASH_GEOMETRY.window.width}, height: ${DESKTOP_SPLASH_GEOMETRY.window.height})`,
     '    let splash = NSWindow(contentRect: NSRect(origin: .zero, size: size),',
     '                          styleMask: .borderless,',
     '                          backing: .buffered,',
@@ -907,10 +925,10 @@ function macosSplashClass(): string {
     '    if let encoded = logoBase64,',
     '       let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),',
     '       let image = NSImage(data: data) {',
-    '      let logo = NSImageView(frame: NSRect(x: size.width * 0.25,',
-    '                                           y: size.height * 0.25,',
-    '                                           width: size.width * 0.5,',
-    '                                           height: size.height * 0.5))',
+    `      let logo = NSImageView(frame: NSRect(x: size.width * ${(1 - DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio) / 2},`,
+    `                                           y: size.height * ${(1 - DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio) / 2},`,
+    `                                           width: size.width * ${DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio},`,
+    `                                           height: size.height * ${DESKTOP_SPLASH_GEOMETRY.macosLogoFrameRatio}))`,
     '      logo.image = image',
     '      logo.imageScaling = .scaleProportionallyUpOrDown',
     '      logo.imageAlignment = .alignCenter',
@@ -1066,7 +1084,7 @@ function linuxSplashBlock(colour: Rgb, logo: LogoAsset | undefined): string[] {
     '  if (pixbuf == NULL) {',
     '    return NULL;',
     '  }',
-    '  const int box = 160;',
+    `  const int box = ${DESKTOP_SPLASH_GEOMETRY.linuxLogoBox};`,
     '  const int width = gdk_pixbuf_get_width(pixbuf);',
     '  const int height = gdk_pixbuf_get_height(pixbuf);',
     '  double ratio = 1.0;',
@@ -1094,7 +1112,7 @@ function linuxSplashBlock(colour: Rgb, logo: LogoAsset | undefined): string[] {
     '  gtk_window_set_position(GTK_WINDOW(splash), GTK_WIN_POS_CENTER);',
     '  gtk_window_set_skip_taskbar_hint(GTK_WINDOW(splash), TRUE);',
     '  gtk_window_set_resizable(GTK_WINDOW(splash), FALSE);',
-    '  gtk_window_set_default_size(GTK_WINDOW(splash), 480, 320);',
+    `  gtk_window_set_default_size(GTK_WINDOW(splash), ${DESKTOP_SPLASH_GEOMETRY.window.width}, ${DESKTOP_SPLASH_GEOMETRY.window.height});`,
     '',
     '  GtkCssProvider* provider = gtk_css_provider_new();',
     '  gtk_css_provider_load_from_data(',

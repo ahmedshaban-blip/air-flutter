@@ -1024,6 +1024,13 @@ export function getIconSplashViewHtml(): string {
                     <li><strong>Linux</strong> — window background, splash window, Dart splash</li>
                 </ul>
 
+                <div class="is-desktop-preview">
+                    <div class="is-desktop-preview-stage">
+                        <canvas id="desktopSplashPreviewCanvas" width="960" height="600" aria-label="Desktop splash preview: the splash window centred on a desktop backdrop"></canvas>
+                    </div>
+                    <p class="is-layer-status" id="desktopSplashPreviewMeta">The window is centred on the work area, not the screen.</p>
+                </div>
+
                 <div class="is-btn-row">
                     <button class="btn btn-quiet" id="previewDesktopSplashBtn" type="button"><i class="fas fa-eye"></i> Preview changes</button>
                     <button class="btn btn-primary" id="applyDesktopSplashBtn" type="button"><i class="fas fa-wand-magic-sparkles"></i> Apply desktop splash</button>
