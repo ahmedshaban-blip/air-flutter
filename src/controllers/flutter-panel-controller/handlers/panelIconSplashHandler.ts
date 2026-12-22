@@ -563,16 +563,17 @@ export class PanelIconSplashHandler {
         projectRoot: cwd,
         applyAndroid: true,
         applyIos: true,
+        imageBase64: payload.imageBase64,
+        android12ImageBase64: payload.android12ImageBase64,
+        android12ImageSize: payload.android12ImageSize,
+        darkImageBase64: payload.darkImageBase64,
+        darkAndroid12ImageBase64: payload.darkAndroid12ImageBase64,
+        darkAndroid12ImageSize: payload.darkAndroid12ImageSize,
         backgroundColorHex: /^#[0-9a-f]{6}$/i.test(payload.backgroundColorHex || '') ? payload.backgroundColorHex! : '#FFFFFF',
-        masterSplashBase64: payload.imageBase64,
-        masterSplashDarkBase64: payload.darkImageBase64,
-        masterAndroid12Base64: payload.android12ImageBase64,
-        masterAndroid12DarkBase64: payload.darkAndroid12ImageBase64,
-        androidSplash: payload.androidSplash,
-        androidSplashDark: payload.androidSplashDark,
-        android12Splash: payload.android12Splash,
-        android12SplashDark: payload.android12SplashDark,
-        config: payload.config as Record<string, unknown> | undefined
+        fullscreen: payload.fullscreen !== false,
+        backgroundImageBase64: payload.backgroundImageBase64,
+        darkBackgroundImageBase64: payload.darkBackgroundImageBase64,
+        config: payload.config
       });
       if (!native.ok) {
         this.ctx.showErrorMessage(native.message);

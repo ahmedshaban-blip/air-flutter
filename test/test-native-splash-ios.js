@@ -137,13 +137,14 @@ const storyboard = 'ios/Runner/Base.lproj/LaunchScreen.storyboard';
       assert.ok(plist.includes('<key>CFBundleDisplayName</key>'), 'the rest of the plist is untouched');
       assert.ok(result.writtenFiles.includes(storyboard));
       assert.strictEqual(result.skipped, undefined);
+      assert.deepStrictEqual(result.warnings, [], 'opaque artwork produces no warning');
     }
 
     // --- 2. dark only -----------------------------------------------------
     {
       const root = makeProject();
       const darkImage = writePng(root, 'assets/splash_dark.png', solidPng(512, 512, [10, 10, 10, 255]));
-      await writeNativeIosSplash(root, { image_dark: darkImage, color: '#FFFFFF' });
+      const result = await writeNativeIosSplash(root, { image_dark: darkImage, color: '#FFFFFF' });
 
       assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImageDark.png`), [128, 128], 'dark 1x scales from the dark master');
       assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImageDark@3x.png`), [384, 384], 'dark 3x scales from the dark master');
@@ -159,8 +160,13 @@ const storyboard = 'ios/Runner/Base.lproj/LaunchScreen.storyboard';
         ['LaunchImageDark.png', 'LaunchImageDark@2x.png', 'LaunchImageDark@3x.png']
       );
 
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@2x.png`), [1, 1], 'the light placeholder is 1×1 at every scale');
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@3x.png`), [1, 1]);
+
       const board = read(root, storyboard).toString('utf8');
       assert.ok(board.includes('<image name="LaunchImage" width="1" height="1"/>'), 'placeholder source size reaches the storyboard');
+      assert.ok(board.includes('image="LaunchImage"'), 'the storyboard still points at the launch image slot');
+      assert.deepStrictEqual(result.warnings, [], 'a dark-only project is a normal state, not a warning');
     }
 
     // --- 3. light + dark --------------------------------------------------
@@ -335,6 +341,75 @@ const storyboard = 'ios/Runner/Base.lproj/LaunchScreen.storyboard';
         /Invalid iOS splash color/,
         'a malformed colour is rejected rather than silently dropped'
       );
+    }
+
+    // --- 12. an existing 1x-only catalogue is completed -------------------
+    {
+      const root = makeProject();
+      const image = writePng(root, 'assets/splash.png', solidPng(1024, 1024, [12, 24, 36, 255]));
+      writePng(root, `${launchImage}/LaunchImage.png`, solidPng(40, 40, [9, 9, 9, 255]));
+      fs.writeFileSync(
+        path.join(root, ...`${launchImage}/Contents.json`.split('/')),
+        JSON.stringify({
+          images: [{ filename: 'LaunchImage.png', idiom: 'universal', scale: '1x' }],
+          info: { author: 'xcode', version: 1 }
+        })
+      );
+      await writeNativeIosSplash(root, { image, color: '#FFFFFF' });
+
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage.png`), [256, 256], 'the stale 1x image is replaced');
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@2x.png`), [512, 512], 'the missing 2x is added');
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@3x.png`), [768, 768], 'the missing 3x is added');
+      const upgraded = contents(root, `${launchImage}/Contents.json`);
+      assert.deepStrictEqual(
+        upgraded.images.map(entry => entry.filename),
+        ['LaunchImage.png', 'LaunchImage@2x.png', 'LaunchImage@3x.png'],
+        'Contents.json is rewritten for all three scales, not left 1x-only'
+      );
+    }
+
+    // --- 13. fully transparent master ------------------------------------
+    {
+      const root = makeProject();
+      const image = writePng(root, 'assets/clear.png', solidPng(1024, 1024, [0, 0, 0, 0]));
+      const result = await writeNativeIosSplash(root, { image, color: '#123456' });
+
+      assert.strictEqual(result.warnings.length, 1, 'an invisible master is reported once');
+      assert.ok(/image artwork is fully transparent/.test(result.warnings[0]), 'the warning names the artwork slot');
+      assert.ok(/shows only the background/.test(result.warnings[0]), 'the warning says what the user will see');
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@3x.png`), [768, 768], 'the artwork is still written as-is');
+      const pixel = read(root, `${launchImage}/LaunchImage.png`);
+      const inflated = zlib.inflateSync(pixel.subarray(41, pixel.length - 12));
+      assert.strictEqual(inflated[4], 0, 'the written 1x pixel keeps its transparency');
+
+      // A logo on a transparent background is the normal case and must stay quiet.
+      const logoRoot = makeProject();
+      const logo = writePng(
+        logoRoot,
+        'assets/logo.png',
+        encode(64, 64, (x, y) => (x >= 24 && x < 40 && y >= 24 && y < 40 ? [255, 255, 255, 255] : [0, 0, 0, 0]))
+      );
+      const logoResult = await writeNativeIosSplash(logoRoot, { image: logo, color: '#123456' });
+      assert.deepStrictEqual(logoResult.warnings, [], 'a logo on transparency is not warned about');
+    }
+
+    // --- 14. extreme aspect ratios ---------------------------------------
+    {
+      const root = makeProject();
+      const wide = writePng(root, 'assets/wide.png', solidPng(2048, 512, [200, 0, 0, 255]));
+      await writeNativeIosSplash(root, { image: wide, color: '#FFFFFF' });
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage.png`), [512, 128], '2048×512 → 512×128 at 1x');
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@2x.png`), [1024, 256]);
+      assert.deepStrictEqual(pngSize(root, `${launchImage}/LaunchImage@3x.png`), [1536, 384]);
+      const wideBoard = read(root, storyboard).toString('utf8');
+      assert.ok(wideBoard.includes('<image name="LaunchImage" width="2048" height="512"/>'), 'the resource keeps the wide source size');
+
+      const tallRoot = makeProject();
+      const tall = writePng(tallRoot, 'assets/tall.png', solidPng(512, 2048, [0, 0, 200, 255]));
+      await writeNativeIosSplash(tallRoot, { image: tall, color: '#FFFFFF' });
+      assert.deepStrictEqual(pngSize(tallRoot, `${launchImage}/LaunchImage.png`), [128, 512], '512×2048 → 128×512 at 1x');
+      assert.deepStrictEqual(pngSize(tallRoot, `${launchImage}/LaunchImage@2x.png`), [256, 1024]);
+      assert.deepStrictEqual(pngSize(tallRoot, `${launchImage}/LaunchImage@3x.png`), [384, 1536], 'each axis scales on its own, never squared');
     }
 
     // --- 11. storyboard is well-formed XML -------------------------------

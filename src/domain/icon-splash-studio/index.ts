@@ -1692,8 +1692,14 @@ export class IconSplashStudioService {
   }> {
     let backupPath: string | undefined;
     try {
-      if (!options.applyAndroid && !options.applyIos) {
-        return { ok: false, message: 'Choose Android, iOS, or both.', writtenFiles: [], warnings: [] };
+      // Platform switches may live on the payload or inside the config; the writer
+      // resolves both, so this method must not pre-judge them.
+      const configRecord = (options.config || {}) as { android?: boolean; ios?: boolean };
+      const androidEnabled = options.applyAndroid ?? configRecord.android !== false;
+      const iosEnabled = options.applyIos ?? configRecord.ios !== false;
+      const bothDisabled = !androidEnabled && !iosEnabled;
+      if (bothDisabled) {
+        return { ok: true, message: 'Android and iOS are both disabled: nothing was written.', writtenFiles: [], warnings: [] };
       }
       const directories: string[] = [];
       if (options.applyAndroid) directories.push(...NATIVE_SPLASH_ANDROID_DIRS);

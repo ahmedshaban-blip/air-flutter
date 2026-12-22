@@ -118,6 +118,7 @@ export async function writeNativeIosSplash(
 
   const resolved = resolveImages(projectRoot, config, result.warnings);
   validate(projectRoot, resolved);
+  warnAboutInvisibleArtwork(resolved, result.warnings);
   const writer = new SplashWriter(projectRoot, result);
 
   await writer.writeLaunchImages(resolved);
@@ -127,6 +128,35 @@ export async function writeNativeIosSplash(
   writer.writePlist(resolved);
 
   return result;
+}
+
+/**
+ * A master whose every pixel is transparent is written as-is (that is what
+ * flutter_native_splash does, and "background colour only" is a legitimate
+ * choice), but the launch screen will then show no artwork at all, so the
+ * caller gets told rather than discovering it on a device.
+ */
+function warnAboutInvisibleArtwork(resolved: ResolvedImages, warnings: string[]): void {
+  const slots: Array<[string, RasterImage | undefined]> = [
+    ['image', resolved.image],
+    ['image_dark', resolved.darkImage],
+    ['branding', resolved.branding],
+    ['branding_dark', resolved.darkBranding]
+  ];
+  for (const [slot, image] of slots) {
+    if (!image || !isFullyTransparent(image)) continue;
+    warnings.push(
+      `The ${slot} artwork is fully transparent, so the launch screen shows only the background. ` +
+        'It was written as-is; pick artwork with visible pixels if that was not intended.'
+    );
+  }
+}
+
+function isFullyTransparent(image: RasterImage): boolean {
+  for (let index = 3; index < image.rgba.length; index += 4) {
+    if (image.rgba[index] !== 0) return false;
+  }
+  return true;
 }
 
 /**
