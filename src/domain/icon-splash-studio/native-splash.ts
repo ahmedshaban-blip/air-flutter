@@ -98,30 +98,31 @@ export class NativeSplashWriter {
     dark: string,
     writtenFiles: string[]
   ): void {
-    const res = path.join(options.projectRoot, ...RES.split('/'));
+    const root = options.projectRoot;
+    const res = path.join(root, ...RES.split('/'));
     // Classic launch artwork: per density when the panel baked them, otherwise one
     // density-independent master that Android scales at draw time.
-    this.writeDensitySet(res, 'drawable', 'splash.png', options.androidSplash, options.masterSplashBase64, NATIVE_SPLASH_SIZES, writtenFiles);
-    this.writeDensitySet(res, 'drawable-night', 'splash.png', options.androidSplashDark, options.masterSplashDarkBase64, NATIVE_SPLASH_SIZES, writtenFiles);
-    this.writeDensitySet(res, 'drawable', 'android12splash.png', options.android12Splash, options.masterAndroid12Base64, NATIVE_ANDROID12_SIZES, writtenFiles);
-    this.writeDensitySet(res, 'drawable-night', 'android12splash.png', options.android12SplashDark, options.masterAndroid12DarkBase64, NATIVE_ANDROID12_SIZES, writtenFiles);
+    this.writeDensitySet(root, 'drawable', 'splash.png', options.androidSplash, options.masterSplashBase64, NATIVE_SPLASH_SIZES, writtenFiles);
+    this.writeDensitySet(root, 'drawable-night', 'splash.png', options.androidSplashDark, options.masterSplashDarkBase64, NATIVE_SPLASH_SIZES, writtenFiles);
+    this.writeDensitySet(root, 'drawable', 'android12splash.png', options.android12Splash, options.masterAndroid12Base64, NATIVE_ANDROID12_SIZES, writtenFiles);
+    this.writeDensitySet(root, 'drawable-night', 'android12splash.png', options.android12SplashDark, options.masterAndroid12DarkBase64, NATIVE_ANDROID12_SIZES, writtenFiles);
 
-    this.put(res, 'drawable/launch_background.xml', launchBackgroundXml(), writtenFiles);
-    this.put(res, 'drawable-night/launch_background.xml', launchBackgroundXml(), writtenFiles);
+    this.put(root, `${RES}/drawable/launch_background.xml`, launchBackgroundXml(), writtenFiles);
+    this.put(root, `${RES}/drawable-night/launch_background.xml`, launchBackgroundXml(), writtenFiles);
 
-    this.put(res, 'values/colors.xml', upsertColor(this.read(res, 'values/colors.xml'), 'splash_background', light), writtenFiles);
-    this.put(res, 'values-night/colors.xml', upsertColor(this.read(res, 'values-night/colors.xml'), 'splash_background', dark), writtenFiles);
+    this.put(root, `${RES}/values/colors.xml`, upsertColor(this.read(res, 'values/colors.xml'), 'splash_background', light), writtenFiles);
+    this.put(root, `${RES}/values-night/colors.xml`, upsertColor(this.read(res, 'values-night/colors.xml'), 'splash_background', dark), writtenFiles);
 
-    this.put(res, 'values/styles.xml', upsertLaunchTheme(this.read(res, 'values/styles.xml'), '@drawable/launch_background', false), writtenFiles);
-    this.put(res, 'values-night/styles.xml', upsertLaunchTheme(this.read(res, 'values-night/styles.xml'), '@drawable/launch_background', true), writtenFiles);
+    this.put(root, `${RES}/values/styles.xml`, upsertLaunchTheme(this.read(res, 'values/styles.xml'), '@drawable/launch_background', false), writtenFiles);
+    this.put(root, `${RES}/values-night/styles.xml`, upsertLaunchTheme(this.read(res, 'values-night/styles.xml'), '@drawable/launch_background', true), writtenFiles);
 
     const hasAndroid12 = Boolean(options.android12Splash?.length || options.masterAndroid12Base64);
-    this.put(res, 'values-v31/styles.xml', v31Styles(hasAndroid12, false), writtenFiles);
-    this.put(res, 'values-night-v31/styles.xml', v31Styles(hasAndroid12, true), writtenFiles);
+    this.put(root, `${RES}/values-v31/styles.xml`, v31Styles(hasAndroid12, false), writtenFiles);
+    this.put(root, `${RES}/values-night-v31/styles.xml`, v31Styles(hasAndroid12, true), writtenFiles);
   }
 
   private writeDensitySet(
-    res: string,
+    root: string,
     bucket: 'drawable' | 'drawable-night',
     filename: string,
     images: NativeSplashDensityImage[] | undefined,
@@ -133,14 +134,14 @@ export class NativeSplashWriter {
       assertDensitySet(images, `${bucket}/${filename}`);
       for (const image of images) {
         assertPngSize(image.base64Png, sizes[image.density], sizes[image.density], `${bucket}/${filename} (${image.density})`);
-        this.put(res, `${bucket}-${image.density}/${filename}`, stripBase64(image.base64Png), writtenFiles, true);
+        this.put(root, `${RES}/${bucket}-${image.density}/${filename}`, stripBase64(image.base64Png), writtenFiles, true);
       }
       return;
     }
     if (!master) return;
     // No per-density artwork: one nodpi master keeps the file count honest and lets
     // Android scale it, instead of writing the same bytes into five buckets.
-    this.put(res, `${bucket}-nodpi/${filename}`, stripBase64(master), writtenFiles, true);
+    this.put(root, `${RES}/${bucket}-nodpi/${filename}`, stripBase64(master), writtenFiles, true);
   }
 
   /**

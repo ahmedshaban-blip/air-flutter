@@ -135,6 +135,15 @@ await check(async () => {
 
 await check(async () => {
   const root = makeProject();
+  for (const dir of ['ios', 'windows', 'web']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+  const platforms = service.getProjectPlatforms(root);
+  assert.deepStrictEqual(platforms, { android: true, ios: true, windows: true, macos: false, web: true, linux: false });
+  const info = service.getProjectInfo(root);
+  assert.deepStrictEqual(info.platforms, platforms, 'project info carries the same detection');
+}, 'detects which platform folders the project actually has');
+
+await check(async () => {
+  const root = makeProject();
   const result = await service.applyNativeSplash(androidOptions(root, { backgroundColorHex: 'not-a-colour' }));
   assert.ok(result.ok, JSON.stringify(result));
   assert.ok(readRes(root, 'values/colors.xml').includes('#FFFFFF'), 'invalid colour falls back to white');

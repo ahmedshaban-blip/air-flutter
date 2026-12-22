@@ -623,11 +623,45 @@ export class IconSplashStudioService {
     };
   }
 
+  /**
+   * Every platform folder the open project actually carries. The UI shows only
+   * these, so a Windows-only or web-only project is never offered an Android
+   * checkbox it cannot use. Presence is a folder check on purpose: it stays true
+   * while the per-platform writers are still landing, so the availability logic
+   * does not depend on which writers exist.
+   */
+  public getProjectPlatforms(projectRoot: string): {
+    android: boolean;
+    ios: boolean;
+    windows: boolean;
+    macos: boolean;
+    web: boolean;
+    linux: boolean;
+  } {
+    const has = (...segments: string[]): boolean => fs.existsSync(path.join(projectRoot, ...segments));
+    return {
+      android: has('android'),
+      ios: has('ios'),
+      windows: has('windows'),
+      macos: has('macos'),
+      web: has('web'),
+      linux: has('linux')
+    };
+  }
+
   public getProjectInfo(projectRoot: string): {
     appName: string;
     latestBackupPath?: string;
     hasAndroidTarget: boolean;
     hasIosTarget: boolean;
+    platforms: {
+      android: boolean;
+      ios: boolean;
+      windows: boolean;
+      macos: boolean;
+      web: boolean;
+      linux: boolean;
+    };
   } {
     let appName = path.basename(projectRoot);
     const pubspecPath = path.join(projectRoot, 'pubspec.yaml');
@@ -641,7 +675,8 @@ export class IconSplashStudioService {
       appName,
       latestBackupPath: backups[0],
       hasAndroidTarget: targets.android,
-      hasIosTarget: targets.ios
+      hasIosTarget: targets.ios,
+      platforms: this.getProjectPlatforms(projectRoot)
     };
   }
 

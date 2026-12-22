@@ -4751,20 +4751,41 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         if (androidBox) {
             androidBox.disabled = !hasAndroid;
             androidBox.checked = hasAndroid;
+            const label = androidBox.closest('label');
+            if (label) label.hidden = !hasAndroid;
         }
         if (iosBox) {
             iosBox.disabled = !hasIos;
             iosBox.checked = hasIos;
+            const label = iosBox.closest('label');
+            if (label) label.hidden = !hasIos;
         }
         const note = document.getElementById('deployPlatformNote');
         if (note) {
             const missing = [];
             if (!hasAndroid) missing.push('Android (no android/app/src/main)');
             if (!hasIos) missing.push('iOS (no ios/Runner)');
-            note.hidden = missing.length === 0;
-            note.textContent = missing.length
-                ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
-                : '';
+            // Every folder the project carries, so the panel states what it is
+            // rather than only what the two checkboxes happen to cover.
+            const platforms = message.platforms || null;
+            if (platforms) {
+                const present = Object.keys(platforms).filter((key) => platforms[key] === true);
+                const absent = Object.keys(platforms).filter((key) => platforms[key] !== true);
+                const generated = ['android', 'ios'];
+                const unsupported = present.filter((key) => !generated.includes(key));
+                const parts = [`This project has: ${present.length ? present.join(', ') : 'no platform folders'}.`];
+                if (absent.length) parts.push(`Not present, so nothing can be written for: ${absent.join(', ')}.`);
+                if (unsupported.length) {
+                    parts.push(`${unsupported.join(', ')} artwork is not generated yet by this studio, so those folders will be left alone.`);
+                }
+                note.hidden = false;
+                note.textContent = parts.join(' ');
+            } else {
+                note.hidden = missing.length === 0;
+                note.textContent = missing.length
+                    ? `This project has no ${missing.join(' or ')} target, so that platform was unchecked.`
+                    : '';
+            }
         }
         // If iOS is not a target the appearance bar hides; force the editor back
         // to Default so a stale Dark/Tinted selection cannot block apply.
