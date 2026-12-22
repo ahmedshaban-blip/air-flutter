@@ -507,6 +507,13 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         document.querySelectorAll('input[name="desktopSplashAppearance"]').forEach((input) => {
             input.addEventListener('change', () => this.renderDesktopSplashPreview());
         });
+        // Per-platform artwork pickers, one row per tab.
+        document.getElementById('iconPlatformArtworkFile')?.addEventListener('change', event => this.handlePlatformArtworkFile('icon', event));
+        document.getElementById('iconPlatformArtworkSelect')?.addEventListener('change', event => this.handlePlatformArtworkProject('icon', event));
+        document.getElementById('iconPlatformArtworkClear')?.addEventListener('click', () => this.clearPlatformArtwork(this.getActiveIconTransformPlatform()));
+        document.getElementById('splashPlatformArtworkFile')?.addEventListener('change', event => this.handlePlatformArtworkFile('splash', event));
+        document.getElementById('splashPlatformArtworkSelect')?.addEventListener('change', event => this.handlePlatformArtworkProject('splash', event));
+        document.getElementById('splashPlatformArtworkClear')?.addEventListener('click', () => this.clearSplashPlatformArtwork(this.getActiveSplashTransformPlatform()));
         this.renderDesktopSplashPreview();
             });
         });
@@ -1234,6 +1241,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             if (input) input.value = String(value);
         });
         this.syncIconTransformOverrideControls(platform);
+        this.syncPlatformArtworkControls();
     }
 
     /**
@@ -1488,6 +1496,188 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
     }
 
     /* --- Per-platform artwork sources --------------------------------------- */
+
+    /* --- Per-platform artwork UI -------------------------------------------- */
+
+    /** The chip label next to each platform radio: the scale it renders at now. */
+    syncPlatformScaleLabels() {
+        if (!this.iconStudioState) return;
+        document.querySelectorAll('[data-platform-scale]').forEach(node => {
+            node.textContent = `${this.resolveIconTransform(node.dataset.platformScale).scale}%`;
+        });
+        document.querySelectorAll('[data-splash-scale]').forEach(node => {
+            node.textContent = `${this.resolveSplashTransform(node.dataset.splashScale).scale}%`;
+        });
+    }
+
+    /**
+     * Paints one artwork row: the badge says whether the platform follows All or
+     * carries its own image, the thumbnail shows the image it will actually draw,
+     * and the clear button only appears when there is something to clear.
+     */
+    syncArtworkRow(prefix, platform, entry, fallbackName) {
+        const row = document.getElementById(`${prefix}PlatformArtworkRow`);
+        if (!row) return;
+        const isPlatform = platform && platform !== 'all';
+        row.hidden = !isPlatform;
+        if (!isPlatform) return;
+        const badge = document.getElementById(`${prefix}PlatformArtworkBadge`);
+        if (badge) {
+            badge.textContent = entry?.image ? 'Own image' : 'Using All';
+            badge.classList.toggle('is-custom', Boolean(entry?.image));
+        }
+        const name = document.getElementById(`${prefix}PlatformArtworkName`);
+        if (name) name.textContent = entry?.name || fallbackName || 'Follows All artwork';
+        const clear = document.getElementById(`${prefix}PlatformArtworkClear`);
+        if (clear) clear.hidden = !entry?.image;
+        const thumb = document.getElementById(`${prefix}PlatformArtworkThumb`);
+        if (thumb) {
+            const context = thumb.getContext('2d');
+            if (context) {
+                context.clearRect(0, 0, thumb.width, thumb.height);
+                if (entry?.image) context.drawImage(entry.image, 0, 0, thumb.width, thumb.height);
+            }
+        }
+    }
+
+    /** Keeps both artwork rows and every chip label in step with the state. */
+    syncPlatformArtworkControls() {
+        if (!this.iconStudioState) return;
+        const iconPlatform = this.getActiveIconTransformPlatform();
+        this.syncArtworkRow(
+            'icon',
+            iconPlatform,
+            this.iconStudioState.platformArtwork?.[iconPlatform] || null,
+            'Using All artwork'
+        );
+        const splashTarget = this.getActiveSplashTransformPlatform();
+        this.syncArtworkRow(
+            'splash',
+            splashTarget,
+            this.iconStudioState.splashPlatformArtwork?.[splashTarget] || null,
+            'Using All artwork'
+        );
+        this.syncPlatformScaleLabels();
+    }
+
+    /** Fills the "From project…" pickers with the images the project already has. */
+    populateProjectImageSelects(images = []) {
+        this.iconStudioState.projectImages = images;
+        for (const id of ['iconPlatformArtworkSelect', 'splashPlatformArtworkSelect']) {
+            const select = document.getElementById(id);
+            if (!select) continue;
+            const current = select.value;
+            select.innerHTML = '<option value="">From project…</option>';
+            for (const entry of images) {
+                const option = document.createElement('option');
+                option.value = entry.path;
+                const size = entry.width && entry.height ? ` (${entry.width}×${entry.height})` : '';
+                option.textContent = `${entry.path}${size}`;
+                select.appendChild(option);
+            }
+            if (current) select.value = current;
+        }
+    }
+
+    /**
+     * Rebuilds per-platform artwork from what the project's sidecar stored.
+     *
+     * The handler resolves each stored path (studio copy or project file) to a data
+     * URL, so a pick made in an earlier session comes back as the same image.
+     */
+    restorePlatformArtwork(entries, scope) {
+        if (!entries || typeof entries !== 'object') return;
+        const isSplash = scope === 'splash';
+        for (const [target, entry] of Object.entries(entries)) {
+            if (!entry?.dataUrl) continue;
+            const existing = isSplash
+                ? this.iconStudioState.splashPlatformArtwork?.[target]
+                : this.iconStudioState.platformArtwork?.[target];
+            if (existing?.image) continue;
+            const image = new Image();
+            image.onload = () => {
+                const source = { image, name: entry.name || 'artwork.png', path: entry.path || null, dataUrl: entry.dataUrl };
+                if (isSplash) this.setSplashPlatformArtwork(target, source);
+                else this.setPlatformArtwork(target, source);
+            };
+            image.src = entry.dataUrl;
+        }
+    }
+
+    /** Applies a picked source to whichever target the active tab is editing. */
+    applyPlatformArtworkSource(scope, source) {
+        if (scope === 'splash') this.setSplashPlatformArtwork(this.getActiveSplashTransformPlatform(), source);
+        else this.setPlatformArtwork(this.getActiveIconTransformPlatform(), source);
+    }
+
+    async handlePlatformArtworkFile(scope, event) {
+        const input = event?.target;
+        const file = input?.files?.[0];
+        if (!file) return;
+        try {
+            const dataUrl = await this.readIconFileAsDataUrl(file);
+            const image = await this.decodeIconImage(dataUrl);
+            this.applyPlatformArtworkSource(scope, { image, name: file.name, dataUrl });
+        } catch (error) {
+            this.setIconStatus(error instanceof Error ? error.message : String(error), 'error');
+        } finally {
+            if (input) input.value = '';
+        }
+    }
+
+    async handlePlatformArtworkProject(scope, event) {
+        const path = event?.target?.value;
+        if (!path) return;
+        const entry = (this.iconStudioState.projectImages || []).find(item => item.path === path);
+        if (!entry?.dataUrl) {
+            this.setIconStatus(`${path} could not be read, so the platform keeps the artwork it had.`, 'error');
+            return;
+        }
+        try {
+            const image = await this.decodeIconImage(entry.dataUrl);
+            this.applyPlatformArtworkSource(scope, {
+                image,
+                name: path.split('/').pop(),
+                dataUrl: entry.dataUrl,
+                path
+            });
+        } catch (error) {
+            this.setIconStatus(error instanceof Error ? error.message : String(error), 'error');
+        }
+    }
+
+    /** The artwork payload the domain stores, keyed by platform or splash target. */
+    collectPlatformArtworkPayload(scope) {
+        const payload = {};
+        const isSplash = scope === 'splash';
+        const targets = isSplash
+            ? AirFlutterIconSplashModule.SPLASH_ARTWORK_TARGETS
+            : AirFlutterIconSplashModule.ICON_ARTWORK_PLATFORMS;
+        const map = isSplash ? this.iconStudioState.splashPlatformArtwork : this.iconStudioState.platformArtwork;
+        for (const target of targets) {
+            const entry = map?.[target];
+            if (!entry?.image) {
+                payload[target] = { linked: true };
+                continue;
+            }
+            if (entry.path) payload[target] = { projectPath: entry.path };
+            else if (entry.dataUrl) payload[target] = { base64: entry.dataUrl.replace(/^data:image\/\w+;base64,/, '') };
+        }
+        return payload;
+    }
+
+    /** Per-target artwork + scale the desktop splash writer embeds. */
+    collectDesktopPlatformLogos() {
+        const logos = {};
+        for (const target of ['windows', 'macos', 'linux']) {
+            const entry = this.iconStudioState.splashPlatformArtwork?.[target];
+            logos[target] = {
+                ...(entry?.dataUrl ? { imageBase64: entry.dataUrl } : {}),
+                scalePercent: this.resolveSplashTransform(target).scale
+            };
+        }
+        return logos;
+    }
 
     /** The platform keys that can carry their own icon artwork. */
     static get ICON_ARTWORK_PLATFORMS() {
@@ -4018,7 +4208,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             parts,
             appearance,
             holdMilliseconds: Number.isFinite(hold) ? hold : undefined,
-            config
+            config,
+            // Each desktop target carries its own artwork and scale into the writer.
+            platformLogos: this.collectDesktopPlatformLogos()
         });
     }
 
@@ -4124,6 +4316,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             configTarget: this.getSplashConfigTarget(),
             mode: this.getSplashDeploymentMode(),
             reusePaths: this.collectSplashReusePaths(),
+            platformArtwork: this.collectPlatformArtworkPayload('splash'),
             record: {
                 useAppIcon: this.iconStudioState.splashUseAppIcon,
                 splashScale: this.iconStudioState.splashScale,
@@ -5159,6 +5352,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 // stale path an older config happened to mention.
                 payload.reusePaths = this.collectIconReusePaths();
             }
+            // Per-platform artwork picks, so the domain stores each platform's own
+            // image (or the project path it came from) next to the sidecar.
+            payload.platformArtwork = this.collectPlatformArtworkPayload('icon');
             this.sendMessage('applyIconStudio', payload);
         } catch (error) {
             this.iconStudioState.applying = false;
@@ -5444,6 +5640,9 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.iconStudioState.latestBackupPath = message.latestBackupPath || null;
         const restore = document.getElementById('restoreNativeIconsBtn');
         if (restore) restore.disabled = !message.latestBackupPath;
+        if (Array.isArray(message.projectImages)) {
+            this.populateProjectImageSelects(message.projectImages);
+        }
         if (message.desktopSplashGeometry) {
             this.iconStudioState.desktopSplashGeometry = message.desktopSplashGeometry;
         }
@@ -5527,6 +5726,8 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             this.iconStudioState.savedIcon = message.savedIcon || null;
             this.iconStudioState.savedSplash = message.savedSplash || null;
         }
+        this.restorePlatformArtwork(this.iconStudioState.savedIcon?.platformArtworkDataUrls, 'icon');
+        this.restorePlatformArtwork(this.iconStudioState.savedSplash?.platformArtworkDataUrls, 'splash');
         this.renderCurrentAssets();
     }
 

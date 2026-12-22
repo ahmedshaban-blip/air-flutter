@@ -1599,3 +1599,74 @@
 }
 
 .is-checkbox-group label[hidden] { display: none; }
+
+/* --- Per-platform artwork rows ------------------------------------------- */
+/* Each platform (icon tab) and each splash target can carry its own image, so the
+   row shows which image the active platform really draws and lets it be swapped
+   without touching the shared one. */
+.is-platform-artwork {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 8px;
+    margin: 10px 0;
+    background: var(--paper);
+}
+
+.is-platform-artwork-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.is-platform-artwork-body {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.is-platform-artwork-body canvas {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.is-platform-artwork-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.is-platform-artwork-copy > span {
+    font-size: 11px;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+}
+
+.is-platform-artwork-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.is-platform-artwork-actions select {
+    max-width: 100%;
+    font-size: 11px;
+}
+
+.is-chip-scale {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-left: 2px;
+}
+
+.is-chip-scale:empty {
+    display: none;
+}

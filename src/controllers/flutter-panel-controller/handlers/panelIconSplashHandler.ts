@@ -109,6 +109,15 @@ export class PanelIconSplashHandler {
       // The desktop splash preview draws the same numbers the writer emits, so the
       // panel cannot drift from the generated code.
       desktopSplashGeometry: DESKTOP_SPLASH_GEOMETRY,
+      // The images the project already contains, so a platform can use one of them
+      // as its artwork source instead of a fresh upload.
+      projectImages: this.service.listProjectImageAssets(cwd).map(entry => {
+        const image = entry.bytes <= 2 * 1024 * 1024 ? this.service.readStateImage(cwd, entry.path) : { base64: undefined };
+        return {
+          ...entry,
+          dataUrl: image.base64 ? `data:image/png;base64,${image.base64}` : undefined
+        };
+      }),
       ...this.buildSavedAssetsPayload(cwd)
     });
   }
@@ -124,9 +133,24 @@ export class PanelIconSplashHandler {
       const image = this.service.readStateImage(cwd, relativePath);
       return image.base64 ? `data:image/png;base64,${image.base64}` : undefined;
     };
+    const platformArtworkDataUrls = (
+      entries?: Partial<Record<string, { imagePath: string }>>
+    ): Record<string, { path: string; name: string; dataUrl?: string }> => {
+      const resolved: Record<string, { path: string; name: string; dataUrl?: string }> = {};
+      for (const [target, entry] of Object.entries(entries || {})) {
+        if (!entry?.imagePath) continue;
+        resolved[target] = {
+          path: entry.imagePath,
+          name: entry.imagePath.split('/').pop() || entry.imagePath,
+          dataUrl: toDataUrl(entry.imagePath)
+        };
+      }
+      return resolved;
+    };
     const savedIcon = state.icon
       ? {
           ...state.icon,
+          platformArtworkDataUrls: platformArtworkDataUrls(state.icon.platformArtwork),
           foregroundDataUrl: toDataUrl(state.icon.foregroundImagePath),
           backgroundDataUrl: toDataUrl(state.icon.backgroundImagePath),
           monochromeDataUrl: toDataUrl(state.icon.monochromeImagePath),
@@ -157,6 +181,7 @@ export class PanelIconSplashHandler {
     const savedSplash = state.splash
       ? {
           ...state.splash,
+          platformArtworkDataUrls: platformArtworkDataUrls(state.splash.platformArtwork),
           artworkDataUrl: toDataUrl(state.splash.artworkImagePath),
           backgroundDataUrl: toDataUrl(state.splash.backgroundImagePath)
         }
@@ -365,6 +390,8 @@ export class PanelIconSplashHandler {
       monochromeBase64?: string;
       /** Independent iOS 18+ Dark / Tinted artwork and transforms. */
       appearanceSlots?: Partial<Record<'dark' | 'tinted', { foregroundBase64?: string; scale: number; offsetX: number; offsetY: number }>>;
+      /** Per-platform artwork picks: an uploaded base64, or the project path it came from. */
+      platformArtwork?: Record<string, { base64?: string; projectPath?: string; linked?: boolean }>;
     }
   ): void {
     try {
@@ -399,7 +426,8 @@ export class PanelIconSplashHandler {
               dark: record.appearanceSlots.dark?.foregroundBase64,
               tinted: record.appearanceSlots.tinted?.foregroundBase64
             }
-          : undefined
+          : undefined,
+        platformArtwork: record?.platformArtwork as never
       });
     } catch (error) {
       this.ctx.postStatus(`Icon applied, but the saved preview could not be stored: ${error instanceof Error ? error.message : String(error)}`, 'info');
@@ -421,6 +449,8 @@ export class PanelIconSplashHandler {
       splashDarkCornerRadii?: SplashCornerRadii;
       artworkBase64?: string;
       darkArtworkBase64?: string;
+      /** Per-target splash artwork picks: an uploaded base64, or the project path. */
+      platformArtwork?: Record<string, { base64?: string; projectPath?: string; linked?: boolean }>;
     }
   ): void {
     try {
@@ -446,7 +476,8 @@ export class PanelIconSplashHandler {
         artworkBase64: record?.artworkBase64,
         backgroundBase64: options.backgroundImageBase64,
         darkArtworkBase64: record?.darkArtworkBase64,
-        darkBackgroundBase64: options.darkBackgroundImageBase64
+        darkBackgroundBase64: options.darkBackgroundImageBase64,
+        platformArtwork: record?.platformArtwork as never
       });
     } catch (error) {
       this.ctx.postStatus(`Splash applied, but the saved preview could not be stored: ${error instanceof Error ? error.message : String(error)}`, 'info');
@@ -516,6 +547,8 @@ export class PanelIconSplashHandler {
     appearance?: 'light' | 'dark';
     holdMilliseconds?: number;
     config?: SplashConfig;
+    /** Per-target artwork and scale for the desktop splash windows. */
+    platformLogos?: Partial<Record<'windows' | 'macos' | 'linux', { imageBase64?: string; scalePercent?: number }>>;
   }): Promise<void> {
     const cwd = this.ctx.getInitialProjectPath();
     if (!cwd) {
@@ -542,7 +575,8 @@ export class PanelIconSplashHandler {
         appearance: payload.appearance === 'dark' ? 'dark' : 'light',
         dryRun: payload.dryRun === true,
         revert: payload.revert === true,
-        holdMilliseconds: typeof payload.holdMilliseconds === 'number' ? payload.holdMilliseconds : undefined
+        holdMilliseconds: typeof payload.holdMilliseconds === 'number' ? payload.holdMilliseconds : undefined,
+        platformLogos: payload.platformLogos
       });
       this.ctx.getPanel()?.webview.postMessage({
         command: 'desktopSplashResult',

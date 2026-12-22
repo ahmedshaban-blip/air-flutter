@@ -152,6 +152,29 @@ export function getIconSplashViewHtml(): string {
                         <span class="is-transform-scope-badge mono" id="iconTransformScopeBadge" hidden>Linked to All</span>
                         <button class="btn btn-quiet btn-xs" id="syncIconTransformBtn" type="button" hidden disabled>Sync with All</button>
                     </div>
+                    <div class="is-platform-artwork" id="iconPlatformArtworkRow" hidden>
+                        <div class="is-platform-artwork-head">
+                            <span class="is-transform-scope-label">Artwork</span>
+                            <span class="is-transform-scope-badge mono" id="iconPlatformArtworkBadge">Using All</span>
+                        </div>
+                        <div class="is-platform-artwork-body">
+                            <canvas id="iconPlatformArtworkThumb" width="56" height="56" aria-label="Active platform artwork thumbnail"></canvas>
+                            <div class="is-platform-artwork-copy">
+                                <span id="iconPlatformArtworkName">Follows All artwork</span>
+                                <div class="is-platform-artwork-actions">
+                                    <label class="btn btn-quiet btn-xs">
+                                        <input type="file" id="iconPlatformArtworkFile" accept="${IMAGE_ACCEPT}" hidden>
+                                        <span>Upload</span>
+                                    </label>
+                                    <select id="iconPlatformArtworkSelect" class="mono" aria-label="Use an image already in the project">
+                                        <option value="">From project…</option>
+                                    </select>
+                                    <button class="btn btn-quiet btn-xs" id="iconPlatformArtworkClear" type="button" hidden>Use All artwork</button>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="is-layer-status">The transform above applies to whichever image this platform uses.</p>
+                    </div>
                     <div class="is-control-stack">
                         <label class="is-range-control">
                             <span>Scale <output id="iconScaleOutput" class="mono">100%</output></span>
@@ -268,11 +291,11 @@ export function getIconSplashViewHtml(): string {
 
                 <div class="is-platform-toggle" role="radiogroup" aria-label="Preview platform">
                     <label><input type="radio" name="iconPreviewPlatform" value="all" checked> All platforms</label>
-                    <label><input type="radio" name="iconPreviewPlatform" value="android"> Android adaptive</label>
-                    <label><input type="radio" name="iconPreviewPlatform" value="ios"> iOS</label>
-                    <label><input type="radio" name="iconPreviewPlatform" value="macos"> macOS</label>
-                    <label><input type="radio" name="iconPreviewPlatform" value="windows"> Windows</label>
-                    <label><input type="radio" name="iconPreviewPlatform" value="web"> Web</label>
+                    <label><input type="radio" name="iconPreviewPlatform" value="android"> Android adaptive <b class="is-chip-scale mono" data-platform-scale="android"></b></label>
+                    <label><input type="radio" name="iconPreviewPlatform" value="ios"> iOS <b class="is-chip-scale mono" data-platform-scale="ios"></b></label>
+                    <label><input type="radio" name="iconPreviewPlatform" value="macos"> macOS <b class="is-chip-scale mono" data-platform-scale="macos"></b></label>
+                    <label><input type="radio" name="iconPreviewPlatform" value="windows"> Windows <b class="is-chip-scale mono" data-platform-scale="windows"></b></label>
+                    <label><input type="radio" name="iconPreviewPlatform" value="web"> Web <b class="is-chip-scale mono" data-platform-scale="web"></b></label>
                 </div>
 
                 <div class="is-appearance-bar" id="iconAppearanceBar" hidden>
@@ -740,8 +763,11 @@ export function getIconSplashViewHtml(): string {
                             <fieldset class="is-layer-choice is-splash-preview-choice">
                                 <legend>Preview platform</legend>
                                 <label title="Show and edit one artwork scale shared by every platform"><input type="radio" name="splashPreviewPlatform" value="all" checked> All</label>
-                                <label title="Edit only the Android 12+ artwork scale (192 dp circle inside the 288 dp asset)"><input type="radio" name="splashPreviewPlatform" value="android12"> Android 12+</label>
-                                <label title="Edit only the Legacy Android and iOS artwork scale (full 4x asset, never clipped)"><input type="radio" name="splashPreviewPlatform" value="legacy"> Legacy / iOS</label>
+                                <label title="Edit only the Android 12+ artwork scale (192 dp circle inside the 288 dp asset)"><input type="radio" name="splashPreviewPlatform" value="android12"> Android 12+ <b class="is-chip-scale mono" data-splash-scale="android12"></b></label>
+                                <label title="Edit only the Legacy Android and iOS artwork scale (full 4x asset, never clipped)"><input type="radio" name="splashPreviewPlatform" value="legacy"> Legacy / iOS <b class="is-chip-scale mono" data-splash-scale="legacyIos"></b></label>
+                                <label title="Edit only the Windows splash window logo"><input type="radio" name="splashPreviewPlatform" value="windows"> Windows <b class="is-chip-scale mono" data-splash-scale="windows"></b></label>
+                                <label title="Edit only the macOS splash window logo"><input type="radio" name="splashPreviewPlatform" value="macos"> macOS <b class="is-chip-scale mono" data-splash-scale="macos"></b></label>
+                                <label title="Edit only the Linux splash window logo"><input type="radio" name="splashPreviewPlatform" value="linux"> Linux <b class="is-chip-scale mono" data-splash-scale="linux"></b></label>
                             </fieldset>
                             <fieldset class="is-layer-choice is-splash-preview-choice">
                                 <legend>Preview theme</legend>
@@ -752,6 +778,28 @@ export function getIconSplashViewHtml(): string {
                                 <input type="checkbox" id="showSplashSafeZoneCheckbox" checked>
                                 <span>Safe zone guide</span>
                             </label>
+                        </div>
+                        <div class="is-platform-artwork" id="splashPlatformArtworkRow" hidden>
+                            <div class="is-platform-artwork-head">
+                                <span class="is-transform-scope-label">Artwork</span>
+                                <span class="is-transform-scope-badge mono" id="splashPlatformArtworkBadge">Using All</span>
+                            </div>
+                            <div class="is-platform-artwork-body">
+                                <canvas id="splashPlatformArtworkThumb" width="56" height="56" aria-label="Active splash target artwork thumbnail"></canvas>
+                                <div class="is-platform-artwork-copy">
+                                    <span id="splashPlatformArtworkName">Follows All artwork</span>
+                                    <div class="is-platform-artwork-actions">
+                                        <label class="btn btn-quiet btn-xs">
+                                            <input type="file" id="splashPlatformArtworkFile" accept="${IMAGE_ACCEPT}" hidden>
+                                            <span>Upload</span>
+                                        </label>
+                                        <select id="splashPlatformArtworkSelect" class="mono" aria-label="Use an image already in the project">
+                                            <option value="">From project…</option>
+                                        </select>
+                                        <button class="btn btn-quiet btn-xs" id="splashPlatformArtworkClear" type="button" hidden>Use All artwork</button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         <p class="is-layer-status" id="splashPreviewCaption">360 × 780 dp reference viewport</p>
                         <div class="is-splash-previews">
