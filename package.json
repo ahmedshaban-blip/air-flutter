@@ -124,6 +124,7 @@
     "test:build": "npm run compile && tsc -p tsconfig.test.json",
     "test:list": "node test/run-all.js --list",
     "test:mutation": "node test/test-mcp-regression.js",
+    "test:regression": "tsc -p ./ && node test/test-regression-agent-scaffolder.js && node test/test-regression-ssl-doctor.js && node test/test-regression-mcp-writes.js && node test/test-regression-icon-artwork-persistence.js",
     "test:mcp": "tsc -p ./ && tsc -p tsconfig.test-mcp.json && node test-build/test/test-mcp-hub.js && node test/test-mcp-companion.js && node test/test-mcp-dom.js && node test/test-mcp-panel-button.js && node test/test-mcp-loadorder.js && node test/test-mcp-adapter-fixes.js && node test/test-mcp-stdio-launch.js && node test/test-mcp-workspace-scope.js",
     "test:workflow": "tsc -p ./ && node test/test-workflow-file-name.js && node test/test-workflow-generator.js && node test/test-workflow-dom.js",
     "test:pub-health": "tsc -p ./ && node test/test-pub-health.js && node test/test-pub-health-dom.js",

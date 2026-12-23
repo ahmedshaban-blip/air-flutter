@@ -15,6 +15,11 @@
  * The TypeScript suites (`test/*.ts`) run from the compiled copy in
  * test-build/, so `npm test` compiles first.
  *
+ * Discovery is by name (`test-*.js` / `test-*.ts`), so a new suite is picked up
+ * by dropping the file in. The `test/test-regression-*.js` files that ship with
+ * each repair package are covered that way, with no entry here: `npm run
+ * test:regression` exists for running just those four without the rest.
+ *
  * Usage:
  *   node test/run-all.js              run everything not excluded below
  *   node test/run-all.js --list       print what would run, and what is excluded
