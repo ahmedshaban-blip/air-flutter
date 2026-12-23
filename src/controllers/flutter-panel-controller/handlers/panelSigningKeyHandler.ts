@@ -33,24 +33,8 @@ export class PanelSigningKeyHandler {
       this.ctx.postStatus('🔐 Creating Android signing key…', 'info')
       const generatedKey = await SigningKeyGenerator.generate(options)
       this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyCreated', result: generatedKey })
-
-      const setup = [
-        generatedKey.keyPropertiesWritten
-          ? `android/key.properties written${generatedKey.gitignoreUpdated ? ' and added to .gitignore' : ''}`
-          : 'android/key.properties already existed and was left untouched',
-        generatedKey.gradleWiringModified
-          ? `release signingConfig wired${generatedKey.gradleBackupPath ? ' (previous Gradle file kept as a .bak)' : ''}`
-          : undefined
-      ].filter(Boolean).join('; ')
-      this.ctx.postStatus(`✅ Signing key created at ${generatedKey.relativeKeyPath}; ${setup}.`, 'success')
-
-      if (generatedKey.warnings.length > 0) {
-        const warning = generatedKey.warnings.join(' ')
-        this.ctx.postStatus(`⚠️ ${warning}`, 'warning')
-        vscode.window.showWarningMessage(`Signing key created with a warning: ${warning}`)
-      } else {
-        vscode.window.showInformationMessage(`Signing key created: ${generatedKey.relativeKeyPath}`)
-      }
+      this.ctx.postStatus(`✅ Signing key created at ${generatedKey.relativeKeyPath}`, 'success')
+      vscode.window.showInformationMessage(`Signing key created: ${generatedKey.relativeKeyPath}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyFailed', message })
