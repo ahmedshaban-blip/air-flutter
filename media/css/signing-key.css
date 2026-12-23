@@ -299,3 +299,62 @@
         flex-direction: column;
     }
 }
+
+.signing-key-setup-line {
+    margin: -6px 0 14px;
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.signing-key-password-recall {
+    margin: 0 0 18px;
+    padding: 14px;
+    border: 1px solid var(--warn);
+    border-radius: 4px;
+    background: var(--well);
+    color: var(--well-ink);
+    text-align: left;
+}
+
+.signing-key-password-recall .signing-key-section-head h3,
+.signing-key-password-recall .signing-key-section-head > span {
+    color: var(--well-ink);
+}
+
+.signing-key-password-recall p {
+    margin: 4px 0 10px;
+    color: var(--well-muted);
+    font-size: 11px;
+}
+
+.signing-key-password-recall dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0 0 12px;
+    font-size: 11px;
+}
+
+.signing-key-password-recall dt {
+    color: var(--well-muted);
+}
+
+.signing-key-password-recall dd {
+    margin: 0;
+    color: var(--well-ink);
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+.signing-key-password-recall .btn {
+    border-color: var(--well-rule);
+    background: transparent;
+    color: var(--well-ink);
+}
+
+.signing-key-password-recall .btn:hover {
+    border-color: var(--well-ink);
+    background: rgba(220, 231, 234, 0.08);
+}

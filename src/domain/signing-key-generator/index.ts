@@ -1,33 +1,18 @@
 import { execFile } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
+import { resolveAppGradleFile } from '../gradle-script'
+import { signingWiringLanded, wireReleaseSigning } from './gradleSigning'
+import { createDistinguishedName, validate } from './options'
+import { writeSigningSetup } from './signingSetup'
+import { SigningKeyOptions, SigningKeyResult } from './types'
 
-export interface SigningKeyOptions {
-  projectPath: string
-  fileName: string
-  alias: string
-  storePassword: string
-  keyPassword: string
-  fullName: string
-  organizationalUnit?: string
-  organization?: string
-  city?: string
-  state?: string
-  countryCode?: string
-  validityDays?: number
-  keySize?: 2048 | 4096
-}
-
-export interface SigningKeyResult {
-  keyPath: string
-  relativeKeyPath: string
-  fileName: string
-  alias: string
-}
+export type { SigningKeyOptions, SigningKeyResult } from './types'
+export { keyPropertiesContent, writeSigningSetup } from './signingSetup'
 
 export class SigningKeyGenerator {
   public static async generate(options: SigningKeyOptions): Promise<SigningKeyResult> {
-    const signingOptions = this.validate(options)
+    const signingOptions = validate(options)
     const appDir = path.join(signingOptions.projectPath, 'android', 'app')
     const keyPath = path.join(appDir, signingOptions.fileName)
 
@@ -36,17 +21,20 @@ export class SigningKeyGenerator {
     }
 
     const keytoolPath = this.resolveKeytoolPath()
-    const distinguishedName = this.createDistinguishedName(signingOptions)
+    const temporaryPath = path.join(
+      appDir,
+      `.${signingOptions.fileName}.${process.pid}-${Date.now().toString(36)}.tmp`
+    )
     const keytoolArgs = [
       '-genkeypair',
       '-v',
-      '-keystore', keyPath,
+      '-keystore', temporaryPath,
       '-storetype', 'JKS',
       '-keyalg', 'RSA',
       '-keysize', String(signingOptions.keySize),
       '-validity', String(signingOptions.validityDays),
       '-alias', signingOptions.alias,
-      '-dname', distinguishedName,
+      '-dname', createDistinguishedName(signingOptions),
       '-storepass:env', 'AIR_FLUTTER_STORE_PASSWORD',
       '-keypass:env', 'AIR_FLUTTER_KEY_PASSWORD',
       '-noprompt'
@@ -54,105 +42,94 @@ export class SigningKeyGenerator {
 
     try {
       await this.runKeytool(keytoolPath, keytoolArgs, signingOptions.storePassword, signingOptions.keyPassword)
+      // keytool writes to a private temporary name, so a failed run can never
+      // delete a keystore that a concurrent run has just produced.
+      await fs.promises.rename(temporaryPath, keyPath)
     } catch (error) {
-      if (fs.existsSync(keyPath)) {
-        await fs.promises.unlink(keyPath)
-      }
+      await this.discard(temporaryPath)
       throw error
     }
 
-    return {
+    const result: SigningKeyResult = {
       keyPath,
       relativeKeyPath: path.join('android', 'app', signingOptions.fileName),
       fileName: signingOptions.fileName,
-      alias: signingOptions.alias
+      alias: signingOptions.alias,
+      keyPropertiesWritten: false,
+      keyPropertiesExisted: false,
+      gitignoreUpdated: false,
+      warnings: []
     }
+
+    try {
+      const setup = await writeSigningSetup({
+        projectPath: signingOptions.projectPath,
+        fileName: signingOptions.fileName,
+        alias: signingOptions.alias,
+        storePassword: signingOptions.storePassword,
+        keyPassword: signingOptions.keyPassword
+      })
+      result.keyPropertiesPath = setup.keyPropertiesPath
+      result.keyPropertiesRelativePath = setup.keyPropertiesRelativePath
+      result.keyPropertiesWritten = setup.keyPropertiesWritten
+      result.keyPropertiesExisted = setup.keyPropertiesExisted
+      result.gitignorePath = setup.gitignorePath
+      result.gitignoreUpdated = setup.gitignoreUpdated
+      result.warnings.push(...setup.warnings)
+      const wiring = await this.wireGradleSigning(signingOptions.projectPath)
+      result.gradleWiringModified = wiring.modified
+      result.gradleBackupPath = wiring.backupPath
+      result.warnings.push(...wiring.warnings)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      result.warnings.push(
+        `The key was created, but android/key.properties and .gitignore could not be updated (${message}). Add both by hand from the guide.`
+      )
+    }
+
+    return result
   }
 
-  private static validate(options: SigningKeyOptions): Required<SigningKeyOptions> {
-    const projectPath = options.projectPath?.trim()
-    if (!projectPath || !fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
-      throw new Error('Select a valid Flutter project containing pubspec.yaml.')
-    }
-    if (!fs.existsSync(path.join(projectPath, 'android', 'app'))) {
-      throw new Error('The selected Flutter project does not contain android/app.')
-    }
-
-    const requestedFileName = options.fileName?.trim() || 'upload-keystore.jks'
-    const fileName = requestedFileName.toLowerCase().endsWith('.jks')
-      ? requestedFileName
-      : `${requestedFileName}.jks`
-    if (path.basename(fileName) !== fileName || !/^[A-Za-z0-9._-]+\.jks$/i.test(fileName)) {
-      throw new Error('Key file name may only contain letters, numbers, dots, underscores, and hyphens.')
+  /**
+   * Adds the signingConfigs block that reads android/key.properties, after
+   * keeping a copy of the file it changes.
+   */
+  private static async wireGradleSigning(
+    projectPath: string
+  ): Promise<{ modified: boolean; backupPath?: string; warnings: string[] }> {
+    const gradle = resolveAppGradleFile(projectPath)
+    if (!gradle) {
+      return { modified: false, warnings: ['No android/app/build.gradle was found, so the release signingConfig was not wired.'] }
     }
 
-    const alias = options.alias?.trim()
-    if (!alias || alias.length > 100) {
-      throw new Error('Key alias is required and must be 100 characters or fewer.')
-    }
-    if (!options.storePassword || options.storePassword.length < 6) {
-      throw new Error('Keystore password must contain at least 6 characters.')
-    }
-    if (!options.keyPassword || options.keyPassword.length < 6) {
-      throw new Error('Key password must contain at least 6 characters.')
+    const original = await fs.promises.readFile(gradle.gradlePath, 'utf8')
+    const edit = wireReleaseSigning(original, gradle.isKts)
+    if (!edit.modified) {
+      const warning = edit.reason && !/already reads/.test(edit.reason) ? [`The release signingConfig was not wired: ${edit.reason}.`] : []
+      return { modified: false, warnings: warning }
     }
 
-    const fullName = options.fullName?.trim()
-    if (!fullName) {
-      throw new Error('Certificate owner name is required.')
+    const backupPath = `${gradle.gradlePath}.bak`
+    if (!fs.existsSync(backupPath)) {
+      await fs.promises.writeFile(backupPath, original, 'utf8')
+    }
+    await fs.promises.writeFile(gradle.gradlePath, edit.content, 'utf8')
+
+    const written = await fs.promises.readFile(gradle.gradlePath, 'utf8')
+    if (!signingWiringLanded(written)) {
+      await fs.promises.writeFile(gradle.gradlePath, original, 'utf8')
+      return { modified: false, warnings: ['The signingConfigs block did not land inside android { }, so the Gradle file was restored.'] }
     }
 
-    const countryCode = options.countryCode?.trim().toUpperCase() || ''
-    if (countryCode && !/^[A-Z]{2}$/.test(countryCode)) {
-      throw new Error('Country code must contain exactly two letters, for example EG or US.')
-    }
-
-    const validityDays = options.validityDays ?? 10000
-    if (!Number.isInteger(validityDays) || validityDays < 1) {
-      throw new Error('Validity period must be a positive whole number of days.')
-    }
-
-    const keySize = options.keySize ?? 2048
-    if (keySize !== 2048 && keySize !== 4096) {
-      throw new Error('RSA key size must be 2048 or 4096 bits.')
-    }
-
-    return {
-      projectPath,
-      fileName,
-      alias,
-      storePassword: options.storePassword,
-      keyPassword: options.keyPassword,
-      fullName,
-      organizationalUnit: options.organizationalUnit?.trim() || '',
-      organization: options.organization?.trim() || '',
-      city: options.city?.trim() || '',
-      state: options.state?.trim() || '',
-      countryCode,
-      validityDays,
-      keySize
-    }
+    return { modified: true, backupPath, warnings: [] }
   }
 
-  private static createDistinguishedName(options: Required<SigningKeyOptions>): string {
-    const distinguishedNameFields: Array<[string, string]> = [
-      ['CN', options.fullName],
-      ['OU', options.organizationalUnit],
-      ['O', options.organization],
-      ['L', options.city],
-      ['ST', options.state],
-      ['C', options.countryCode]
-    ]
-    return distinguishedNameFields
-      .filter(([, value]) => value.length > 0)
-      .map(([key, value]) => `${key}=${this.escapeDistinguishedNameValue(value)}`)
-      .join(',')
-  }
-
-  private static escapeDistinguishedNameValue(value: string): string {
-    let escaped = value.replace(/([,+=<>#;"\\])/g, '\\$1')
-    escaped = escaped.replace(/^\s/, '\\ ').replace(/\s$/, '\\ ')
-    return escaped
+  private static async discard(temporaryPath: string): Promise<void> {
+    try {
+      await fs.promises.unlink(temporaryPath)
+    } catch {
+      // Nothing to clean up: keytool never created the temporary keystore.
+    }
   }
 
   private static resolveKeytoolPath(): string {
