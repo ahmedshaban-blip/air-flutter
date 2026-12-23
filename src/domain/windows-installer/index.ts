@@ -256,6 +256,80 @@ export function releaseDirectory(projectPath: string): string {
   return path.join(projectPath, 'build', 'windows', 'x64', 'runner', 'Release')
 }
 
+
+export interface IssRequirements {
+  /** Every name the script asks for with GetEnv('NAME'). */
+  envNames: string[]
+  /** `OutputDir=`, resolved against the script's folder, when the script sets one. */
+  outputDir?: string
+  /** `OutputBaseFilename=` with its {#Macro} references resolved. */
+  outputBaseFilename?: string
+}
+
+/** Reads what an installer script needs from the environment, and where it writes. */
+export function readIssRequirements(content: string, values: { appName: string; appExe: string; appVersion: string } = { appName: '', appExe: '', appVersion: '' }): IssRequirements {
+  const envNames: string[] = []
+  const pattern = /GetEnv\(\s*['"]([^'"]+)['"]\s*\)/g
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(content)) !== null) {
+    if (!envNames.includes(match[1])) envNames.push(match[1])
+  }
+
+  const outputDirMatch = content.match(/^\s*OutputDir\s*=\s*(.+)$/m)
+  const outputBaseMatch = content.match(/^\s*OutputBaseFilename\s*=\s*(.+)$/m)
+  const clean = (value: string): string => value.trim().replace(/^["']|["']$/g, '')
+  const expand = (value: string): string =>
+    value
+      .replace(/\{#AppName\}/g, values.appName)
+      .replace(/\{#AppExe\}/g, values.appExe)
+      .replace(/\{#AppVersion\}/g, values.appVersion)
+
+  return {
+    envNames,
+    outputDir: outputDirMatch ? expand(clean(outputDirMatch[1])) : undefined,
+    outputBaseFilename: outputBaseMatch ? expand(clean(outputBaseMatch[1])) : undefined
+  }
+}
+
+/** The environment ISCC runs with, and the names the script wants that we cannot compute. */
+export function installerEnvironment(
+  projectPath: string,
+  requirements: IssRequirements,
+  values: { appName: string; appExe: string; appVersion: string }
+): { env: Record<string, string>; unknown: string[] } {
+  const known: Record<string, string> = {
+    APP_NAME: values.appName,
+    APP_EXE: `${values.appExe}.exe`,
+    APP_VERSION: values.appVersion,
+    SOURCE_DIR: releaseDirectory(projectPath),
+    OUTPUT_DIR: path.join(projectPath, 'build', 'windows', 'installer')
+  }
+  const env: Record<string, string> = {}
+  const unknown: string[] = []
+  for (const name of requirements.envNames) {
+    if (Object.prototype.hasOwnProperty.call(known, name)) env[name] = known[name]
+    else unknown.push(name)
+  }
+  return { env, unknown }
+}
+
+/** Where the setup.exe lands, from the script's own OutputDir when it sets one. */
+export function installerOutputPath(
+  issPath: string,
+  requirements: IssRequirements,
+  values: { appName: string; appExe: string; appVersion: string }
+): string {
+  const scriptDir = path.dirname(issPath)
+  const outputDir = requirements.outputDir
+    ? path.resolve(scriptDir, requirements.outputDir.replace(/\\/g, path.sep))
+    : path.join(scriptDir, 'Output')
+  const fileName = requirements.outputBaseFilename
+    ? requirements.outputBaseFilename
+    : `${values.appName}-${values.appVersion}-setup`
+  const withExtension = /\.exe$/i.test(fileName) ? fileName : `${fileName}.exe`
+  return path.join(outputDir, withExtension)
+}
+
 /**
  * Everything that can be checked before anything runs: the platform, the
  * installer script (present or generated), and ISCC.
@@ -387,6 +461,26 @@ export async function buildWindowsInstaller(request: InstallerBuildRequest): Pro
     }
   }
 
+  // What the script asks for, read from the script itself: a project's own
+  // installer may want more than the three names this action computes, and a
+  // variable left empty fails inside ISCC with a message about a path, not a
+  // missing variable. Report it here instead, before anything is built.
+  const issContent = readFileOrEmpty(pre.issPath)
+  const values = { appName: pre.appName, appExe: pre.appExe, appVersion: pre.appVersion }
+  const requirements = readIssRequirements(issContent, values)
+  const { env: installerEnv, unknown } = installerEnvironment(projectPath, requirements, values)
+  if (unknown.length) {
+    const step: InstallerStep = {
+      id: 'iss',
+      label: 'Installer script',
+      status: 'warn',
+      detail: `The installer script asks for ${unknown.map(name => `${name} (GetEnv('${name}'))`).join(', ')}, which this action cannot compute. Nothing was built.`
+    }
+    steps.push(step)
+    progress(step)
+    return { ok: false, steps, errors: [step.detail] }
+  }
+
   // 1. the Flutter build
   const resolution = resolveFlutter(request.flutter)
   if (!resolution.executable) {
@@ -410,7 +504,7 @@ export async function buildWindowsInstaller(request: InstallerBuildRequest): Pro
 
   // 2. the installer, with the three values the script reads
   const iscc = pre.iscc!.executable!
-  const env = { ...process.env, APP_NAME: pre.appName, APP_EXE: `${pre.appExe}.exe`, APP_VERSION: pre.appVersion }
+  const env = { ...process.env, ...installerEnv }
   const packageStep: InstallerStep = { id: 'package', label: 'Installer', status: 'ok', detail: 'ISCC' }
   const packaged = await runner(iscc, [path.basename(pre.issPath)], path.dirname(pre.issPath), env, false)
   if (packaged.exitCode !== 0) {
@@ -421,7 +515,7 @@ export async function buildWindowsInstaller(request: InstallerBuildRequest): Pro
     return { ok: false, steps, errors: [packageStep.detail] }
   }
 
-  const produced = path.join(path.dirname(pre.issPath), 'Output', `${pre.appName}-${pre.appVersion}-setup.exe`)
+  const produced = installerOutputPath(pre.issPath, requirements, values)
   packageStep.detail = produced
   steps.push(packageStep)
   progress(packageStep)

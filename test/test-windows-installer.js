@@ -20,6 +20,7 @@ const {
   readPubspecVersion,
   preflightInstaller,
   buildWindowsInstaller,
+  readIssRequirements,
   ISCC_MISSING_MESSAGE
 } = require('../out/domain/windows-installer');
 
@@ -199,6 +200,83 @@ check('a missing ISCC gives the winget line and names every place it looked', ()
   assert.ok(isccStep.detail.includes('winget install'), isccStep.detail);
   checks += 1;
   console.log('  PASS  preflight reports the platform and the compiler as ok/added/warn/error');
+
+  // His project's own script: five GetEnv names, not three.
+  const fiveVarIss = `#define AppName GetEnv('APP_NAME')
+#define AppExe GetEnv('APP_EXE')
+#define AppVersion GetEnv('APP_VERSION')
+#define SourceDir GetEnv('SOURCE_DIR')
+#define OutputDir GetEnv('OUTPUT_DIR')
+[Setup]
+AppName={#AppName}
+OutputBaseFilename={#AppName}-{#AppVersion}-setup
+[Files]
+Source: "{#SourceDir}\\*"; DestDir: "{app}"
+`;
+  const fiveRoot = makeProject({ iss: fiveVarIss });
+  const fiveCalls = [];
+  const five = await buildWindowsInstaller({
+    projectPath: fiveRoot,
+    displayName: 'Truck World',
+    iscc: { platform: 'win32', env: { PATH: 'C:\\tools' }, exists: c => c === 'C:\\tools\\ISCC.exe' },
+    flutter: { platform: 'win32', configuredPath: 'C:\\src\\flutter', env: { PATH: '' }, isDirectory: c => c === 'C:\\src\\flutter', exists: c => c === 'C:\\src\\flutter\\bin\\flutter.bat' },
+    runner: async (command, args, cwd, env) => {
+      fiveCalls.push({ command, args, cwd, env });
+      return { exitCode: 0, stdout: '', stderr: '' };
+    }
+  });
+  assert.strictEqual(five.ok, true, JSON.stringify(five.errors));
+  const isccCall = fiveCalls.find(call => /ISCC/i.test(call.command));
+  assert.strictEqual(isccCall.env.APP_NAME, 'Truck World');
+  assert.strictEqual(isccCall.env.APP_EXE, 'truck_world.exe');
+  assert.strictEqual(isccCall.env.APP_VERSION, '2.5.1');
+  assert.strictEqual(isccCall.env.SOURCE_DIR, path.join(fiveRoot, 'build', 'windows', 'x64', 'runner', 'Release'));
+  assert.strictEqual(isccCall.env.OUTPUT_DIR, path.join(fiveRoot, 'build', 'windows', 'installer'));
+  checks += 1;
+  console.log('  PASS  a script asking for five variables gets all five, including SOURCE_DIR and OUTPUT_DIR');
+
+  // A variable we cannot compute stops the run, with its name in the message.
+  const unknownIss = fiveVarIss + "#define SignTool GetEnv('SIGNTOOL_PATH')\n";
+  const unknownRoot = makeProject({ iss: unknownIss });
+  const unknownCalls = [];
+  const unknownResult = await buildWindowsInstaller({
+    projectPath: unknownRoot,
+    displayName: 'Truck World',
+    iscc: { platform: 'win32', env: { PATH: 'C:\\tools' }, exists: c => c === 'C:\\tools\\ISCC.exe' },
+    flutter: { platform: 'win32', configuredPath: 'C:\\src\\flutter', env: { PATH: '' }, isDirectory: c => c === 'C:\\src\\flutter', exists: c => c === 'C:\\src\\flutter\\bin\\flutter.bat' },
+    runner: async command => {
+      unknownCalls.push(command);
+      return { exitCode: 0, stdout: '', stderr: '' };
+    }
+  });
+  assert.strictEqual(unknownResult.ok, false);
+  assert.ok(unknownResult.errors[0].includes('SIGNTOOL_PATH'), unknownResult.errors[0]);
+  assert.strictEqual(unknownCalls.length, 0, 'nothing may run, least of all ISCC');
+  const warnStep = unknownResult.steps.filter(step => step.id === 'iss').pop();
+  assert.strictEqual(warnStep.status, 'warn');
+  checks += 1;
+  console.log('  PASS  an unknown GetEnv variable warns by name and stops before ISCC');
+
+  // An explicit OutputDir is honoured for the returned path.
+  const outputDirIss = fiveVarIss.replace('[Setup]\n', '[Setup]\nOutputDir=dist\n');
+  const requirements = readIssRequirements(outputDirIss, { appName: 'Truck World', appExe: 'truck_world', appVersion: '2.5.1' });
+  assert.strictEqual(requirements.outputDir, 'dist');
+  const dirRoot = makeProject({ iss: outputDirIss });
+  const dirResult = await buildWindowsInstaller({
+    projectPath: dirRoot,
+    displayName: 'Truck World',
+    iscc: { platform: 'win32', env: { PATH: 'C:\\tools' }, exists: c => c === 'C:\\tools\\ISCC.exe' },
+    flutter: { platform: 'win32', configuredPath: 'C:\\src\\flutter', env: { PATH: '' }, isDirectory: c => c === 'C:\\src\\flutter', exists: c => c === 'C:\\src\\flutter\\bin\\flutter.bat' },
+    runner: async () => ({ exitCode: 0, stdout: '', stderr: '' })
+  });
+  assert.strictEqual(dirResult.ok, true, JSON.stringify(dirResult.errors));
+  assert.strictEqual(
+    dirResult.installerPath,
+    path.resolve(path.join(dirRoot, 'windows', 'installer'), 'dist', 'Truck World-2.5.1-setup.exe'),
+    dirResult.installerPath
+  );
+  checks += 1;
+  console.log('  PASS  an explicit OutputDir is honoured for the produced path');
 
   console.log(`\n✅ ${checks}/${checks} Windows installer checks passed.`);
 })().catch(error => {
