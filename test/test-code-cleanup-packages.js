@@ -77,6 +77,20 @@ const { CodeCleanupAssistant } = require('../out/domain/code-cleanup-assistant')
   assert.ok(resultsHtml.includes('CLI / Dev Tool'), 'CLI tool badge should be rendered for build_runner');
   assert.ok(resultsHtml.includes('Verify Usage'), 'Verify usage badge should be rendered for unused_dep');
 
+  // The three kinds of package are three groups: the review count must be the
+  // number of real candidates, not every package without a Dart import.
+  const sectionFor = title => [...window.document.querySelectorAll('.cleanup-group')]
+    .find(node => (node.querySelector('h3')?.textContent || '').trim().startsWith(title));
+  const sectionCount = title => {
+    const section = sectionFor(title);
+    assert.ok(section, `the panel should render a "${title}" group`);
+    return Number((section.querySelector('h3 em')?.textContent || '').trim());
+  };
+  assert.strictEqual(sectionCount('Unused packages (review)'), 2, 'the review count counts candidates only: cupertino_icons and unused_dep');
+  assert.strictEqual(sectionCount('CLI and generator tools'), 1, 'the CLI tool gets its own group');
+  assert.strictEqual(sectionCount('Configured packages (safe to keep)'), 2, 'both configured packages get their own group');
+  assert.ok(!sectionFor('Unused packages (review)').innerHTML.includes('Safe to keep'), 'a configured package is not rendered as a candidate');
+
   console.log('✅ Unused packages smart detection & UI DOM rendering test passed');
 })().catch(error => {
   console.error(error);

@@ -62,6 +62,13 @@
             const otherFindings = findings.filter(finding => !knownKinds.includes(finding.kind));
             // Only a file the scan judged safe may be offered for deletion.
             const deletableFiles = unusedFiles.filter(file => file.safeToDelete);
+            // The panel asks for a decision on real candidates only. A package
+            // with no Dart import but a pubspec section, a <name>.yaml or an
+            // analysis_options entry is already configured, and a known CLI
+            // tool is doing its job, so neither belongs in the review count.
+            const packageCandidates = unusedPackages.filter(pkg => pkg.usageType !== 'config' && pkg.usageType !== 'tool');
+            const packageTools = unusedPackages.filter(pkg => pkg.usageType === 'tool');
+            const packageConfigured = unusedPackages.filter(pkg => pkg.usageType === 'config');
 
             summary.innerHTML = `
                 <span><strong>${unusedFiles.length}</strong> unused files</span>
@@ -69,7 +76,7 @@
                 <span><strong>${unusedDeclarations.length}</strong> unused declarations</span>
                 <span><strong>${ignoredResults.length}</strong> ignored results</span>
                 <span><strong>${commentedFindings.length}</strong> commented blocks (${commentedLineCount} lines)</span>
-                <span><strong>${unusedPackages.length}</strong> packages to review</span>`;
+                <span><strong>${packageCandidates.length}</strong> package candidates</span>`;
             status.textContent = report.analyzerError
                 ? `Static checks completed, but Dart Analyzer reported: ${report.analyzerError}`
                 : 'Code cleanup scan complete. Review findings before changing code.';
@@ -82,7 +89,7 @@
                 ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-files" type="button">Remove All (${deletableFiles.length})</button>`
                 : '';
 
-            const packagesBanner = unusedPackages.length > 0
+            const packagesBanner = packageCandidates.length > 0
                 ? `<div class="cleanup-advisory-callout">
                     <span class="cleanup-callout-icon">ℹ️</span>
                     <div class="cleanup-callout-text">
@@ -114,7 +121,9 @@
                 this.cleanupGroup('Unused declarations', unusedDeclarations.map(finding => this.findingRow(finding, this.declarationHint(finding))), '', analyzerBanner),
                 this.cleanupGroup('Ignored return values (the call still runs)', ignoredResults.map(finding => this.findingRow(finding)), '', ignoredResultBanner),
                 this.cleanupGroup('Commented-out code', commentedFindings.map(finding => this.commentedCodeRow(finding)), bulkCommentedAction),
-                this.cleanupGroup('Unused packages (review)', unusedPackages.map(pkg => this.packageRow(pkg)), '', packagesBanner)
+                this.cleanupGroup('Unused packages (review)', packageCandidates.map(pkg => this.packageRow(pkg)), '', packagesBanner),
+                this.cleanupGroup('CLI and generator tools', packageTools.map(pkg => this.packageRow(pkg))),
+                this.cleanupGroup('Configured packages (safe to keep)', packageConfigured.map(pkg => this.packageRow(pkg)))
             ];
             if (otherFindings.length) {
                 groups.push(this.cleanupGroup('Other analyzer findings', otherFindings.map(finding => this.findingRow(finding)), ''));
