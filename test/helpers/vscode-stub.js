@@ -12,13 +12,16 @@ const os = require('os');
 const path = require('path');
 const Module = require('module');
 
-function makeDocument(filePath, content, positionClass, rangeClass, uri) {
+function makeDocument(filePath, content, positionClass, rangeClass, uri, isDirty = true) {
   let text = String(content);
   const lines = () => text.split(/\r?\n/);
   return {
     uri: uri(filePath),
     fileName: filePath,
-    isDirty: true,
+    isDirty,
+    setDirty: (next) => {
+      isDirty = Boolean(next);
+    },
     getText: () => text,
     setText: (next) => {
       text = String(next);
@@ -52,6 +55,16 @@ function makeDocument(filePath, content, positionClass, rangeClass, uri) {
  * @param {Record<string,string>} [options.documents] path -> live editor content
  * @param {string[]} [options.workspaceFolders] workspace folder paths
  */
+function offsetOf(text, position) {
+  let offset = 0;
+  for (let line = 0; line < position.line; line += 1) {
+    const newline = text.indexOf('\n', offset);
+    if (newline === -1) return -1;
+    offset = newline + 1;
+  }
+  return offset + position.character;
+}
+
 function installVscodeStub(options = {}) {
   const state = {
     warningAnswers: [...(options.warningAnswers || [])],
@@ -72,9 +85,16 @@ function installVscodeStub(options = {}) {
     }
   }
   class Range {
-    constructor(start, end) {
-      this.start = start;
-      this.end = end;
+    // VS Code accepts both new Range(position, position) and
+    // new Range(startLine, startChar, endLine, endChar).
+    constructor(start, end, endLine, endChar) {
+      if (typeof start === 'number' && typeof end === 'number') {
+        this.start = new Position(start, end);
+        this.end = new Position(endLine, endChar);
+      } else {
+        this.start = start;
+        this.end = end;
+      }
     }
   }
   class WorkspaceEdit {
@@ -101,27 +121,66 @@ function installVscodeStub(options = {}) {
   );
 
   const stub = {
-    Uri: { file: uri, joinPath: (base, ...rest) => uri(path.join(base.fsPath || base, ...rest)) },
+    Uri: {
+      file: uri,
+      joinPath: (base, ...rest) => uri(path.join(base.fsPath || base, ...rest)),
+      parse: (value) => uri(String(value).replace(/^file:\/\//, ''))
+    },
     Position,
     Range,
     Selection: Range,
     WorkspaceEdit,
     ViewColumn: { One: 1 },
+    CodeActionKind: { QuickFix: 'quickfix', Refactor: 'refactor' },
+    CodeAction: class CodeAction {
+      constructor(title, kind) {
+        this.title = title;
+        this.kind = kind;
+      }
+    },
+    Diagnostic: class Diagnostic {
+      constructor(range, message, severity) {
+        this.range = range;
+        this.message = message;
+        this.severity = severity;
+      }
+    },
+    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+    ProgressLocation: { Notification: 15 },
+    languages: {
+      createDiagnosticCollection: () => ({
+        set: () => undefined,
+        clear: () => undefined,
+        dispose: () => undefined
+      }),
+      registerCodeActionsProvider: () => ({ dispose: () => undefined })
+    },
     workspace: {
       workspaceFolders: (options.workspaceFolders || []).map(folder => ({ uri: uri(folder) })),
+      getWorkspaceFolder: () => undefined,
+      onDidSaveTextDocument: () => ({ dispose: () => undefined }),
+      onDidOpenTextDocument: () => ({ dispose: () => undefined }),
       textDocuments: options.textDocuments || [],
       applyEdit: async (edit) => {
         state.appliedEdits.push(edit);
         // Model VS Code applying the edit to the buffer and saving it, so later
         // reads from disk see the same content the editor holds.
         for (const change of edit.edits || []) {
-          if (change.kind === 'replace' && change.uri && change.uri.fsPath) {
-            fs.writeFileSync(change.uri.fsPath, change.text);
-            documentsByPath.set(path.resolve(change.uri.fsPath), change.text);
-            for (const document of options.textDocuments || []) {
-              if (document && document.uri && path.resolve(document.uri.fsPath) === path.resolve(change.uri.fsPath)) {
-                if (typeof document.setText === 'function') document.setText(change.text);
-              }
+          if (change.kind !== 'replace' || !change.uri || !change.uri.fsPath) continue;
+          const filePath = change.uri.fsPath;
+          const before = fs.existsSync(filePath)
+            ? fs.readFileSync(filePath, 'utf8')
+            : (documentsByPath.get(path.resolve(filePath)) || '');
+          const start = offsetOf(before, change.range.start);
+          const end = offsetOf(before, change.range.end);
+          const after = start < 0 || end < start
+            ? change.text
+            : before.slice(0, start) + change.text + before.slice(end);
+          fs.writeFileSync(filePath, after);
+          documentsByPath.set(path.resolve(filePath), after);
+          for (const document of options.textDocuments || []) {
+            if (document && document.uri && path.resolve(document.uri.fsPath) === path.resolve(filePath)) {
+              if (typeof document.setText === 'function') document.setText(after);
             }
           }
         }
@@ -164,6 +223,13 @@ function installVscodeStub(options = {}) {
         state.statuses.push(message);
       },
       showQuickPick: async () => undefined,
+      createOutputChannel: () => ({
+        clear: () => undefined,
+        appendLine: () => undefined,
+        show: () => undefined,
+        dispose: () => undefined
+      }),
+      withProgress: async (_options, task) => task({ report: () => undefined }),
       showTextDocument: async (document) => ({
         document,
         selection: undefined,
@@ -171,7 +237,8 @@ function installVscodeStub(options = {}) {
       })
     },
     commands: {
-      executeCommand: async () => undefined
+      executeCommand: async () => undefined,
+      registerCommand: () => ({ dispose: () => undefined })
     }
   };
 
@@ -190,7 +257,7 @@ function installVscodeStub(options = {}) {
   return {
     stub,
     state,
-    makeDocument: (filePath, content) => makeDocument(filePath, content, Position, Range, uri)
+    makeDocument: (filePath, content, isDirty = true) => makeDocument(filePath, content, Position, Range, uri, isDirty)
   };
 }
 
