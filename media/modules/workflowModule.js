@@ -307,12 +307,20 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         const renderImportFiles = files => {
             if (!importFileSelect) return;
             importFileSelect.textContent = '';
+            // Starts empty: the picker is for loading another file's settings on
+            // demand, not a label for what is already loaded. The status line
+            // below says which file the current values came from.
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Choose a workflow file…';
+            importFileSelect.append(placeholder);
             files.forEach(file => {
                 const option = document.createElement('option');
                 option.value = file.name;
                 option.textContent = file.matched ? `${file.name} — Air Flutter` : file.name;
                 importFileSelect.append(option);
             });
+            importFileSelect.value = '';
             if (importPickerField) importPickerField.hidden = files.length < 2;
         };
 
@@ -369,7 +377,6 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 setImportSource(['No workflow in .github/workflows yet — the form starts from defaults.']);
             }
             if (importField) importField.dataset.state = state;
-            if (importFileSelect && file) importFileSelect.value = file;
 
             const warnings = resolved.warnings || [];
             if (importWarnings) {
@@ -480,10 +487,38 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
         this._applyWorkflowImport = applyImport;
 
         if (importFileSelect) {
-            importFileSelect.addEventListener('change', () => this.requestWorkflowImport(importFileSelect.value));
+            importFileSelect.addEventListener('change', () => {
+                const chosen = importFileSelect.value;
+                if (!chosen) {
+                    // Clearing means "nothing is being imported". The form keeps the
+                    // values it already has and says so, rather than silently
+                    // pretending the file was unloaded.
+                    importState.file = null;
+                    if (importBadge) importBadge.textContent = 'None selected';
+                    if (importField) importField.dataset.state = 'idle';
+                    if (importStatus) {
+                        importStatus.textContent = 'No workflow selected. The form keeps the values it has; generation still targets the file name it derives (or the one typed above).';
+                    }
+                    if (importWarnings) {
+                        importWarnings.textContent = '';
+                        importWarnings.hidden = true;
+                    }
+                    return;
+                }
+                this.requestWorkflowImport(chosen);
+            });
         }
         if (importReloadBtn) {
-            importReloadBtn.addEventListener('click', () => this.requestWorkflowImport(importFileSelect?.value || importState.file));
+            importReloadBtn.addEventListener('click', () => {
+                const chosen = importFileSelect?.value;
+                if (!chosen) {
+                    if (importStatus) {
+                        importStatus.textContent = 'Pick a workflow file first, then reload its settings.';
+                    }
+                    return;
+                }
+                this.requestWorkflowImport(chosen);
+            });
         }
         document.getElementById('workflowProjectPathInput')?.addEventListener('change', () => {
             this.requestWorkflowImport();
@@ -667,6 +702,31 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             });
         }
 
+        // Mirrors WorkflowGenerator.normalizeWorkflowFileName so an invalid name is
+        // refused in the panel before anything is sent. The host validates again.
+        const workflowFileNameError = raw => {
+            const value = (raw || '').trim();
+            if (!value) return '';
+            if (/[\\/]/.test(value)) return 'A workflow file name cannot contain a path separator. It is always written inside .github/workflows/.';
+            if (value === '.' || value === '..' || value.startsWith('.')) return 'A workflow file name cannot start with a dot.';
+            if (/^[A-Za-z]:/.test(value)) return 'A workflow file name cannot be an absolute path.';
+            if (/[\u0000-\u001f<>:"|?*]/.test(value)) return 'That character is not allowed in a file name.';
+            const bare = value.replace(/\.ya?ml$/i, '');
+            if (!bare) return 'Add a name before the .yml extension.';
+            if (bare.includes('.')) return 'Use a plain name such as build_release.yml; only the .yml extension is allowed.';
+            return '';
+        };
+        const fileNameInput = document.getElementById('workflowFileNameInput');
+        const fileNameError = document.getElementById('workflowFileNameError');
+        const showFileNameError = message => {
+            if (!fileNameError) return;
+            fileNameError.textContent = message;
+            fileNameError.hidden = !message;
+        };
+        if (fileNameInput) {
+            fileNameInput.addEventListener('input', () => showFileNameError(workflowFileNameError(fileNameInput.value)));
+        }
+
         if (submitBtn) {
             submitBtn.addEventListener('click', () => {
                 const projectPath = document.getElementById('workflowProjectPathInput')?.value?.trim();
@@ -799,9 +859,19 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 const qualityFatalWarnings = document.getElementById('workflowQualityFatalWarnings')?.checked ?? true;
                 const qualityUploadCoverage = document.getElementById('workflowQualityUploadCoverage')?.checked ?? false;
 
+                const rawFileName = document.getElementById('workflowFileNameInput')?.value?.trim() || '';
+                const fileNameProblem = workflowFileNameError(rawFileName);
+                if (fileNameProblem) {
+                    showFileNameError(fileNameProblem);
+                    document.getElementById('workflowFileNameInput')?.focus();
+                    return;
+                }
+                showFileNameError('');
+
                 this.sendMessage('generateWorkflow', {
                     projectPath,
                     branch,
+                    workflowFileName: rawFileName || undefined,
                     triggerOnPush,
                     triggerOnPr,
                     triggerManual,

@@ -113,6 +113,26 @@
     margin-top: -3px;
 }
 
+/* Optional marker and inline validation message for the workflow file name. */
+.modal-field .field-optional {
+    margin-left: 4px;
+    font-size: 10px;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--muted);
+}
+
+.modal-field .field-error {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--danger, #E5484D);
+}
+
+.modal-field .field-error[hidden] {
+    display: none;
+}
+
 .modal-field input[type="text"],
 .modal-field input[type="number"],
 .modal-field select {
@@ -234,6 +254,9 @@
 
 .workflow-import .path-picker-row select {
     flex: 1;
+    /* A long option label must shrink the select, not push the reload button out
+       of the card. */
+    min-width: 0;
 }
 
 .workflow-import-source {

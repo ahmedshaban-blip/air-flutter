@@ -45,6 +45,13 @@ export function getWorkflowModalHtml(): string {
                     </div>
 
                     <div class="modal-field">
+                        <label>Workflow file name <span class="field-optional">optional</span></label>
+                        <input type="text" id="workflowFileNameInput" placeholder="build_release.yml" autocomplete="off" spellcheck="false" />
+                        <span class="field-error" id="workflowFileNameError" role="alert" hidden></span>
+                        <span class="field-desc" id="workflowFileNameHint">Leave empty to keep the default name for this target. A name you type writes its own file and leaves the default file alone; it always ends in .yml and is written inside .github/workflows/.</span>
+                    </div>
+
+                    <div class="modal-field">
                         <label>Triggers</label>
                         <div class="modal-options-grid">
                             <label class="modal-option-card">

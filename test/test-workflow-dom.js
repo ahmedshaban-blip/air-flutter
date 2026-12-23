@@ -129,10 +129,13 @@ workflow.applyWorkflowImport({
 assert.strictEqual(byId('workflowImportField').dataset.state, 'partial');
 assert.strictEqual(byId('workflowImportBadge').textContent, 'Partial');
 assert.strictEqual(byId('workflowImportPickerField').hidden, false);
-assert.strictEqual(byId('workflowImportFileSelect').value, 'ci.yml');
-assert.strictEqual(byId('workflowImportFileSelect').options.length, 2);
-assert.strictEqual(byId('workflowImportFileSelect').options[0].textContent, 'build_android.yml — Air Flutter');
-assert.strictEqual(byId('workflowImportFileSelect').options[1].textContent, 'ci.yml');
+// The picker starts empty on purpose: it loads another file's settings on
+// demand and is not a label for what is already loaded.
+assert.strictEqual(byId('workflowImportFileSelect').value, '');
+assert.strictEqual(byId('workflowImportFileSelect').options.length, 3);
+assert.match(byId('workflowImportFileSelect').options[0].textContent, /Choose a workflow file/);
+assert.strictEqual(byId('workflowImportFileSelect').options[1].textContent, 'build_android.yml — Air Flutter');
+assert.strictEqual(byId('workflowImportFileSelect').options[2].textContent, 'ci.yml');
 assert.strictEqual(byId('workflowImportWarnings').hidden, false);
 assert.strictEqual(byId('workflowImportWarnings').children.length, 1);
 assert.match(byId('workflowImportStatus').textContent, /ci\.yml/);
@@ -472,5 +475,77 @@ workflow.applyWorkflowImport({
     warnings: []
 });
 assert.strictEqual(window.document.querySelector('input[name="workflowDesktopPackageFormat"]:checked').value, 'pkg');
+
+// --- Workflow file name ---------------------------------------------------
+// Empty: the payload leaves the name out, so the generator keeps its default.
+byId('workflowFileNameInput').value = '';
+byId('workflowProjectPathInput').value = 'C:\\fixture';
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const emptyNamePayload = messages.filter(message => message.command === 'generateWorkflow').at(-1).payload;
+assert.strictEqual(emptyNamePayload.workflowFileName, undefined, 'an empty name sends no name');
+assert.strictEqual(byId('workflowFileNameError').hidden, true, 'no error for an empty name');
+
+// Typed: the name is sent as typed and the extension is not forced here (the
+// domain does that), so the field keeps exactly what the user typed.
+byId('workflowFileNameInput').value = 'release';
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(
+    messages.filter(message => message.command === 'generateWorkflow').at(-1).payload.workflowFileName,
+    'release',
+    'a typed name is sent'
+);
+
+// Invalid: nothing is sent and the panel says why.
+const before = messages.filter(message => message.command === 'generateWorkflow').length;
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('workflowFileNameInput').value = 'android/build.yml';
+byId('workflowFileNameInput').dispatchEvent(new window.Event('input', { bubbles: true }));
+assert.strictEqual(byId('workflowFileNameError').hidden, false, 'the error shows as soon as the name is typed');
+assert.match(byId('workflowFileNameError').textContent, /path separator/);
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(
+    messages.filter(message => message.command === 'generateWorkflow').length,
+    before,
+    'an invalid name sends nothing at all'
+);
+byId('workflowFileNameInput').value = 'release.yml';
+byId('workflowFileNameInput').dispatchEvent(new window.Event('input', { bubbles: true }));
+assert.strictEqual(byId('workflowFileNameError').hidden, true, 'a valid name clears the error');
+
+// --- Import picker starts empty and clearing says what happens ------------
+workflow.applyWorkflowImport({
+    status: 'imported',
+    matched: true,
+    file: 'build_android.yml',
+    files: [{ name: 'build_android.yml', matched: true }, { name: 'build_web.yml', matched: true }],
+    settings: { branch: 'main' },
+    warnings: []
+});
+const select = byId('workflowImportFileSelect');
+assert.strictEqual(select.value, '', 'the picker does not preselect the imported file');
+assert.strictEqual(select.options[0].value, '', 'the first option is the empty choice');
+assert.match(select.options[0].textContent, /Choose a workflow file/);
+assert.match(byId('workflowImportStatus').textContent, /build_android\.yml/, 'the status line still names the file the values came from');
+
+const importMessagesBefore = messages.filter(message => message.command === 'importWorkflowSettings').length;
+select.value = '';
+change(select);
+assert.strictEqual(
+    messages.filter(message => message.command === 'importWorkflowSettings').length,
+    importMessagesBefore,
+    'clearing the picker does not request an import'
+);
+assert.match(byId('workflowImportStatus').textContent, /keeps the values it has/, 'clearing says the form keeps its values');
+assert.strictEqual(byId('workflowImportBadge').textContent, 'None selected');
+
+select.value = 'build_web.yml';
+change(select);
+assert.strictEqual(
+    messages.filter(message => message.command === 'importWorkflowSettings').at(-1).payload.fileName,
+    'build_web.yml',
+    'picking a file still imports its settings'
+);
 
 console.log('Workflow troubleshooting DOM tests passed.');

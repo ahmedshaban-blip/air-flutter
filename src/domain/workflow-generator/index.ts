@@ -1661,6 +1661,12 @@ android {
     }
 
     const platform = this.getPlatform(options)
+    // Refuse an invalid name before touching the project, so a bad name never
+    // leaves a half-configured run behind.
+    const nameCheck = this.normalizeWorkflowFileName(options.workflowFileName)
+    if (!nameCheck.ok) {
+      throw new Error(nameCheck.error)
+    }
     const androidTools = platform === 'android'
       ? this.getAndroidToolsConfig(options)
       : { usePreinstalledNdk: false, installAndroidTools: false, ndkVersion: undefined, cmakeVersion: undefined }
@@ -1721,15 +1727,56 @@ android {
     return { workflowPath: workflowPaths[0], workflowPaths, secretsGuidePath, androidBuildFilePath }
   }
 
+  /**
+   * Validates a user-supplied workflow file name.
+   *
+   * Empty means "use the default name", which is what every caller did before the
+   * field existed. A supplied name is reduced to a bare file name ending in .yml:
+   * a path separator, a parent reference, an absolute path or a hidden file is
+   * refused rather than silently rewritten, because writing outside
+   * .github/workflows/ would put a file somewhere the user did not ask for.
+   */
+  public static normalizeWorkflowFileName(raw?: string): { ok: boolean; fileName?: string; error?: string } {
+    const trimmed = (raw || '').trim()
+    if (!trimmed) return { ok: true, fileName: undefined }
+    if (/[\\/]/.test(trimmed)) {
+      return { ok: false, error: 'The workflow file name cannot contain a path separator. It is always written inside .github/workflows/.' }
+    }
+    if (trimmed === '.' || trimmed === '..' || trimmed.startsWith('.')) {
+      return { ok: false, error: 'The workflow file name cannot start with a dot.' }
+    }
+    if (/^[A-Za-z]:/.test(trimmed)) {
+      return { ok: false, error: 'The workflow file name cannot be an absolute path.' }
+    }
+    if (/[\u0000-\u001f<>:"|?*]/.test(trimmed)) {
+      return { ok: false, error: 'The workflow file name contains a character that is not allowed in a file name.' }
+    }
+    const withoutExtension = trimmed.replace(/\.ya?ml$/i, '')
+    if (!withoutExtension) {
+      return { ok: false, error: 'The workflow file name needs a name before the .yml extension.' }
+    }
+    if (withoutExtension.includes('.')) {
+      return { ok: false, error: 'Use a plain name such as build_release.yml; only the .yml extension is allowed.' }
+    }
+    return { ok: true, fileName: `${withoutExtension}.yml` }
+  }
+
   /** File names the generator writes for the given options (one file, or two when split). */
   public static getWorkflowFileNames(options: WorkflowOptions): string[] {
     const platform = options.platform || 'android'
+    const custom = this.normalizeWorkflowFileName(options.workflowFileName)
+    if (!custom.ok) {
+      throw new Error(custom.error)
+    }
+    // A typed name is one file, whatever the layout: a user asking for
+    // release.yml does not expect a second file beside it.
+    if (custom.fileName) return [custom.fileName]
     if (platform !== 'android') {
-      return [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
+      return [this.getDefaultWorkflowFileName(options.buildTarget, platform)]
     }
     return options.buildTarget === 'both' && options.workflowLayout === 'separate'
       ? ['build_apk.yml', 'build_android.yml']
-      : [options.workflowFileName || this.getDefaultWorkflowFileName(options.buildTarget, platform)]
+      : [this.getDefaultWorkflowFileName(options.buildTarget, platform)]
   }
 
   private static getDefaultWorkflowFileName(
