@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { backupBeforeWrite } from '../../infra/fs-backup';
 
@@ -616,6 +617,20 @@ export class AppIdentityStudio {
       if (fs.existsSync(path.join(projectPath, cppRel))) {
         push('windows', cppRel, 'displayName', AppIdentityStudio.readRel(projectPath, cppRel, c => AppIdentityStudio.extractCppWindowTitle(c) || '') || '', request.displayName);
       }
+      // The executable is named by CMake, not by the resource file: the shortcut
+      // and the install folder follow BINARY_NAME, so a rename that stops at
+      // Runner.rc ships an app still called the old name on disk.
+      const cmakeRel = 'windows/CMakeLists.txt';
+      if (fs.existsSync(path.join(projectPath, cmakeRel))) {
+        const before = AppIdentityStudio.readRel(projectPath, cmakeRel, c => AppIdentityStudio.extractCMakeProjectName(c) || '') || '';
+        push('windows', cmakeRel, 'displayName', before, AppIdentityStudio.sanitizeCMakeName(request.displayName));
+      }
+      // A generated Windows workflow derives APP_NAME from pubspec and APP_EXE
+      // from APP_NAME, so it would package the old executable under the old name.
+      for (const workflowRel of AppIdentityStudio.windowsWorkflowFiles(projectPath)) {
+        const before = AppIdentityStudio.readRel(projectPath, workflowRel, c => AppIdentityStudio.extractWorkflowAppName(c) || '') || '';
+        push('windows', workflowRel, 'displayName', before, request.displayName);
+      }
     }
 
     if (selected.has('linux')) {
@@ -666,6 +681,14 @@ export class AppIdentityStudio {
 
     const edits = AppIdentityStudio.plan(request, result.warnings);
     const { projectPath } = request;
+    if (request.displayName && request.platforms.includes('windows')) {
+      // The executable name is not the display name: CMake cannot carry spaces.
+      // Say what will land on disk so the shortcut and install folder are no
+      // surprise after the rename.
+      result.warnings.push(
+        `Windows: the executable will be ${AppIdentityStudio.sanitizeCMakeName(request.displayName)}.exe.`
+      );
+    }
 
     // Group edits by file so we read/write each file once.
     const byFile = new Map<string, PlannedEdit[]>();
@@ -735,8 +758,11 @@ export class AppIdentityStudio {
           fileEdits.forEach(edit => result.skipped.push(edit));
           continue;
         }
-        const backup = await backupBeforeWrite(full);
-        if (backup) result.backups.push(path.relative(projectPath, backup).replace(/\\/g, '/'));
+        const backup = await backupBeforeWrite(full, { directory: AppIdentityStudio.backupDirectory() });
+        if (backup) {
+          const relative = path.relative(projectPath, backup).replace(/\\/g, '/');
+          result.backups.push(relative.startsWith('..') || path.isAbsolute(relative) ? backup : relative);
+        }
         await fs.promises.writeFile(full, next, 'utf8');
         written.push(full);
         fileEdits.forEach(edit => result.applied.push(edit));
@@ -809,8 +835,14 @@ export class AppIdentityStudio {
     if (relativePath.endsWith('main.cpp')) {
       return content.replace(/window\.Create\(\s*L"[^"]*"/, `window.Create(L"${AppIdentityStudio.escapeCpp(edit.after)}"`);
     }
+    if (relativePath.endsWith('windows/CMakeLists.txt')) {
+      return AppIdentityStudio.setWindowsCMakeNames(content, edit.after);
+    }
     if (relativePath.endsWith('CMakeLists.txt')) {
       return content.replace(/(set\s*\(\s*APPLICATION_ID\s+")[^"]*(")/, `$1${edit.after}$2`);
+    }
+    if (relativePath.endsWith('.yml') || relativePath.endsWith('.yaml')) {
+      return AppIdentityStudio.setWorkflowAppNames(content, edit.after, AppIdentityStudio.sanitizeCMakeName(edit.after));
     }
     if (relativePath.endsWith('my_application.cc')) {
       let out = content.replace(/(gtk_window_set_title\s*\(\s*window\s*,\s*")[^"]*(")/, `$1${AppIdentityStudio.escapeC(edit.after)}$2`);
@@ -824,6 +856,131 @@ export class AppIdentityStudio {
       return AppIdentityStudio.setHtmlTitle(content, edit.after);
     }
     return content;
+  }
+
+  // --- Windows executable and CI naming -----------------------------------
+
+  /** Backups go outside the project: a rename must not litter the repository. */
+  public static backupDirectory(): string {
+    return path.join(os.tmpdir(), 'air-flutter-backups');
+  }
+
+  /**
+   * The name CMake can carry: lowercase letters, digits and underscores, never
+   * starting with a digit, because it becomes a target name. This is also the
+   * executable's name, so the user is told what it will be.
+   */
+  public static sanitizeCMakeName(displayName: string): string {
+    let name = (displayName || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (!name) name = 'app';
+    if (/^[0-9]/.test(name)) name = `app_${name}`;
+    return name;
+  }
+
+  /** The `project(...)` name in a CMakeLists. */
+  public static extractCMakeProjectName(content: string): string | undefined {
+    const match = content.match(/^\s*project\s*\(\s*([A-Za-z0-9_]+)/m);
+    return match ? match[1] : undefined;
+  }
+
+  /** The `set(BINARY_NAME "...")` value in a Windows CMakeLists. */
+  public static extractBinaryName(content: string): string | undefined {
+    const match = content.match(/^\s*set\s*\(\s*BINARY_NAME\s+"([^"]*)"/m);
+    return match ? match[1] : undefined;
+  }
+
+  /** Rewrites `project(<name>)` and `set(BINARY_NAME "<name>")` together. */
+  public static setWindowsCMakeNames(content: string, cmakeName: string): string {
+    const name = AppIdentityStudio.sanitizeCMakeName(cmakeName);
+    let out = content.replace(/^(\s*project\s*\(\s*)[A-Za-z0-9_]+/m, (_match, head: string) => `${head}${name}`);
+    out = out.replace(/^(\s*set\s*\(\s*BINARY_NAME\s+")[^"]*(")/m, (_match, head: string, tail: string) => `${head}${name}${tail}`);
+    return out;
+  }
+
+  /**
+   * Workflows that package the Windows executable. They set APP_EXE, which the
+   * release-only workflows never do, so the release naming script is not
+   * touched by a rename.
+   */
+  public static windowsWorkflowFiles(projectPath: string): string[] {
+    const directory = path.join(projectPath, '.github', 'workflows');
+    let entries: string[] = [];
+    try {
+      entries = fs.readdirSync(directory);
+    } catch {
+      return [];
+    }
+    return entries
+      .filter(name => /\.ya?ml$/i.test(name))
+      .map(name => `.github/workflows/${name}`)
+      .filter(rel => {
+        const content = AppIdentityStudio.readRel(projectPath, rel, c => c);
+        return Boolean(content && content.includes('APP_EXE'));
+      });
+  }
+
+  /** The app name a Windows workflow currently uses, for the preview. */
+  public static extractWorkflowAppName(content: string): string | undefined {
+    const powershell = content.match(/^\s*\$env:APP_NAME\s*=\s*(?:'([^']*)'|"([^"]*)"|(\S+))/m);
+    if (powershell) return powershell[1] ?? powershell[2] ?? powershell[3];
+    const yaml = content.match(/^\s*APP_NAME:\s*(.+)$/m);
+    if (yaml) return yaml[1].trim().replace(/^['"]|['"]$/g, '');
+    const shell = content.match(/^\s*APP_NAME="?([^"\n]*)"?$/m);
+    return shell ? shell[1] : undefined;
+  }
+
+  /**
+   * Sets APP_NAME to the display name and APP_EXE to the executable CMake will
+   * build, instead of deriving the executable from the pubspec package name.
+   * Handles the PowerShell block the workflow generator writes, the YAML `env:`
+   * form, and a plain shell assignment.
+   */
+  public static setWorkflowAppNames(content: string, displayName: string, cmakeName: string): string {
+    const escaped = (displayName || '').replace(/'/g, "''");
+    const exe = `${AppIdentityStudio.sanitizeCMakeName(cmakeName)}.exe`;
+    let out = content;
+    let touched = false;
+
+    out = out.replace(/^(\s*)\$env:APP_NAME\s*=.*$/gm, (_match, indent: string) => {
+      touched = true;
+      return `${indent}$env:APP_NAME = '${escaped}'`;
+    });
+    out = out.replace(/^(\s*)\$env:APP_EXE\s*=.*$/gm, (_match, indent: string) => {
+      touched = true;
+      return `${indent}$env:APP_EXE = '${exe}'`;
+    });
+    if (touched) {
+      // The pubspec read only existed to fill APP_NAME; it is dead now and its
+      // throw would fail a build for a package name nothing uses any more.
+      out = out.replace(/^\s*\$nameMatch\s*=\s*Select-String.*$/gm, '');
+      out = out.replace(/^\s*if\s*\(\s*-not\s*\$nameMatch\s*\)\s*\{\s*throw[^\n]*$/gm, '');
+      return out.replace(/\n{3,}/g, '\n\n');
+    }
+
+    out = out.replace(/^(\s*)APP_NAME:\s*.*$/gm, (_match, indent: string) => {
+      touched = true;
+      return `${indent}APP_NAME: '${escaped}'`;
+    });
+    out = out.replace(/^(\s*)APP_EXE:\s*.*$/gm, (_match, indent: string) => {
+      touched = true;
+      return `${indent}APP_EXE: '${exe}'`;
+    });
+    if (touched) return out;
+
+    out = out.replace(/^(\s*)APP_NAME=.*$/gm, (_match, indent: string) => {
+      touched = true;
+      return `${indent}APP_NAME="${displayName}"`;
+    });
+    out = out.replace(/^(\s*)APP_EXE=.*$/gm, (_match, indent: string) => {
+      return `${indent}APP_EXE="${exe}"`;
+    });
+    return out;
   }
 
   // --- writers (pure, exported for tests) ---------------------------------

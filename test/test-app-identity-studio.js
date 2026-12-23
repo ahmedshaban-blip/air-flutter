@@ -424,7 +424,11 @@ async function asyncChecks() {
     const root = mkProject();
     const result = await AppIdentityStudio.apply({ projectPath: root, platforms: ['android'], appId: 'com.example.backed' });
     assert.ok(result.backups.length >= 1, 'expected at least one backup');
-    assert.ok(fs.existsSync(path.join(root, result.backups[0])));
+    // A rename writes its copies outside the project, so a backup is reported as
+    // an absolute path there; an older in-project backup is still project-relative.
+    const backup = result.backups[0];
+    assert.ok(fs.existsSync(path.isAbsolute(backup) ? backup : path.join(root, backup)));
+    assert.ok(!backup.startsWith('android/'), 'the backup must not sit inside the project tree');
   });
 
   await okAsync('refuses an invalid bundle id before writing anything', async () => {

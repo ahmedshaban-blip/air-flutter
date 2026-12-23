@@ -78,3 +78,7 @@ adb-interface-vscode-0.2.1.vsix
 
 # Impeccable skill authoring artifacts (PRODUCT/DESIGN context, snapshots, local harnesses)
 /.impeccable/
+
+# Backups taken before an in-place edit. The App Identity rename writes its
+# copies outside the project; other tools still copy next to the file.
+*.airflutter-backup-*
