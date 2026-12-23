@@ -78,12 +78,25 @@ export class DeviceParser {
     return serial || serviceName;
   }
 
+  /**
+   * One entry per host, and the discovered endpoint wins.
+   *
+   * Android 11+ picks a random debugging port, so a remembered `host:5555` is
+   * usually stale. This used to let any `:5555` entry replace whatever was
+   * already found for that host, which is how a dead saved port ended up in
+   * front of the port the phone was actually advertising.
+   */
   public static mergeNetworkDevices(devices: NetworkDevice[]): NetworkDevice[] {
     const devicesByHost = new Map<string, NetworkDevice>();
     for (const device of devices) {
       const host = device.endpoint.substring(0, device.endpoint.lastIndexOf(':'));
       const existingDevice = devicesByHost.get(host);
-      if (!existingDevice || device.endpoint.endsWith(':5555')) {
+      if (!existingDevice) {
+        devicesByHost.set(host, device);
+        continue;
+      }
+      // Only a discovered (non-5555) endpoint may displace a remembered 5555.
+      if (existingDevice.endpoint.endsWith(':5555') && !device.endpoint.endsWith(':5555')) {
         devicesByHost.set(host, device);
       }
     }

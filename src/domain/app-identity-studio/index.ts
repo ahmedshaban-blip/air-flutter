@@ -33,6 +33,8 @@ export interface PlannedEdit {
   after: string;
   /** True when before === after; kept so the UI can show "unchanged". */
   noop: boolean;
+  /** Android only: the string resource the display name lives in, when the label is a @string reference. */
+  resource?: string;
 }
 
 export interface PlatformIdentity {
@@ -93,6 +95,14 @@ const ANDROID_RESERVED_WORDS = new Set([
   'try', 'void', 'volatile', 'while'
 ]);
 
+function readFileQuietly(full: string): string | undefined {
+  try {
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class AppIdentityStudio {
   // --- project + platform discovery ---------------------------------------
 
@@ -144,6 +154,15 @@ export class AppIdentityStudio {
       const identity = AppIdentityStudio.readPlatform(projectPath, platform, warnings);
       platforms.push(identity);
       if (identity.currentAppId) appIds.add(identity.currentAppId);
+      if (platform === 'android') {
+        // A flavors project ships more than one id; list them all so the user
+        // can see what a rename would touch instead of only the default.
+        const gradlePath = AppIdentityStudio.androidGradlePath(projectPath);
+        const gradle = gradlePath ? (readFileQuietly(gradlePath) || '') : '';
+        for (const id of AppIdentityStudio.extractApplicationIdOccurrences(gradle)) {
+          if (!id.startsWith('.')) appIds.add(id);
+        }
+      }
       if (identity.currentDisplayName) displayNames.add(identity.currentDisplayName);
     }
 
@@ -200,8 +219,14 @@ export class AppIdentityStudio {
         const appId = gradle ? AppIdentityStudio.extractApplicationId(gradle) : undefined;
         const namespace = gradle ? AppIdentityStudio.extractNamespace(gradle) : undefined;
         const label = manifest ? AppIdentityStudio.extractAndroidLabel(manifest) : undefined;
+        // Flutter's own template points the label at @string/app_name, so the
+        // launcher name lives in strings.xml, not in the manifest.
+        const labelResource = manifest ? AppIdentityStudio.extractAndroidLabelReference(manifest) : undefined;
+        const strings = labelResource ? read('android/app/src/main/res/values/strings.xml') : undefined;
+        const resolvedLabel = label ||
+          (labelResource && strings ? AppIdentityStudio.extractStringResource(strings, labelResource) : undefined);
         if (!gradlePath) warnings.push('android/app/build.gradle not found; Android applicationId cannot be detected.');
-        return { platform, available: true, files, currentAppId: appId, currentNamespace: namespace, currentDisplayName: label };
+        return { platform, available: true, files, currentAppId: appId, currentNamespace: namespace, currentDisplayName: resolvedLabel };
       }
       case 'ios': {
         const pbxproj = read('ios/Runner.xcodeproj/project.pbxproj');
@@ -273,11 +298,67 @@ export class AppIdentityStudio {
   // --- extractors (pure, exported for tests) ------------------------------
 
   public static extractApplicationId(content: string): string | undefined {
+    const preferred = AppIdentityStudio.extractDefaultApplicationId(content);
+    if (preferred) return preferred;
     const pattern = /applicationId\s*(?:=)?\s*["']([^"']+)["']/g;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(content)) !== null) {
       const candidate = match[1].trim();
       if (candidate) return candidate;
+    }
+    return undefined;
+  }
+
+  /**
+   * The application id the app ships as, i.e. the one in `defaultConfig`.
+   *
+   * A flavors project has one `applicationId` per flavor block; taking the first
+   * match in the file reported a flavor's id as the app id, and writing every
+   * match collapsed them into one.
+   */
+  public static extractDefaultApplicationId(content: string): string | undefined {
+    const defaultConfig = AppIdentityStudio.findBlock(content, 'defaultConfig');
+    if (defaultConfig) {
+      const scoped = content.slice(defaultConfig.start, defaultConfig.end + 1);
+      const match = scoped.match(/\bapplicationId\s*(?:=)?\s*["']([^"']+)["']/);
+      if (match && match[1].trim()) return match[1].trim();
+    }
+    const flavors = AppIdentityStudio.findBlock(content, 'productFlavors');
+    const pattern = /\bapplicationId\s*(?:=)?\s*["']([^"']+)["']/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(content)) !== null) {
+      if (flavors && match.index > flavors.start && match.index < flavors.end) continue;
+      const candidate = match[1].trim();
+      if (candidate) return candidate;
+    }
+    return undefined;
+  }
+
+  /** The `@string/name` a manifest label points at, when it points at one. */
+  public static extractAndroidLabelReference(manifest: string): string | undefined {
+    const application = manifest.match(/<application\b[^>]*>/i);
+    if (!application) return undefined;
+    const label = AppIdentityStudio.readXmlAttribute(application[0], 'android:label');
+    if (!label) return undefined;
+    const match = label.trim().match(/^@string\/([A-Za-z0-9_.]+)$/);
+    return match ? match[1] : undefined;
+  }
+
+  /** The first `keyword { ... }` block, with brace matching. */
+  private static findBlock(content: string, keyword: string): { start: number; end: number } | undefined {
+    const pattern = new RegExp(`\\b${keyword}\\s*\\{`);
+    const match = pattern.exec(content);
+    if (!match) return undefined;
+    const open = content.indexOf('{', match.index);
+    let depth = 0;
+    for (let index = open; index < content.length; index += 1) {
+      const character = content[index];
+      if (character === '{') {
+        depth += 1;
+      } else if (character === '}') {
+        depth -= 1;
+        if (depth === 0) return { start: open, end: index };
+      }
     }
     return undefined;
   }
@@ -440,7 +521,7 @@ export class AppIdentityStudio {
    * Builds the full list of edits without touching disk, so the UI can preview
    * every before/after pair and the host can decide to apply or not.
    */
-  public static plan(request: ApplyIdentityRequest): PlannedEdit[] {
+  public static plan(request: ApplyIdentityRequest, warnings: string[] = []): PlannedEdit[] {
     const { projectPath } = request;
     const selected = new Set(request.platforms);
     const edits: PlannedEdit[] = [];
@@ -455,27 +536,38 @@ export class AppIdentityStudio {
         push('android', gradleRel, 'appId', AppIdentityStudio.readRel(projectPath, gradleRel, c => AppIdentityStudio.extractApplicationId(c) || '') || '', request.appId);
       }
       const manifestRel = 'android/app/src/main/AndroidManifest.xml';
-      if (fs.existsSync(path.join(projectPath, manifestRel))) {
-        const manifest = AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || '';
-        const currentPackage = AppIdentityStudio.readXmlAttribute(manifest, 'package') || '';
+      const manifestExists = fs.existsSync(path.join(projectPath, manifestRel));
+      const manifestContent = manifestExists ? AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || '' : '';
+      if (manifestExists) {
+        const currentPackage = AppIdentityStudio.readXmlAttribute(manifestContent, 'package') || '';
         if (request.appId && currentPackage) {
           push('android', manifestRel, 'appId', currentPackage, request.appId);
         }
-        if (request.displayName) {
-          push('android', manifestRel, 'displayName', AppIdentityStudio.extractAndroidLabel(manifest) || '', request.displayName);
-        }
       }
-      // When the manifest points at @string/app_name, that resource is the
-      // real label; keep it in sync so the launcher does not show a stale name.
-      const manifestContent = fs.existsSync(path.join(projectPath, manifestRel))
-        ? AppIdentityStudio.readRel(projectPath, manifestRel, c => c) || ''
-        : '';
-      const usesStringRef = /android:label\s*=\s*["']@string\/app_name["']/.test(manifestContent);
+      // The launcher name lives where the manifest points: a literal label is
+      // the manifest's, a @string reference is the resource's. Writing a literal
+      // over the reference replaced the resource instead of updating it, which
+      // also broke every localized values-xx/strings.xml that shares it.
+      const labelReference = manifestContent ? AppIdentityStudio.extractAndroidLabelReference(manifestContent) : undefined;
       const stringsRel = 'android/app/src/main/res/values/strings.xml';
-      if (request.displayName && (usesStringRef || fs.existsSync(path.join(projectPath, stringsRel)))) {
-        if (fs.existsSync(path.join(projectPath, stringsRel))) {
-          push('android', stringsRel, 'displayName', AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '', request.displayName);
+      const stringsExists = fs.existsSync(path.join(projectPath, stringsRel));
+      if (request.displayName && labelReference) {
+        if (stringsExists) {
+          const before = AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, labelReference) || '') || '';
+          const edit = { platform: 'android' as IdentityPlatform, relativePath: stringsRel, kind: 'displayName' as const, before, after: request.displayName, noop: before === request.displayName, resource: labelReference };
+          edits.push(edit);
+        } else {
+          // No strings.xml to update: the reference would stay dangling, so say so
+          // instead of silently writing a literal the app never shows.
+          warnings.push(`The Android label points at @string/${labelReference} but ${stringsRel} does not exist; the label was left alone.`);
         }
+      } else if (request.displayName && manifestExists) {
+        push('android', manifestRel, 'displayName', AppIdentityStudio.extractAndroidLabel(manifestContent) || '', request.displayName);
+      } else if (request.displayName && stringsExists) {
+        // No manifest at all: keep app_name in step, which is what a launcher
+        // would read once the manifest is generated.
+        const before = AppIdentityStudio.readRel(projectPath, stringsRel, c => AppIdentityStudio.extractStringResource(c, 'app_name') || '') || '';
+        edits.push({ platform: 'android', relativePath: stringsRel, kind: 'displayName', before, after: request.displayName, noop: before === request.displayName, resource: 'app_name' });
       }
     }
 
@@ -572,7 +664,7 @@ export class AppIdentityStudio {
       }
     }
 
-    const edits = AppIdentityStudio.plan(request);
+    const edits = AppIdentityStudio.plan(request, result.warnings);
     const { projectPath } = request;
 
     // Group edits by file so we read/write each file once.
@@ -587,10 +679,54 @@ export class AppIdentityStudio {
       byFile.set(edit.relativePath, list);
     }
 
+    // A rename is one change, not one write per file: the contents are captured
+    // before the first write so a failure on the fifth file can put the first
+    // four back. Without this a half-applied identity left a project that built
+    // but shipped the wrong package name.
+    const snapshots = new Map<string, string>();
+    for (const rel of byFile.keys()) {
+      const full = path.join(projectPath, rel);
+      try {
+        snapshots.set(full, await fs.promises.readFile(full, 'utf8'));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        result.errors.push(`${rel}: ${message}`);
+        return result;
+      }
+    }
+
+    const written: string[] = [];
+    const moves: Array<{ from: string; to: string }> = [];
+    const rollback = async (): Promise<void> => {
+      for (const full of written.slice().reverse()) {
+        const original = snapshots.get(full);
+        if (typeof original === 'string') {
+          await fs.promises.writeFile(full, original, 'utf8').catch(() => undefined);
+        }
+      }
+      for (const move of moves.slice().reverse()) {
+        await fs.promises.mkdir(path.dirname(move.from), { recursive: true }).catch(() => undefined);
+        await fs.promises.rename(move.to, move.from).catch(() => undefined);
+      }
+    };
+
+    // The namespace has to stay in step with the Kotlin/Java source tree, so a
+    // namespace change means the sources move in the same transaction.
+    const gradleRel = AppIdentityStudio.relIfExists(projectPath, ['android/app/build.gradle', 'android/app/build.gradle.kts']);
+    const previousNamespace = gradleRel
+      ? AppIdentityStudio.extractNamespace(snapshots.get(path.join(projectPath, gradleRel)) || '')
+      : undefined;
+    const namespaceChanges = Boolean(
+      request.appId && previousNamespace && previousNamespace !== request.appId && request.platforms.includes('android')
+    );
+    const shouldMoveSources = Boolean(
+      request.appId && request.platforms.includes('android') && (namespaceChanges || request.renameAndroidSource)
+    );
+
     for (const [rel, fileEdits] of byFile) {
       const full = path.join(projectPath, rel);
       try {
-        const original = await fs.promises.readFile(full, 'utf8');
+        const original = snapshots.get(full) || '';
         let next = original;
         for (const edit of fileEdits) {
           next = AppIdentityStudio.applyEditToContent(next, edit, request.displayName);
@@ -602,21 +738,35 @@ export class AppIdentityStudio {
         const backup = await backupBeforeWrite(full);
         if (backup) result.backups.push(path.relative(projectPath, backup).replace(/\\/g, '/'));
         await fs.promises.writeFile(full, next, 'utf8');
+        written.push(full);
         fileEdits.forEach(edit => result.applied.push(edit));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         result.errors.push(`${rel}: ${message}`);
+        await rollback();
+        result.applied = [];
+        result.errors.push('The rename was rolled back: every file this run had written was restored from the copy taken before the first write.');
+        return result;
       }
     }
 
-    // Android source-package folder rename runs after config is written.
-    if (request.renameAndroidSource && request.appId && request.platforms.includes('android')) {
+    if (shouldMoveSources) {
       try {
-        const renamed = await AppIdentityStudio.renameAndroidSource(projectPath, request.appId);
+        const renamed = await AppIdentityStudio.renameAndroidSource(projectPath, request.appId!, (from, to) => {
+          moves.push({ from, to });
+        });
         result.renamedPaths.push(...renamed);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        result.warnings.push(`Android source rename skipped: ${message}`);
+        await rollback();
+        result.applied = [];
+        result.renamedPaths = [];
+        result.errors.push(
+          namespaceChanges
+            ? `The namespace cannot change without moving the Android sources, and moving them failed (${message}). Nothing was kept: the build scripts were restored and no source folder was moved.`
+            : `Android source rename failed (${message}). Nothing was kept.`
+        );
+        return result;
       }
     }
 
@@ -635,7 +785,7 @@ export class AppIdentityStudio {
       return AppIdentityStudio.setAndroidLabel(content, edit.after);
     }
     if (/(^|\/)strings\.xml$/.test(relativePath)) {
-      return AppIdentityStudio.setStringResource(content, 'app_name', edit.after);
+      return AppIdentityStudio.setStringResource(content, edit.resource || 'app_name', edit.after);
     }
     if (relativePath.endsWith('build.gradle') || relativePath.endsWith('build.gradle.kts')) {
       return AppIdentityStudio.setApplicationId(content, edit.after);
@@ -679,15 +829,50 @@ export class AppIdentityStudio {
   // --- writers (pure, exported for tests) ---------------------------------
 
   /**
-   * Rewrites both `namespace` and `applicationId` in a Groovy or Kotlin DSL
-   * build script. The two must stay in lockstep with the Kotlin/Java source
-   * package tree, so `namespace` is rewritten whenever it is present; an
-   * `applicationIdSuffix` is deliberately left alone (it is a flavor choice).
+   * Rewrites the app id in a Groovy or Kotlin DSL build script.
+   *
+   * Only the shipping `applicationId` (the `defaultConfig` one) changes. Each
+   * `productFlavors` block keeps its own id: a flavor id that extends the old
+   * app id (`com.acme.app.free`) is rebased onto the new one, and a flavor with
+   * an unrelated id (`com.partner.brand`) is left exactly as the user wrote it.
+   * The AGP `namespace` follows the app id, and the Kotlin/Java source tree has
+   * to follow the namespace — `apply` moves it.
    */
-  public static setApplicationId(content: string, value: string): string {
-    let next = content.replace(/(applicationId\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+  public static setApplicationId(content: string, value: string, previousAppId?: string): string {
+    const oldId = previousAppId || AppIdentityStudio.extractDefaultApplicationId(content) || '';
+    let next = content;
+
+    const defaultConfig = AppIdentityStudio.findBlock(next, 'defaultConfig');
+    if (defaultConfig) {
+      const scoped = next.slice(defaultConfig.start, defaultConfig.end + 1);
+      const updated = scoped.replace(/(\bapplicationId\s*(?:=)?\s*["'])[^"']*(["'])/, `$1${value}$2`);
+      if (updated !== scoped) {
+        next = next.slice(0, defaultConfig.start) + updated + next.slice(defaultConfig.end + 1);
+      }
+    } else {
+      // No defaultConfig block: the first applicationId is the app's own.
+      next = next.replace(/(\bapplicationId\s*(?:=)?\s*["'])[^"']*(["'])/, `$1${value}$2`);
+    }
+
     // `namespace` only — never touch `applicationIdSuffix` (different key).
     next = next.replace(/(\bnamespace\s*(?:=)?\s*["'])[^"']*(["'])/g, `$1${value}$2`);
+
+    const flavors = AppIdentityStudio.findBlock(next, 'productFlavors');
+    if (flavors && oldId) {
+      const scoped = next.slice(flavors.start, flavors.end + 1);
+      const rebased = scoped.replace(
+        /(\bapplicationId\s*(?:=)?\s*["'])([^"']*)(["'])/g,
+        (whole: string, prefix: string, current: string, suffix: string) => {
+          if (current === oldId) return `${prefix}${value}${suffix}`;
+          if (current.startsWith(`${oldId}.`)) return `${prefix}${value}${current.slice(oldId.length)}${suffix}`;
+          return whole;
+        }
+      );
+      if (rebased !== scoped) {
+        next = next.slice(0, flavors.start) + rebased + next.slice(flavors.end + 1);
+      }
+    }
+
     return next;
   }
 
@@ -746,19 +931,25 @@ export class AppIdentityStudio {
   }
 
   public static setAndroidLabel(content: string, value: string): string {
-    const escaped = AppIdentityStudio.escapeXml(value);
     const application = content.match(/<application\b[^>]*>/i);
-    if (application) {
-      let tag = application[0];
-      if (/android:label\s*=\s*["'][^"']*["']/.test(tag)) {
-        tag = tag.replace(/android:label\s*=\s*["'][^"']*["']/, `android:label="${escaped}"`);
-      } else {
-        tag = tag.replace(/<application\b/, `<application android:label="${escaped}"`);
-      }
-      return content.replace(application[0], tag);
+    if (!application) {
+      // No <application> tag: leave untouched rather than corrupt the manifest.
+      return content;
     }
-    // No <application> tag: leave untouched rather than corrupt the manifest.
-    return content;
+    let tag = application[0];
+    const existing = AppIdentityStudio.readXmlAttribute(tag, 'android:label');
+    if (existing && /^@string\//.test(existing.trim())) {
+      // The label is a resource reference; the resource carries the name. Writing
+      // a literal here would orphan @string/app_name and every locale variant.
+      return content;
+    }
+    const escaped = AppIdentityStudio.escapeXml(value);
+    if (/android:label\s*=\s*["'][^"']*["']/.test(tag)) {
+      tag = tag.replace(/android:label\s*=\s*["'][^"']*["']/, `android:label="${escaped}"`);
+    } else {
+      tag = tag.replace(/<application\b/, `<application android:label="${escaped}"`);
+    }
+    return content.replace(application[0], tag);
   }
 
   public static setJsonName(content: string, value: string): string {
@@ -824,7 +1015,11 @@ export class AppIdentityStudio {
    * and rewrites the `package` declaration in each moved file. Returns the
    * relative paths that actually moved.
    */
-  public static async renameAndroidSource(projectPath: string, newAppId: string): Promise<string[]> {
+  public static async renameAndroidSource(
+    projectPath: string,
+    newAppId: string,
+    onMove?: (from: string, to: string) => void
+  ): Promise<string[]> {
     const roots = [
       path.join(projectPath, 'android', 'app', 'src', 'main', 'kotlin'),
       path.join(projectPath, 'android', 'app', 'src', 'main', 'java')
@@ -835,7 +1030,7 @@ export class AppIdentityStudio {
       if (!fs.existsSync(root)) continue;
       const candidates = AppIdentityStudio.findPackageDirs(root);
       for (const dir of candidates) {
-        await AppIdentityStudio.movePackageDir(dir, root, newAppId, renamed);
+        await AppIdentityStudio.movePackageDir(dir, root, newAppId, renamed, onMove);
       }
     }
     return renamed;
@@ -871,7 +1066,8 @@ export class AppIdentityStudio {
     dir: string,
     root: string,
     newAppId: string,
-    renamed: string[]
+    renamed: string[],
+    onMove?: (from: string, to: string) => void
   ): Promise<void> {
     const relative = path.relative(root, dir).split(path.sep);
     // Only rewrite when the existing tree looks like a reverse-DNS package.
@@ -884,6 +1080,7 @@ export class AppIdentityStudio {
 
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
     await fs.promises.rename(dir, target);
+    if (onMove) onMove(dir, target);
 
     // Rewrite the package declaration in every moved source file.
     const files = fs.readdirSync(target, { withFileTypes: true });

@@ -1,3 +1,4 @@
+import * as crypto from 'crypto'
 import * as vscode from 'vscode'
 import { DeviceSkinId } from '../../domain/mirror-profile'
 import { listResolvedDeviceSkins, ResolvedDeviceSkin } from '../../domain/mirror-skins'
@@ -28,12 +29,16 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
   const skinsJson = serializeSkinsForWebview(config.webview, skins)
   const cspSource = config.webview.cspSource
   const safeName = config.deviceName.replace(/[<>&"]/g, '')
+  // The same per-render nonce the main panel uses: this page draws device names
+  // and a live frame stream, so an inline-script allowance here would undo the
+  // panel's CSP. Only the script block this file emits carries the nonce.
+  const nonce = crypto.randomBytes(16).toString('base64')
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} data: blob:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Air Flutter Studio — ${safeName}</title>
   <style>
@@ -268,7 +273,7 @@ export function getEmbeddedMirrorHtml(config: EmbeddedMirrorHtmlConfig): string 
 
   <div class="skin-hint" id="skinHint"></div>
 
-  <script>
+  <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const SKINS = ${skinsJson};
     let activeSkinId = ${JSON.stringify(config.initialSkinId)};

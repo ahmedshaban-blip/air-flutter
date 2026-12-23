@@ -58,7 +58,7 @@ import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { runVisibleTask, formatShellCommandLine } from '../../infra/vscode/run-visible-task';
 import { createFlutterRunKeystrokeSender } from '../../domain/flutter-debug-overlays/terminal-keystroke-sender';
-import { selectTargetFromPanelDevices } from '../../domain/device-tools';
+import { selectTargetFromPanelDevices, resolvePanelTargetDevice } from '../../domain/device-tools';
 import { LocalToolchainDetector } from '../../domain/local-toolchain';
 import {
   PANEL_FLUTTER_COMMANDS,
@@ -455,10 +455,10 @@ export class FlutterPanelController extends ADBBaseController {
               await this.stopMirroring();
               break;
             case 'installApk':
-              await this.installApkToDevice();
+              await this.installApkToDevice(message.deviceId);
               break;
             case 'sendText':
-              await this.sendTextToDevice();
+              await this.sendTextToDevice(message.deviceId);
               break;
             case 'setScrcpyPath':
               await this.setScrcpyPath();
@@ -1480,7 +1480,7 @@ export class FlutterPanelController extends ADBBaseController {
         command: 'pairProgress',
         message: 'Paired. Finding the debugging port…'
       });
-      const endpoint = await this.deviceManager.connectAfterPairing(host, connectPort || '5555');
+      const endpoint = await this.deviceManager.connectAfterPairing(host, connectPort);
       this.currentPanel?.webview.postMessage({
         command: 'pairProgress',
         message: `Paired. Connecting to ${endpoint} and asking the phone what it is…`
@@ -1793,12 +1793,51 @@ export class FlutterPanelController extends ADBBaseController {
     }
   }
 
+  /**
+   * The phone Install APK and Send Text act on, resolved through the same
+   * selector as every other entry point. It used to look only at
+   * `connectedDevices` (the wireless list), so a phone on a cable was refused
+   * with "No online device connected" while the sidebar was happily driving it.
+   */
+  private resolveDeviceActionTarget(deviceId?: string): { serial: string; label: string } | undefined {
+    const resolution = resolvePanelTargetDevice(
+      [...this.connectedDevices, ...this.usbDevices],
+      deviceId
+    );
+    if (resolution.device) {
+      const device = resolution.device;
+      // The label is for the user, the serial is what adb acts on. A device with
+      // no reported model is still a target, so fall back to the serial rather
+      // than refusing or printing "undefined".
+      const name = (device.name || '').trim() || device.id;
+      return { serial: device.id, label: name === device.id ? name : `${name} (${device.id})` };
+    }
+    if (resolution.problem === 'ambiguous') {
+      this.showErrorMessage(
+        'Two phones are attached and neither is the one to use by default. Pick the phone in the device list, then run this again.'
+      );
+      return undefined;
+    }
+    if (resolution.problem === 'offline') {
+      this.showErrorMessage(`${deviceId} is not online. Refresh the device list and try again.`);
+      return undefined;
+    }
+    if (resolution.problem === 'not-attached') {
+      this.showErrorMessage(`${deviceId} is no longer attached. Refresh the device list and try again.`);
+      return undefined;
+    }
+    this.showErrorMessage(
+      'No online device connected. Connect the phone by USB or over Wi-Fi, then refresh the device list.'
+    );
+    return undefined;
+  }
+
   private async installApkToDevice(deviceId?: string) {
-    const targetSerial = deviceId || (this.connectedDevices.find(d => d.status === 'online')?.id);
-    if (!targetSerial) {
-      this.showErrorMessage('No online device connected.');
+    const target = this.resolveDeviceActionTarget(deviceId);
+    if (!target) {
       return;
     }
+    const targetSerial = target.serial;
 
     const files = await vscode.window.showOpenDialog({
       canSelectMany: false,
@@ -1814,31 +1853,30 @@ export class FlutterPanelController extends ADBBaseController {
 
     const apkPath = files[0].fsPath;
     const apkName = path.basename(apkPath);
-    this.postStatus(`📦 Installing ${apkName} to device…`, 'info');
+    this.postStatus(`📦 Installing ${apkName} on ${target.label}…`, 'info');
 
     try {
       // DeviceToolsService pushes the APK and runs `pm install --user 0` so
       // clone/DUAL_APP profiles never receive a duplicate copy of the app.
       await this.deviceTools.installApk(targetSerial, apkPath);
-      this.postStatus(`✅ ${apkName} installed successfully!`, 'success');
-      vscode.window.showInformationMessage(`✅ ${apkName} installed successfully!`);
+      this.postStatus(`✅ ${apkName} installed on ${target.label}.`, 'success');
+      vscode.window.showInformationMessage(`✅ ${apkName} installed on ${target.label}.`);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ APK install failed: ${msg}`, 'error');
-      vscode.window.showErrorMessage(`APK install failed: ${msg}`);
+      this.postStatus(`❌ APK install failed on ${target.label}: ${msg}`, 'error');
+      vscode.window.showErrorMessage(`APK install failed on ${target.label}: ${msg}`);
     }
   }
 
   private async sendTextToDevice(deviceId?: string) {
-    const targetSerial = deviceId || (this.connectedDevices.find(d => d.status === 'online')?.id);
-    if (!targetSerial) {
-      this.showErrorMessage('No online device connected.');
+    const target = this.resolveDeviceActionTarget(deviceId);
+    if (!target) {
       return;
     }
 
     const clipboardText = await vscode.env.clipboard.readText();
     const input = await vscode.window.showInputBox({
-      prompt: 'Enter text to send to active field on phone (or press Enter to send clipboard)',
+      prompt: `Enter text to send to ${target.label} (or press Enter to send the clipboard)`,
       value: clipboardText || '',
       placeHolder: 'Text to send to phone'
     });
@@ -1853,35 +1891,16 @@ export class FlutterPanelController extends ADBBaseController {
       return;
     }
 
-    this.postStatus(`⌨️ Sending text to device…`, 'info');
+    this.postStatus(`⌨️ Sending text to ${target.label}…`, 'info');
     try {
-      const escaped = textToSend
-        .replace(/\\/g, '\\\\')
-        .replace(/ /g, '%s')
-        .replace(/"/g, '\\"')
-        .replace(/'/g, "\\'")
-        .replace(/([&<>;|()$`*?~!=])/g, '\\$1');
-
-      const adbPath = await this.deviceManager.getADBExecutable();
-      await new Promise<void>((resolve, reject) => {
-        execFile(
-          adbPath,
-          ['-s', targetSerial, 'shell', 'input', 'text', escaped],
-          { windowsHide: true, timeout: 15000 },
-          (error, stdout, stderr) => {
-            if (error) {
-              reject(new Error(stderr || stdout || error.message));
-            } else {
-              resolve();
-            }
-          }
-        );
-      });
-      this.postStatus(`✅ Text sent to phone input!`, 'success');
+      // One escaping rule, in the domain service, so a quote or `&` reaches the
+      // phone the same way from every entry point.
+      await this.deviceTools.sendText(target.serial, textToSend);
+      this.postStatus(`✅ Text sent to ${target.label}.`, 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      this.postStatus(`❌ Failed to send text: ${msg}`, 'error');
-      vscode.window.showErrorMessage(`Failed to send text: ${msg}`);
+      this.postStatus(`❌ Failed to send text to ${target.label}: ${msg}`, 'error');
+      vscode.window.showErrorMessage(`Failed to send text to ${target.label}: ${msg}`);
     }
   }
 

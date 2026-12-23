@@ -187,6 +187,13 @@ export class EmbeddedMirrorPanel {
     }
     this.disposed = true
     this.stream.stop()
+    // A rotate from this panel locked the phone's orientation. Give the phone
+    // its own auto-rotate setting back before the panel goes away, otherwise it
+    // stays stuck in whichever way it was last turned.
+    void DeviceControlService.restoreRotation(
+      this.options.adbPath,
+      this.options.deviceSerial
+    ).catch(() => undefined)
     this.options.onDispose()
   }
 }

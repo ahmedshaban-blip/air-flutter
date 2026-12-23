@@ -1,6 +1,14 @@
 // Air Flutter Webview JavaScript
 console.log('🔄 Air Flutter JS loading...');
 
+// How long the pairing card waits for the host to say anything at all. Pairing
+// is three adb steps plus a port hunt (about 80 s worst case), so the timer is
+// re-armed by every progress line instead of being a fixed deadline that fires
+// while a working pair is still running.
+const PAIR_WATCHDOG_MS = 90000;
+const PAIR_WATCHDOG_MESSAGE =
+    'Nothing came back from the pairing command for 90 seconds. It is either still running or it stopped without reporting. Open Wireless debugging > Pair device with pairing code again for a fresh port and code, then retry; if it keeps happening, run adb kill-server once and try again.';
+
 class AirFlutterWebview {
     constructor() {
         this.isExecuting = false; // Prevent duplicate execution
@@ -346,7 +354,7 @@ class AirFlutterWebview {
             this.pairWatchdog = setTimeout(() => {
                 this.renderPairResult({
                     ok: false,
-                    message: 'Nothing came back from the pairing command within 90 seconds. It is either still running or it stopped without reporting. Open Wireless debugging > Pair device with pairing code again for a fresh port and code, then retry; if it keeps happening, run adb kill-server once and try again.'
+                    message: PAIR_WATCHDOG_MESSAGE
                 });
             }, 90000);
             this.sendMessage('pairDevice', {
@@ -368,6 +376,19 @@ class AirFlutterWebview {
         }
         line.className = 'pair-status is-busy';
         line.textContent = message.message || 'Pairing…';
+        // A progress line is proof the command is alive, so the inactivity timer
+        // starts again. The watchdog now only fires on real silence.
+        this.armPairWatchdog();
+    }
+
+    armPairWatchdog() {
+        clearTimeout(this.pairWatchdog);
+        this.pairWatchdog = setTimeout(() => {
+            this.renderPairResult({
+                ok: false,
+                message: PAIR_WATCHDOG_MESSAGE
+            });
+        }, PAIR_WATCHDOG_MS);
     }
 
     renderPairResult(message) {

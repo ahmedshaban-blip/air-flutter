@@ -98,7 +98,10 @@ export class AndroidDeviceManager {
       output = `${stdout}\n${stderr}`.trim()
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error)
-      throw new Error(this.explainPairFailure(raw, targetHost, targetPort, true))
+      // Only a call that actually ran out of time is a timeout. Reporting every
+      // failure as one sent people chasing the network when the code was wrong.
+      const timedOut = Boolean((error as { timedOut?: boolean } | undefined)?.timedOut)
+      throw new Error(this.explainPairFailure(raw, targetHost, targetPort, timedOut))
     }
 
     if (!/successfully paired/i.test(output)) {
@@ -133,41 +136,65 @@ export class AndroidDeviceManager {
 
   /**
    * After a successful pair the debugging port is found the way discovery finds
-   * it: mDNS first, because Android 11+ randomises it, then the usual 5555.
+   * it: a port the user typed first (that is an instruction, not a hint), then
+   * mDNS, because Android 11+ randomises it, and only then the usual 5555.
    */
-  public async connectAfterPairing(host: string, fallbackPort = '5555'): Promise<string> {
+  public async connectAfterPairing(host: string, preferredPort?: string): Promise<string> {
     const targetHost = String(host || '').trim()
-    const fallback = String(fallbackPort || '5555').trim()
-    let endpoint = ''
+    const typedPort = String(preferredPort || '').trim()
+    const typedEndpoint = /^\d{1,5}$/.test(typedPort) ? `${targetHost}:${typedPort}` : ''
+    const failures: string[] = []
+
+    const attempt = async (endpoint: string): Promise<boolean> => {
+      try {
+        await this.connectNetworkDevice(endpoint)
+        return true
+      } catch (error) {
+        const raw = error instanceof Error ? error.message : String(error)
+        failures.push(`${endpoint}: ${raw}`)
+        return false
+      }
+    }
+
+    // A typed debug port is what the person read off the phone: use it before
+    // hunting, and only fall through if the phone is not answering on it.
+    if (typedEndpoint && (await attempt(typedEndpoint))) {
+      return typedEndpoint
+    }
 
     // Right after pairing the phone has not always advertised its connect service
     // yet, and Android 11+ does not listen on 5555, so look for ~15 s before giving up.
-    for (let attempt = 0; attempt < 3 && !endpoint; attempt += 1) {
-      const advertisedPort = await this.findAdvertisedConnectPort(targetHost)
-      if (advertisedPort) {
-        endpoint = `${targetHost}:${advertisedPort}`
-      }
-      if (!endpoint && attempt < 2) {
+    let advertisedPort = ''
+    for (let hunt = 0; hunt < 3 && !advertisedPort; hunt += 1) {
+      advertisedPort = (await this.findAdvertisedConnectPort(targetHost)) || ''
+      if (!advertisedPort && hunt < 2) {
         await this.delay(3000)
       }
     }
-    if (!endpoint) {
-      endpoint = `${targetHost}:${fallback}`
+
+    if (advertisedPort) {
+      const discovered = `${targetHost}:${advertisedPort}`
+      if (discovered !== typedEndpoint && (await attempt(discovered))) {
+        return discovered
+      }
     }
 
-    try {
-      await this.connectNetworkDevice(endpoint)
-    } catch (error) {
-      const raw = error instanceof Error ? error.message : String(error)
-      throw new Error(
-        `The phone is paired, but ${endpoint} did not answer (${raw}). ${
-          endpoint.endsWith(`:${fallback}`)
-            ? 'The phone did not advertise its debugging port over mDNS (some routers block multicast), so the default port was tried. Read the port under Wireless debugging > IP address & Port and connect to it by hand.'
-            : 'Keep Wireless debugging on, then press Connect on its row.'
-        }`
-      )
+    const fallbackEndpoint = `${targetHost}:5555`
+    if (fallbackEndpoint !== typedEndpoint && fallbackEndpoint !== `${targetHost}:${advertisedPort}`) {
+      if (await attempt(fallbackEndpoint)) {
+        return fallbackEndpoint
+      }
     }
-    return endpoint
+
+    throw new Error(
+      `The phone is paired, but none of the ports it could use answered (${failures.join(
+        ' | '
+      )}). ${
+        advertisedPort
+          ? 'Keep Wireless debugging on, then press Connect on its row.'
+          : 'The phone did not advertise its debugging port over mDNS (some routers block multicast), so the default port was tried. Read the port under Wireless debugging > IP address & Port and connect to it by hand.'
+      }`
+    )
   }
 
   /**
@@ -320,7 +347,15 @@ export class AndroidDeviceManager {
 
           if (error) {
             const details = (stderrText || stdoutText || error.message).trim()
-            reject(new Error(details))
+            const failure = new Error(details) as Error & { timedOut?: boolean }
+            // execFile kills the child when its timeout elapses; that is the only
+            // case a caller may describe as "did not answer in time".
+            failure.timedOut = Boolean(
+              (error as { killed?: boolean }).killed ||
+                (error as { code?: string }).code === 'ETIMEDOUT' ||
+                /timed out/i.test(error.message || '')
+            )
+            reject(failure)
             return
           }
 

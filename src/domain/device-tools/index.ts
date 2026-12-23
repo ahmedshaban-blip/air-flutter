@@ -37,6 +37,8 @@ export function selectTargetDevice(devices: SelectableDevice[]): string | undefi
 /** A device as the panel's own lists describe it (connected = wireless, usb). */
 export interface PanelDeviceLike {
   id: string
+  /** The label the phone reported, when the caller has one; the serial is enough otherwise. */
+  name?: string
   status: string
   transport: string
 }
@@ -54,6 +56,47 @@ export function selectTargetFromPanelDevices(devices: PanelDeviceLike[]): string
       transport: device.transport
     }))
   )
+}
+
+export type PanelTargetProblem = 'no-device' | 'ambiguous' | 'not-attached' | 'offline'
+
+/** The phone a one-shot action should run against, or why there is no single answer. */
+export interface PanelTargetResolution {
+  device?: PanelDeviceLike
+  problem?: PanelTargetProblem
+}
+
+/**
+ * The selector's answer with the device attached, for actions that have to name
+ * the phone they touched. A requested id always wins (the user picked that row),
+ * and a USB phone is as valid a target as a wireless one: the cable only changes
+ * the transport, not whether `adb -s <serial>` reaches the phone.
+ */
+export function resolvePanelTargetDevice(
+  devices: PanelDeviceLike[],
+  requestedId?: string
+): PanelTargetResolution {
+  const list = devices || []
+  const requested = String(requestedId || '').trim()
+  if (requested) {
+    const match = list.find(device => device.id === requested)
+    if (!match) {
+      return { problem: 'not-attached' }
+    }
+    if (match.status !== 'online') {
+      return { problem: 'offline' }
+    }
+    return { device: match }
+  }
+  const online = list.filter(device => device.status === 'online')
+  if (online.length === 0) {
+    return { problem: 'no-device' }
+  }
+  const serial = selectTargetFromPanelDevices(list)
+  if (!serial) {
+    return { problem: 'ambiguous' }
+  }
+  return { device: online.find(device => device.id === serial) }
 }
 
 export interface DeviceInfoSnapshot {
@@ -232,7 +275,14 @@ export class DeviceToolsService {
     await this.shell(serial, ['input', 'text', escaped], 15000)
   }
 
-  /** Full radio reset: reboot, wait for the phone, then restore wireless ADB. */
+  /**
+   * Full radio reset: reboot, wait for the phone, then restore wireless ADB.
+   *
+   * Nothing here claims the wireless link is back until a phone answers on it:
+   * the reboot path used to wait three minutes and then announce "Wireless ADB
+   * restored" even when the phone never reappeared, which sent the user back to
+   * a device list that was still empty.
+   */
   public async healWifi(serial: string, onProgress: (message: string) => void): Promise<string> {
     this.validateSerial(serial)
 
@@ -249,25 +299,47 @@ export class DeviceToolsService {
 
     if (isEmulator) {
       // An emulator has no wireless ADB to restore; the reboot is the whole fix.
+      if (!restored) {
+        throw new Error(`The emulator ${serial} did not come back after the reboot.`)
+      }
       onProgress('Emulator restarted.')
-      return restored || serial
+      return restored
     }
 
     if (!isWireless) {
-      return restored || serial
+      if (!restored) {
+        throw new Error(
+          `The phone ${serial} did not reappear over USB within 3 minutes. Replug the cable and check that USB debugging is still authorized.`
+        )
+      }
+      return restored
     }
 
     onProgress('Restoring wireless ADB…')
     await this.delay(6000)
     await this.runADB(['connect', serial], 20000).catch(() => undefined)
 
-    const endpoint = await this.deviceManager
+    const candidate = await this.deviceManager
       .reconnectWirelessDevice(restored || serial, port)
-      .catch(() => serial)
+      .catch(() => undefined)
+    if (candidate) {
+      await this.runADB(['connect', candidate], 20000).catch(() => undefined)
+    }
 
-    await this.runADB(['connect', endpoint], 20000).catch(() => undefined)
-    onProgress(`Wireless ADB restored on ${endpoint}`)
-    return endpoint
+    // Only an endpoint that answers counts as restored. A device that appears
+    // in `adb devices` proves nothing: a half-open wireless entry lists as
+    // "device" and then times out on every command, which is exactly the state
+    // a failed heal leaves behind.
+    const endpoint = candidate || serial
+    const answering = await this.probeDevice(endpoint)
+    if (!answering) {
+      throw new Error(
+        `The phone did not answer on ${endpoint} after the reboot. Wireless ADB was not restored: turn Wireless debugging on again on the phone (its port changes when it restarts) and pair or connect by hand.`
+      )
+    }
+
+    onProgress(`Wireless ADB restored on ${answering}`)
+    return answering
   }
 
   /**
@@ -336,6 +408,32 @@ export class DeviceToolsService {
       return 'connected'
     }
     return 'offline'
+  }
+
+  /**
+   * Asks adb itself whether this serial is online right now, or undefined when
+   * it is not. The manager's cached list is not proof: a half-open wireless
+   * entry stays in it and then times out on every command.
+   */
+  private async probeDevice(serial: string): Promise<string | undefined> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const { stdout } = await this.runADB(['devices'], 8000)
+        const online = stdout
+          .split(/\r?\n/)
+          .map(line => line.trim().split(/\s+/))
+          .some(parts => parts[0] === serial && parts[1] === 'device')
+        if (online) {
+          return serial
+        }
+      } catch {
+        // no answer; retry once
+      }
+      if (attempt === 0) {
+        await this.delay(1500)
+      }
+    }
+    return undefined
   }
 
   private async waitUntilGone(serial: string): Promise<void> {

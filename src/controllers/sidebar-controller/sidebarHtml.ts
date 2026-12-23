@@ -30,7 +30,7 @@ export function getSidebarWebviewHtml(
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline' https://fonts.googleapis.com; font-src ${webview.cspSource} https://fonts.gstatic.com; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-inline';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}' ${webview.cspSource};">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style id="air-flutter-sidebar-critical-styles">
         /* Anti-FOUC critical styling: match editor theme before external stylesheets resolve */
@@ -41,15 +41,14 @@ export function getSidebarWebviewHtml(
         body {
             background: var(--paper, var(--vscode-sideBar-background, #0A1013));
             color: var(--ink, var(--vscode-sideBar-foreground, #E4EDF0));
-            font-family: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         }
         ${embeddedSidebarCss}
     </style>
     <link href="${styleUri}" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+    <!-- No remote fonts: a webview that reaches Google Fonts loads an asset this
+         extension does not ship, and a CSP that allows it is a hole for every
+         other remote stylesheet too. The type comes from the system stack. -->
     <title>Air Flutter</title>
 </head>
 <body>

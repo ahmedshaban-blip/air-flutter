@@ -29,7 +29,7 @@ export class ScreenMirrorManager {
   private scrcpyExecutable: string | undefined
   private activeProcesses: Map<string, ChildProcess> = new Map()
   private screenOffDevices: Set<string> = new Set()
-  private activeSessions: Map<string, { executable: string; args: string[]; adbPath: string }> = new Map()
+  private activeSessions: Map<string, { executable: string; args: string[]; adbPath: string; floating?: boolean }> = new Map()
   private lastActiveSerial: string | undefined
   private orphanPids: number[] = []
   private readonly _onMirroringStateChanged = new vscode.EventEmitter<{ isMirroring: boolean; serial?: string }>()
@@ -210,9 +210,19 @@ export class ScreenMirrorManager {
       deviceName,
       skinId
     })
-    this.registerActiveChild(child, executable, args, adbPath, deviceSerial)
+    this.registerActiveChild(child, executable, args, adbPath, deviceSerial, true)
   }
 
+  /**
+   * Starts scrcpy and only reports success once it is still running.
+   *
+   * A spawn event only says the process was created: scrcpy exits within a
+   * second or two when it cannot reach the phone, cannot parse an argument or
+   * finds a second instance, and the old code had already resolved by then, so
+   * a failed launch showed up in the panel as a running mirror. The stderr it
+   * wrote was thrown away. Now an early exit rejects with that stderr, and the
+   * window is short enough that a real session is never held up.
+   */
   private launchScrcpy(
     executable: string,
     args: string[],
@@ -224,30 +234,92 @@ export class ScreenMirrorManager {
 
       const child = spawn(executable, args, {
         windowsHide: true,
-        stdio: 'ignore',
+        stdio: ['ignore', 'ignore', 'pipe'],
         env: { ...process.env, ADB: adbPath }
       })
 
-      child.once('spawn', () => {
+      let stderr = ''
+      let settled = false
+      const stderrStream = child.stderr
+      if (stderrStream) {
+        stderrStream.setEncoding?.('utf8')
+        stderrStream.on('data', (chunk: string | Buffer) => {
+          if (stderr.length < 8000) stderr += String(chunk)
+        })
+      }
+
+      const describe = (fallback: string): string => {
+        const text = stderr.trim().split(/\r?\n/).filter(Boolean).pop()
+        return text ? `${fallback} ${text}` : fallback
+      }
+
+      let graceTimer: NodeJS.Timeout | undefined
+      const settle = (error?: Error): void => {
+        if (settled) return
+        settled = true
+        if (graceTimer) clearTimeout(graceTimer)
+        if (error) reject(error)
+        else resolve()
+      }
+
+      // scrcpy that survives this window is a session; one that exits inside it
+      // never started.
+      graceTimer = setTimeout(() => {
         this.registerActiveChild(child, executable, args, adbPath, deviceSerial)
-        resolve()
+        settle()
+      }, 2500)
+
+      child.once('error', error => {
+        settle(new Error(`scrcpy could not be started (${error.message}). Select the scrcpy executable and try again.`))
       })
-      child.once('error', reject)
+      child.once('exit', (code, signal) => {
+        if (settled) return
+        settle(
+          new Error(
+            describe(
+              `scrcpy exited immediately (${signal ? `signal ${signal}` : `code ${code}`}) without starting a mirror.`
+            )
+          )
+        )
+      })
     })
   }
 
   private terminateExisting(deviceSerial: string): void {
     const existing = this.activeProcesses.get(deviceSerial)
     if (existing) {
-      if (typeof existing.pid === 'number') {
-        this.orphanPids.push(existing.pid)
-      }
-      try {
-        existing.kill()
-      } catch {
-        // ignore
-      }
+      this.killSession(existing, deviceSerial)
       this.activeProcesses.delete(deviceSerial)
+      this.activeSessions.delete(deviceSerial)
+    }
+  }
+
+  /**
+   * Ends a session, process tree included.
+   *
+   * Floating mode runs scrcpy inside the PowerShell frame host, so killing the
+   * child this manager holds only closed the frame: the scrcpy window kept
+   * running and its adb connection stayed open. On Windows the whole tree is
+   * killed instead, which is the only handle we have on the nested process.
+   */
+  private killSession(child: ChildProcess, deviceSerial: string): void {
+    const session = this.activeSessions.get(deviceSerial)
+    const pid = child.pid
+    if (session?.floating && typeof pid === 'number' && process.platform === 'win32') {
+      try {
+        execFile('taskkill', ['/F', '/T', '/PID', String(pid)], { windowsHide: true }, () => undefined)
+      } catch {
+        // fall through to the plain kill below
+      }
+      return
+    }
+    if (typeof pid === 'number') {
+      this.orphanPids.push(pid)
+    }
+    try {
+      child.kill()
+    } catch {
+      // ignore
     }
   }
 
@@ -256,10 +328,11 @@ export class ScreenMirrorManager {
     executable: string,
     args: string[],
     adbPath: string,
-    deviceSerial: string
+    deviceSerial: string,
+    floating = false
   ): void {
     this.activeProcesses.set(deviceSerial, child)
-    this.activeSessions.set(deviceSerial, { executable, args: [...args], adbPath })
+    this.activeSessions.set(deviceSerial, { executable, args: [...args], adbPath, floating })
     if (args.includes('--turn-screen-off')) {
       this.screenOffDevices.add(deviceSerial)
     } else {
@@ -268,6 +341,13 @@ export class ScreenMirrorManager {
     this.lastActiveSerial = deviceSerial
     this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
     child.once('exit', () => {
+      if (floating && process.platform === 'win32') {
+        // The frame closed on its own: take any scrcpy it left with it.
+        const pid = child.pid
+        if (typeof pid === 'number') {
+          execFile('taskkill', ['/T', '/PID', String(pid)], { windowsHide: true }, () => undefined)
+        }
+      }
       if (this.activeProcesses.get(deviceSerial) === child) {
         this.activeProcesses.delete(deviceSerial)
         this.activeSessions.delete(deviceSerial)
@@ -289,15 +369,8 @@ export class ScreenMirrorManager {
     if (deviceSerial && this.activeProcesses.has(deviceSerial)) {
       const proc = this.activeProcesses.get(deviceSerial)
       if (proc) {
-        if (typeof proc.pid === 'number') {
-          this.orphanPids.push(proc.pid)
-        }
-        try {
-          proc.kill()
-          stoppedAny = true
-        } catch {
-          // ignore
-        }
+        this.killSession(proc, deviceSerial)
+        stoppedAny = true
       }
       this.activeProcesses.delete(deviceSerial)
       this.activeSessions.delete(deviceSerial)
@@ -306,16 +379,9 @@ export class ScreenMirrorManager {
         this.lastActiveSerial = this.activeProcesses.keys().next().value
       }
     } else {
-      for (const [, proc] of this.activeProcesses) {
-        if (typeof proc.pid === 'number') {
-          this.orphanPids.push(proc.pid)
-        }
-        try {
-          proc.kill()
-          stoppedAny = true
-        } catch {
-          // ignore
-        }
+      for (const [serial, proc] of this.activeProcesses) {
+        this.killSession(proc, serial)
+        stoppedAny = true
       }
       this.activeProcesses.clear()
       this.activeSessions.clear()

@@ -25,6 +25,21 @@ export interface DeviceScreenDimensions {
   height: number
 }
 
+interface RotationSnapshot {
+  accelerometerRotation: string
+  userRotation: string
+}
+
+/**
+ * The rotation settings a phone had before this session locked them.
+ *
+ * Toggling rotation has to switch auto-rotate off (Android ignores a forced
+ * `user_rotation` while the accelerometer drives it), and that used to be the
+ * end of it: the phone stayed locked in the last orientation long after the
+ * mirror closed. The snapshot is what `restoreRotation` puts back on dispose.
+ */
+const rotationSnapshots = new Map<string, RotationSnapshot>()
+
 export class DeviceControlService {
   private static assertSerial(serial: string): void {
     if (!/^[A-Za-z0-9._:-]+$/.test(serial)) {
@@ -109,6 +124,15 @@ export class DeviceControlService {
     const current = (
       await this.execAdb(adbPath, ['-s', serial, 'shell', 'settings', 'get', 'system', 'user_rotation'])
     ).trim()
+    const autoRotate = (
+      await this.execAdb(adbPath, ['-s', serial, 'shell', 'settings', 'get', 'system', 'accelerometer_rotation'])
+    ).trim()
+    if (!rotationSnapshots.has(serial)) {
+      rotationSnapshots.set(serial, {
+        accelerometerRotation: this.normaliseSetting(autoRotate, '1'),
+        userRotation: this.normaliseSetting(current, '0')
+      })
+    }
     const next = current === '1' ? '0' : '1'
     await this.execAdb(adbPath, [
       '-s',
@@ -130,6 +154,64 @@ export class DeviceControlService {
       'user_rotation',
       next
     ])
+    // Put auto-rotate back immediately. Leaving it off is what made a rotate
+    // permanent: the phone stayed pinned to the last orientation until the
+    // user found the quick-settings tile.
+    await this.execAdb(adbPath, [
+      '-s',
+      serial,
+      'shell',
+      'settings',
+      'put',
+      'system',
+      'accelerometer_rotation',
+      this.normaliseSetting(autoRotate, '1')
+    ])
+  }
+
+  /**
+   * Puts the phone's own rotation settings back after a rotate was used.
+   * Returns false when this session never locked rotation, so a dispose is free.
+   */
+  public static async restoreRotation(adbPath: string, serial: string): Promise<boolean> {
+    this.assertSerial(serial)
+    const snapshot = rotationSnapshots.get(serial)
+    if (!snapshot) {
+      return false
+    }
+    rotationSnapshots.delete(serial)
+    await this.execAdb(adbPath, [
+      '-s',
+      serial,
+      'shell',
+      'settings',
+      'put',
+      'system',
+      'user_rotation',
+      snapshot.userRotation
+    ])
+    await this.execAdb(adbPath, [
+      '-s',
+      serial,
+      'shell',
+      'settings',
+      'put',
+      'system',
+      'accelerometer_rotation',
+      snapshot.accelerometerRotation
+    ])
+    return true
+  }
+
+  /** True when this session changed the phone's rotation settings. */
+  public static hasRotationSnapshot(serial: string): boolean {
+    return rotationSnapshots.has(serial)
+  }
+
+  private static normaliseSetting(value: string, fallback: string): string {
+    const trimmed = (value || '').trim()
+    // `settings get` answers "null" for a key that was never written.
+    return trimmed && trimmed !== 'null' ? trimmed : fallback
   }
 
   private static execAdb(adbPath: string, args: string[]): Promise<string> {

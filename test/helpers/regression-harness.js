@@ -240,6 +240,13 @@ function createHarness(options = {}) {
         return undefined;
       }
     },
+    CodeActionKind: { QuickFix: { value: 'quickfix' }, Refactor: { value: 'refactor' }, Empty: { value: '' } },
+    CodeAction: class {
+      constructor(title, kind) {
+        this.title = title;
+        this.kind = kind;
+      }
+    },
     TextEditorRevealType: { InCenter: 1, InCenterIfOutsideViewport: 2, AtTop: 3 },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     env: { openExternal: async () => true },
