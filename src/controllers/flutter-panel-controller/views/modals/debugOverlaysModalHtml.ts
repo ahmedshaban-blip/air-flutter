@@ -89,7 +89,7 @@ export function getDebugOverlaysModalHtml(): string {
                 </div>
 
                 <div class="overlays-footer">
-                    <p class="overlays-note">Note: The Flutter app must be running in debug mode on the connected device.</p>
+                    <p class="overlays-note">Note: each overlay is toggled by typing its key (p, P, S, t, b) into the <code>flutter run</code> terminal, so the app must be running in debug mode from Run (or <code>flutter run</code>). With no run session attached, nothing is sent and no overlay is reported as on.</p>
                     <button class="btn btn-quiet" id="resetOverlaysBtn" type="button"><i class="fas fa-rotate-left"></i> Reset All</button>
                 </div>
             </div>

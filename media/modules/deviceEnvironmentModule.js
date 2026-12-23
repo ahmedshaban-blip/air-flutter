@@ -8,6 +8,8 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
         if (!refreshBtn) return;
 
         refreshBtn.addEventListener('click', () => {
+            if (refreshBtn.disabled) return;
+            this.setCardBusy(refreshBtn, true);
             this.sendMessage('getDeviceEnvironmentState', {});
         });
 
@@ -16,7 +18,7 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
             btn.addEventListener('click', () => {
                 const scale = parseFloat(btn.getAttribute('data-scale'));
                 if (!isNaN(scale)) {
-                    this.sendMessage('setDeviceFontScale', { scale });
+                    this.sendDeviceEnvironmentAction(btn, 'setDeviceFontScale', { scale });
                 }
             });
         });
@@ -27,15 +29,15 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
 
         applyCustomFontBtn?.addEventListener('click', () => {
             const scale = parseFloat(slider?.value || '1.0');
-            this.sendMessage('setDeviceFontScale', { scale });
+            this.sendDeviceEnvironmentAction(applyCustomFontBtn, 'setDeviceFontScale', { scale });
         });
 
         // Dark mode buttons
-        document.getElementById('deDarkModeOnBtn')?.addEventListener('click', () => {
-            this.sendMessage('setDeviceDarkMode', { enabled: true });
+        document.getElementById('deDarkModeOnBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceDarkMode', { enabled: true });
         });
-        document.getElementById('deDarkModeOffBtn')?.addEventListener('click', () => {
-            this.sendMessage('setDeviceDarkMode', { enabled: false });
+        document.getElementById('deDarkModeOffBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceDarkMode', { enabled: false });
         });
 
         // Battery pills
@@ -43,25 +45,25 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
             btn.addEventListener('click', () => {
                 const level = parseInt(btn.getAttribute('data-level'), 10);
                 const charging = btn.getAttribute('data-charging') === 'true';
-                this.sendMessage('setDeviceBatteryLevel', { level, charging });
+                this.sendDeviceEnvironmentAction(btn, 'setDeviceBatteryLevel', { level, charging });
             });
         });
 
-        document.getElementById('deResetBatteryBtn')?.addEventListener('click', () => {
-            this.sendMessage('resetDeviceBattery', {});
+        document.getElementById('deResetBatteryBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'resetDeviceBattery', {});
         });
 
         // Locale pills
         document.querySelectorAll('.de-locale-pill').forEach(btn => {
             btn.addEventListener('click', () => {
                 const locale = btn.getAttribute('data-locale');
-                if (locale) this.sendMessage('setDeviceLocale', { localeTag: locale });
+                if (locale) this.sendDeviceEnvironmentAction(btn, 'setDeviceLocale', { localeTag: locale });
             });
         });
 
-        document.getElementById('deApplyCustomLocaleBtn')?.addEventListener('click', () => {
+        document.getElementById('deApplyCustomLocaleBtn')?.addEventListener('click', (e) => {
             const val = document.getElementById('deCustomLocaleInput')?.value?.trim();
-            if (val) this.sendMessage('setDeviceLocale', { localeTag: val });
+            if (val) this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceLocale', { localeTag: val });
         });
 
         // Density pills
@@ -69,23 +71,73 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
             btn.addEventListener('click', () => {
                 const d = btn.getAttribute('data-density');
                 const dpi = d === 'reset' ? 'reset' : parseInt(d, 10);
-                this.sendMessage('setDeviceDensity', { dpi });
+                this.sendDeviceEnvironmentAction(btn, 'setDeviceDensity', { dpi });
             });
         });
 
         // Rotation buttons
-        document.getElementById('deRotatePortraitBtn')?.addEventListener('click', () => {
-            this.sendMessage('setDeviceRotation', { rotation: 0 });
+        document.getElementById('deRotatePortraitBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceRotation', { rotation: 0 });
         });
-        document.getElementById('deRotateLandscapeBtn')?.addEventListener('click', () => {
-            this.sendMessage('setDeviceRotation', { rotation: 1 });
+        document.getElementById('deRotateLandscapeBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceRotation', { rotation: 1 });
         });
-        document.getElementById('deRotateAutoBtn')?.addEventListener('click', () => {
-            this.sendMessage('setDeviceRotation', { rotation: 'auto' });
+        document.getElementById('deRotateAutoBtn')?.addEventListener('click', (e) => {
+            this.sendDeviceEnvironmentAction(e.currentTarget, 'setDeviceRotation', { rotation: 'auto' });
+        });
+    }
+
+    /**
+     * One write at a time per card: the card is disabled until the host replies
+     * with the value it read back, so a second click cannot start a second write.
+     */
+    sendDeviceEnvironmentAction(element, command, payload) {
+        const card = element?.closest?.('.de-card') || element;
+        if (card?.classList?.contains('is-busy')) {
+            return;
+        }
+        this.setCardBusy(card, true);
+        this.sendMessage(command, payload);
+    }
+
+    setCardBusy(element, busy) {
+        if (!element) return;
+        element.classList?.toggle('is-busy', busy);
+        element.setAttribute?.('aria-busy', busy ? 'true' : 'false');
+        element.querySelectorAll?.('button, input').forEach(control => {
+            if (busy) {
+                if (control.dataset.busyWasDisabled === undefined) {
+                    control.dataset.busyWasDisabled = control.disabled ? '1' : '0';
+                }
+                control.disabled = true;
+            } else {
+                control.disabled = control.dataset.busyWasDisabled === '1';
+                delete control.dataset.busyWasDisabled;
+            }
+        });
+        if (element.tagName === 'BUTTON') {
+            if (busy) {
+                if (element.dataset.busyWasDisabled === undefined) {
+                    element.dataset.busyWasDisabled = element.disabled ? '1' : '0';
+                }
+                element.disabled = true;
+            } else {
+                element.disabled = element.dataset.busyWasDisabled === '1';
+                delete element.dataset.busyWasDisabled;
+            }
+        }
+    }
+
+    clearDeviceEnvironmentBusy() {
+        document.querySelectorAll('.de-card.is-busy, #deRefreshBtn[aria-busy="true"]').forEach(element => {
+            this.setCardBusy(element, false);
         });
     }
 
     handleDeviceEnvironmentState(data, error) {
+        // Whatever happened, the card is usable again.
+        this.clearDeviceEnvironmentBusy();
+
         const statusBar = document.getElementById('deviceEnvStatusBar');
         if (error) {
             if (statusBar) statusBar.textContent = `Status: ${error}`;
@@ -117,4 +169,3 @@ window.AirFlutterDeviceEnvironmentModule = class AirFlutterDeviceEnvironmentModu
         if (statusBar) statusBar.textContent = `Updated from device at ${new Date().toLocaleTimeString()}.`;
     }
 };
-

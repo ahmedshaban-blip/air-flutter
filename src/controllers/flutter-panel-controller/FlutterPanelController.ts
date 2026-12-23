@@ -57,6 +57,8 @@ import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper';
 import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { runVisibleTask } from '../../infra/vscode/run-visible-task';
+import { createFlutterRunKeystrokeSender } from '../../domain/flutter-debug-overlays/terminal-keystroke-sender';
+import { selectTargetFromPanelDevices } from '../../domain/device-tools';
 
 interface Device {
   id: string;
@@ -182,7 +184,10 @@ export class FlutterPanelController extends ADBBaseController {
       new DeepLinkIntentStudio(() => this.deviceManager.getADBExecutable())
     );
     this.storageInspectorHandler = new PanelStorageInspectorHandler(handlerCtx);
-    this.debugOverlaysHandler = new PanelDebugOverlaysHandler(handlerCtx);
+    this.debugOverlaysHandler = new PanelDebugOverlaysHandler(
+      handlerCtx,
+      createFlutterRunKeystrokeSender(() => vscode.window.terminals)
+    );
     this.mockGpsHandler = new PanelMockGpsHandler(handlerCtx);
     this.apkSizeHandler = new PanelApkSizeHandler(handlerCtx);
     this.pubHealthHandler = new PanelPubHealthHandler(handlerCtx);
@@ -744,16 +749,16 @@ export class FlutterPanelController extends ADBBaseController {
               await this.debugOverlaysHandler.toggleOverlay(message.overlay);
               break;
             case 'resetDebugOverlays':
-              this.debugOverlaysHandler.resetAll();
+              await this.debugOverlaysHandler.resetAll();
               break;
             case 'openMockGpsModal':
               await this.mockGpsHandler.openModal();
               break;
             case 'setMockGpsLocation':
               await this.mockGpsHandler.setLocation(
-                Number(message.lat),
-                Number(message.lon),
-                Number(message.altitude || 0),
+                message.lat,
+                message.lon,
+                message.altitude,
                 message.serial
               );
               break;
@@ -862,22 +867,22 @@ export class FlutterPanelController extends ADBBaseController {
               await this.deviceEnvironmentHandler.fetchState();
               break;
             case 'setDeviceFontScale':
-              await this.deviceEnvironmentHandler.setFontScale(Number(message.scale));
+              await this.deviceEnvironmentHandler.setFontScale(message.scale);
               break;
             case 'setDeviceDarkMode':
-              await this.deviceEnvironmentHandler.setDarkMode(Boolean(message.enabled));
+              await this.deviceEnvironmentHandler.setDarkMode(message.enabled);
               break;
             case 'setDeviceBatteryLevel':
-              await this.deviceEnvironmentHandler.setBatteryLevel(Number(message.level), Boolean(message.charging));
+              await this.deviceEnvironmentHandler.setBatteryLevel(message.level, message.charging);
               break;
             case 'resetDeviceBattery':
               await this.deviceEnvironmentHandler.resetBattery();
               break;
             case 'setDeviceLocale':
-              await this.deviceEnvironmentHandler.setLocale(String(message.localeTag));
+              await this.deviceEnvironmentHandler.setLocale(message.localeTag);
               break;
             case 'setDeviceDensity':
-              await this.deviceEnvironmentHandler.setDensity(message.dpi === 'reset' ? 'reset' : Number(message.dpi));
+              await this.deviceEnvironmentHandler.setDensity(message.dpi);
               break;
             case 'setDeviceRotation':
               await this.deviceEnvironmentHandler.setRotation(message.rotation);
@@ -938,7 +943,7 @@ export class FlutterPanelController extends ADBBaseController {
 
     this.currentPanel.onDidDispose(() => {
       console.log('🗑️ FlutterPanelController: Panel disposed')
-      this.mockGpsHandler.dispose();
+      void this.mockGpsHandler.dispose();
       this.buildRunnerHandler.dispose();
       this.currentPanel = undefined;
     });
@@ -2092,9 +2097,14 @@ export class FlutterPanelController extends ADBBaseController {
     }
   }
 
+  /**
+   * The panel's device lists through the shared selector: one phone, or the one
+   * wireless phone, or nothing when the choice is ambiguous. It used to take the
+   * first online entry, which is how the panel and the sidebar ended up acting
+   * on different phones.
+   */
   private getActiveDeviceSerial(): string | undefined {
-    return this.connectedDevices.find(d => d.status === 'online')?.id ||
-      this.usbDevices.find(d => d.status === 'online')?.id;
+    return selectTargetFromPanelDevices([...this.connectedDevices, ...this.usbDevices]);
   }
 
   private getBridgeDevices(): Device[] {

@@ -47,9 +47,11 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
                 return;
             }
 
+            if (this.gpsBusy) return;
             this.lastAppliedGps = { lat, lon, alt };
             this.lastAppliedWasPreset = this.isPresetLocation(lat, lon);
 
+            this.setGpsBusy(true);
             this.sendMessage('setMockGpsLocation', {
                 lat,
                 lon,
@@ -60,6 +62,7 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
 
         // Reset button
         document.getElementById('gpsResetBtn')?.addEventListener('click', () => {
+            if (this.gpsBusy) return;
             const latInput = document.getElementById('gpsLatInput');
             const lonInput = document.getElementById('gpsLonInput');
             const altInput = document.getElementById('gpsAltInput');
@@ -78,10 +81,10 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
             const card = document.getElementById('gpsStatusCard');
             if (card) card.hidden = true;
 
+            this.setGpsBusy(true);
             this.sendMessage('resetMockGps', {
                 serial: this.currentGpsSerial
             });
-            this.showToast('Mock GPS reset to default.', 'info');
         });
 
         // Confirm Save Preset button
@@ -140,6 +143,7 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
         const modal = document.getElementById('mockGpsModal');
         if (!modal) return;
         modal.hidden = false;
+        this.setGpsBusy(false);
         if (data && data.serial) {
             this.currentGpsSerial = data.serial;
             const subtitle = document.getElementById('gpsModalSubtitle');
@@ -247,11 +251,33 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
         });
     }
 
+    /** The card stays disabled until the host reports what the device actually did. */
+    setGpsBusy(busy) {
+        this.gpsBusy = Boolean(busy);
+        const modal = document.getElementById('mockGpsModal');
+        if (!modal) return;
+        modal.setAttribute('aria-busy', busy ? 'true' : 'false');
+        modal.querySelectorAll('button').forEach(button => {
+            if (busy) {
+                if (button.dataset.gpsBusyWasDisabled === undefined) {
+                    button.dataset.gpsBusyWasDisabled = button.disabled ? '1' : '0';
+                }
+                button.disabled = true;
+            } else {
+                button.disabled = button.dataset.gpsBusyWasDisabled === '1';
+                delete button.dataset.gpsBusyWasDisabled;
+            }
+        });
+    }
+
     handleMockGpsState(data) {
         const card = document.getElementById('gpsStatusCard');
         const text = document.getElementById('gpsStatusText');
         const icon = document.getElementById('gpsStatusIcon');
         const prompt = document.getElementById('gpsSaveLocationPrompt');
+        if (data && data.status !== 'loading') {
+            this.setGpsBusy(false);
+        }
         if (!card || !text || !icon) return;
 
         card.hidden = false;
@@ -264,6 +290,7 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
             card.className = 'gps-status-card is-success';
             icon.className = 'fas fa-circle-check';
             text.textContent = data.result?.message || 'Location updated successfully!';
+            if (data.result?.message) this.showToast?.(data.result.message, 'success');
 
             // Do not prompt to save if resetting, or if applied location was already a preset
             if (data.isReset || !this.lastAppliedGps || this.lastAppliedWasPreset) {
@@ -278,6 +305,10 @@ window.AirFlutterMockGpsModule = class AirFlutterMockGpsModule {
                     }
                 }
             }
+        } else if (data.status === 'info') {
+            card.className = 'gps-status-card is-info';
+            icon.className = 'fas fa-circle-info';
+            text.textContent = data.result?.message || 'Nothing to reset.';
         } else if (data.status === 'error') {
             card.className = 'gps-status-card is-error';
             icon.className = 'fas fa-circle-xmark';

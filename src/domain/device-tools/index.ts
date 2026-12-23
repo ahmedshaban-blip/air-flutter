@@ -6,6 +6,56 @@ import * as globalStateKeys from '../../config/global-state-keys'
 import { getCommonADBPaths } from '../adb-resolver/adb-path'
 import { AndroidDevice, AndroidDeviceManager } from '../android-device-manager'
 import { isEmulatorSerial, isWirelessSerial } from '../device-kind'
+/** The minimum a device has to say to be a target. */
+export interface SelectableDevice {
+  id: string
+  state: string
+  transport?: string
+}
+
+/**
+ * Picks the one phone every entry point should act on.
+ *
+ * The wireless phone is preferred, because that is the phone the panel works
+ * with cable-free. When the choice is ambiguous this returns undefined instead
+ * of the first device some listing happened to return, so no caller silently
+ * acts on a phone the user did not pick; the caller then asks the user to
+ * choose instead of guessing.
+ */
+export function selectTargetDevice(devices: SelectableDevice[]): string | undefined {
+  const attached = (devices || []).filter(device => device.state === 'device')
+  const wireless = attached.filter(device => device.transport !== 'usb')
+  if (wireless.length === 1) {
+    return wireless[0].id
+  }
+  if (wireless.length === 0 && attached.length === 1) {
+    return attached[0].id
+  }
+  return undefined
+}
+
+/** A device as the panel's own lists describe it (connected = wireless, usb). */
+export interface PanelDeviceLike {
+  id: string
+  status: string
+  transport: string
+}
+
+/**
+ * The panel's lists in the selector's terms, so getActiveDeviceSerial resolves
+ * the same phone the sidebar and mock GPS resolve instead of its own
+ * "first online, wireless first" ordering.
+ */
+export function selectTargetFromPanelDevices(devices: PanelDeviceLike[]): string | undefined {
+  return selectTargetDevice(
+    (devices || []).map(device => ({
+      id: device.id,
+      state: device.status === 'online' ? 'device' : device.status,
+      transport: device.transport
+    }))
+  )
+}
+
 export interface DeviceInfoSnapshot {
   serial: string
   model: string
@@ -13,7 +63,7 @@ export interface DeviceInfoSnapshot {
   androidVersion: string
   apiLevel: string
   batteryLevel: number | null
-  batteryStatus: 'charging' | 'discharging' | 'full' | 'unknown'
+  batteryStatus: 'charging' | 'discharging' | 'not-charging' | 'full' | 'unknown'
   batteryTemperature: number | null
   networkType: string
   wifiSsid: string
@@ -220,10 +270,19 @@ export class DeviceToolsService {
     return endpoint
   }
 
+  /**
+   * One phone, one target: the sidebar, the panel and mock GPS all resolve the
+   * connected device through selectTargetDevice.
+   */
   public async listConnectedSerial(): Promise<string | undefined> {
     const devices = await this.deviceManager.listDevices().catch(() => [] as AndroidDevice[])
-    const online = devices.find(device => device.state === 'device' && device.transport !== 'usb')
-    return (online || devices.find(device => device.state === 'device'))?.id
+    return selectTargetDevice(
+      devices.map(device => ({
+        id: device.id,
+        state: device.state,
+        transport: device.transport
+      }))
+    )
   }
 
   // --- internals -----------------------------------------------------------
@@ -254,7 +313,8 @@ export class DeviceToolsService {
       case 3:
         return 'discharging'
       case 4:
-        return 'charging'
+        // NOT_CHARGING: plugged in but not charging (thermal or battery-care hold).
+        return 'not-charging'
       case 5:
         return 'full'
       default:

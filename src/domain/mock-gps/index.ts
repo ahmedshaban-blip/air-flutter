@@ -1,5 +1,9 @@
 import { execFile } from 'child_process';
-import { isEmulatorSerial } from '../device-kind';
+import { isEmulatorSerial, isWirelessSerial } from '../device-kind';
+import { selectTargetDevice } from '../device-tools';
+import { ProcessResult, adbFailure } from '../device-environment/adb-output';
+
+export type { ProcessResult } from '../device-environment/adb-output';
 
 export interface GpsLocation {
   latitude: number;
@@ -35,8 +39,23 @@ export interface GpsDispatchResult {
   message: string;
 }
 
+/** A mock GPS command the device refused. */
+export class MockGpsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MockGpsError';
+  }
+}
+
+const TEST_PROVIDERS = ['gps', 'fused', 'network'] as const;
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export class MockGpsService {
   private readonly heartbeats = new Map<string, NodeJS.Timeout>();
+  private readonly activeSerials = new Set<string>();
 
   constructor(
     private readonly getADBExecutable: () => Promise<string>,
@@ -44,20 +63,24 @@ export class MockGpsService {
       executable: string,
       args: string[],
       timeout?: number
-    ) => Promise<{ stdout: string; stderr: string; errorMessage?: string }> = MockGpsService.executeProcess
+    ) => Promise<ProcessResult> = MockGpsService.executeProcess
   ) {}
 
   public static async executeProcess(
     executable: string,
     args: string[],
     timeout = 10000
-  ): Promise<{ stdout: string; stderr: string; errorMessage?: string }> {
+  ): Promise<ProcessResult> {
     return new Promise(resolve => {
       execFile(executable, args, { timeout, windowsHide: true }, (error, stdout, stderr) => {
+        const code = error && typeof (error as { code?: unknown }).code === 'number'
+          ? (error as { code: number }).code
+          : undefined;
         resolve({
           stdout: stdout || '',
           stderr: stderr || '',
-          errorMessage: error ? error.message : undefined
+          errorMessage: error ? error.message : undefined,
+          exitCode: code
         });
       });
     });
@@ -65,11 +88,21 @@ export class MockGpsService {
 
   public static validateCoordinates(lat: number, lon: number): void {
     if (typeof lat !== 'number' || isNaN(lat) || lat < -90 || lat > 90) {
-      throw new Error(`Latitude must be between -90 and 90. Got ${lat}`);
+      throw new MockGpsError(`Latitude must be between -90 and 90. Got ${lat}`);
     }
     if (typeof lon !== 'number' || isNaN(lon) || lon < -180 || lon > 180) {
-      throw new Error(`Longitude must be between -180 and 180. Got ${lon}`);
+      throw new MockGpsError(`Longitude must be between -180 and 180. Got ${lon}`);
     }
+  }
+
+  /** Runs a device command and throws with the device's own words when it exits non-zero. */
+  private async run(adb: string, args: string[], what: string, timeout = 5000): Promise<string> {
+    const result = await this.runProcess(adb, args, timeout);
+    const failure = adbFailure(result);
+    if (failure) {
+      throw new MockGpsError(`${what} failed: ${failure}`);
+    }
+    return (result.stdout || '').trim();
   }
 
   public stopHeartbeat(serial: string): void {
@@ -80,28 +113,59 @@ export class MockGpsService {
     }
   }
 
-  public dispose(): void {
+  /**
+   * Stops the heartbeat pulse and hands the device's real GPS back: every test
+   * provider this service registered is removed. The panel calls this when it
+   * closes, otherwise mock coordinates outlive the panel.
+   */
+  public async dispose(): Promise<void> {
+    const serials = Array.from(this.activeSerials);
     for (const [, timer] of this.heartbeats) {
       clearInterval(timer);
     }
     this.heartbeats.clear();
+    for (const serial of serials) {
+      try {
+        await this.resetLocation(serial);
+      } catch {
+        // A device that went away needs no cleanup; never let dispose reject.
+      }
+    }
+    this.activeSerials.clear();
   }
 
-  public async getConnectedDeviceSerial(): Promise<string | undefined> {
+  /** Every serial `adb devices` lists as online, in adb's own order. */
+  public async listAttachedSerials(): Promise<string[]> {
     try {
       const adb = await this.getADBExecutable();
       const res = await this.runProcess(adb, ['devices'], 5000);
-      const lines = (res.stdout || '').split(/\r?\n/);
-      for (const line of lines) {
-        const parts = line.trim().split(/\s+/);
-        if (parts.length >= 2 && parts[1] === 'device') {
-          return parts[0];
-        }
+      if (adbFailure(res)) {
+        return [];
       }
+      return (res.stdout || '')
+        .split(/\r?\n/)
+        .map(line => line.trim().split(/\s+/))
+        .filter(parts => parts.length >= 2 && parts[1] === 'device')
+        .map(parts => parts[0]);
     } catch {
-      // ignore
+      return [];
     }
-    return undefined;
+  }
+
+  /**
+   * One phone, one target: the same selector DeviceToolsService uses, fed from
+   * `adb devices` instead of the device manager. Two attached phones with no
+   * preference resolve to nothing rather than to adb's first line.
+   */
+  public async getConnectedDeviceSerial(): Promise<string | undefined> {
+    const attached = await this.listAttachedSerials();
+    return selectTargetDevice(
+      attached.map(serial => ({
+        id: serial,
+        state: 'device',
+        transport: isWirelessSerial(serial) ? 'wireless' : 'usb'
+      }))
+    );
   }
 
   public async setLocation(
@@ -118,12 +182,14 @@ export class MockGpsService {
     this.stopHeartbeat(serial);
 
     if (isEmulator) {
-      // Use adb emu geo fix <lon> <lat> [alt]
-      const emuArgs = ['-s', serial, 'emu', 'geo', 'fix', lon.toFixed(6), lat.toFixed(6), altitude.toFixed(1)];
-      const res = await this.runProcess(adb, emuArgs, 10000);
-      if (res.errorMessage && !res.stdout.includes('OK')) {
-        throw new Error(`Emulator geo fix failed: ${res.errorMessage}`);
-      }
+      // adb emu geo fix <lon> <lat> [alt]
+      await this.run(
+        adb,
+        ['-s', serial, 'emu', 'geo', 'fix', lon.toFixed(6), lat.toFixed(6), altitude.toFixed(1)],
+        'Emulator geo fix',
+        10000
+      );
+      this.activeSerials.add(serial);
       return {
         ok: true,
         latitude: lat,
@@ -132,76 +198,121 @@ export class MockGpsService {
         mode: 'emulator',
         message: `Emulator location updated to (${lat}, ${lon})`
       };
-    } else {
-      // Physical device:
-      // 1. Grant shell permission to inject mock locations
-      await this.runProcess(adb, ['-s', serial, 'shell', 'appops', 'set', 'com.android.shell', 'android:mock_location', 'allow'], 5000);
-      // 2. Ensure master location is enabled
-      await this.runProcess(adb, ['-s', serial, 'shell', 'cmd', 'location', 'set-location-enabled', 'true'], 5000);
+    }
 
-      // 3. Register test providers and inject coordinates for gps, fused, and network
-      const providers = ['gps', 'fused', 'network'];
-      const timestamp = Date.now();
+    // 1. Grant shell permission to inject mock locations
+    await this.run(
+      adb,
+      ['-s', serial, 'shell', 'appops', 'set', 'com.android.shell', 'android:mock_location', 'allow'],
+      'Granting the mock location permission'
+    );
+    // 2. Ensure master location is enabled
+    await this.run(
+      adb,
+      ['-s', serial, 'shell', 'cmd', 'location', 'set-location-enabled', 'true'],
+      'Enabling device location'
+    );
 
-      for (const provider of providers) {
-        await this.runProcess(adb, ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'add-test-provider', provider], 5000);
-        await this.runProcess(adb, ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-enabled', provider, 'true'], 5000);
-        await this.runProcess(adb, [
+    // 3. Register test providers and inject coordinates for gps, fused, and network
+    const timestamp = Date.now();
+    for (const provider of TEST_PROVIDERS) {
+      await this.addTestProvider(adb, serial, provider);
+      await this.run(
+        adb,
+        ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-enabled', provider, 'true'],
+        `Enabling the ${provider} test provider`
+      );
+      await this.run(
+        adb,
+        [
           '-s', serial, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-location', provider,
           '--location', `${lat.toFixed(6)},${lon.toFixed(6)}`,
           '--accuracy', '1.0',
           '--time', String(timestamp)
-        ], 5000);
-      }
+        ],
+        `Injecting the ${provider} location`
+      );
+    }
 
-      // 4. Complementary broadcast intent for mock location apps
-      const broadcastArgs = [
+    // 4. Complementary broadcast intent for mock location apps
+    await this.run(
+      adb,
+      [
         '-s', serial, 'shell', 'am', 'broadcast',
         '-a', 'com.airflutter.MOCK_LOCATION',
         '--ef', 'lat', lat.toFixed(6),
         '--ef', 'lon', lon.toFixed(6),
         '--ef', 'alt', altitude.toFixed(1)
-      ];
-      await this.runProcess(adb, broadcastArgs, 5000);
+      ],
+      'Broadcasting the mock location'
+    );
 
-      // 5. Start continuous heartbeat pulse (every 2s) so streaming listeners (e.g. Google Maps, Flutter Geolocator)
-      // receive fresh timestamps and do not drop the GPS lock
-      const timer = setInterval(async () => {
-        try {
-          const exe = await this.getADBExecutable();
-          const now = Date.now();
-          for (const p of providers) {
-            await this.runProcess(exe, [
-              '-s', serial, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-location', p,
-              '--location', `${lat.toFixed(6)},${lon.toFixed(6)}`,
-              '--accuracy', '1.0',
-              '--time', String(now)
-            ], 3000);
-          }
-        } catch {
-          // heartbeat pulse non-blocking
+    // 5. Continuous heartbeat pulse (every 2s) so streaming listeners (Google
+    // Maps, Flutter Geolocator) receive fresh timestamps and keep the lock.
+    const timer = setInterval(async () => {
+      try {
+        const exe = await this.getADBExecutable();
+        const now = Date.now();
+        for (const provider of TEST_PROVIDERS) {
+          await this.runProcess(exe, [
+            '-s', serial, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-location', provider,
+            '--location', `${lat.toFixed(6)},${lon.toFixed(6)}`,
+            '--accuracy', '1.0',
+            '--time', String(now)
+          ], 3000);
         }
-      }, 2000);
-      this.heartbeats.set(serial, timer);
+      } catch {
+        // heartbeat pulse non-blocking
+      }
+    }, 2000);
+    this.heartbeats.set(serial, timer);
+    this.activeSerials.add(serial);
 
-      return {
-        ok: true,
-        latitude: lat,
-        longitude: lon,
-        altitude,
-        mode: 'broadcast',
-        message: `Device mock GPS injected: (${lat}, ${lon})`
-      };
+    return {
+      ok: true,
+      latitude: lat,
+      longitude: lon,
+      altitude,
+      mode: 'broadcast',
+      message: `Device mock GPS injected: (${lat}, ${lon})`
+    };
+  }
+
+  /**
+   * Registers a test provider. A provider left over from an earlier injection is
+   * removed first, so a second injection works; a refused add is a real failure.
+   */
+  private async addTestProvider(adb: string, serial: string, provider: string): Promise<void> {
+    const removal = await this.runProcess(
+      adb,
+      ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'remove-test-provider', provider],
+      5000
+    );
+    const removalFailure = adbFailure(removal);
+    if (removalFailure && !/not found|no such|does not exist|unknown provider/i.test(removalFailure)) {
+      throw new MockGpsError(`Replacing the ${provider} test provider failed: ${removalFailure}`);
     }
+    await this.run(
+      adb,
+      ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'add-test-provider', provider],
+      `Registering the ${provider} test provider`
+    );
   }
 
   public async resetLocation(serial: string): Promise<GpsDispatchResult> {
+    const hadHeartbeat = this.heartbeats.has(serial);
     this.stopHeartbeat(serial);
     const adb = await this.getADBExecutable();
     const isEmulator = isEmulatorSerial(serial);
 
     if (isEmulator) {
-      await this.runProcess(adb, ['-s', serial, 'emu', 'geo', 'fix', '0', '0', '0'], 10000);
+      await this.run(
+        adb,
+        ['-s', serial, 'emu', 'geo', 'fix', '0', '0', '0'],
+        'Emulator geo fix reset',
+        10000
+      );
+      this.activeSerials.delete(serial);
       return {
         ok: true,
         latitude: 0,
@@ -210,26 +321,63 @@ export class MockGpsService {
         mode: 'emulator',
         message: 'Emulator mock GPS reset to default coordinates (0, 0).'
       };
-    } else {
-      // Physical device: remove test providers
-      for (const provider of ['gps', 'fused', 'network']) {
-        await this.runProcess(adb, ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'remove-test-provider', provider], 5000);
-      }
-      await this.runProcess(adb, [
-        '-s', serial, 'shell', 'am', 'broadcast',
-        '-a', 'com.airflutter.MOCK_LOCATION_RESET'
-      ], 5000);
-      await this.runProcess(adb, ['-s', serial, 'shell', 'cmd', 'location', 'set-location-enabled', 'true'], 5000);
+    }
 
+    let removed = 0;
+    let firstFailure: string | null = null;
+    for (const provider of TEST_PROVIDERS) {
+      const result = await this.runProcess(
+        adb,
+        ['-s', serial, 'shell', 'cmd', 'location', 'providers', 'remove-test-provider', provider],
+        5000
+      );
+      const failure = adbFailure(result);
+      if (!failure) {
+        removed += 1;
+        continue;
+      }
+      if (/not found|no such|does not exist|unknown provider/i.test(failure)) {
+        continue;
+      }
+      firstFailure = firstFailure ?? failure;
+    }
+
+    if (firstFailure) {
+      throw new MockGpsError(`Removing the test providers failed: ${firstFailure}`);
+    }
+
+    this.activeSerials.delete(serial);
+
+    if (removed === 0 && !hadHeartbeat) {
       return {
-        ok: true,
+        ok: false,
         latitude: 0,
         longitude: 0,
         altitude: 0,
         mode: 'broadcast',
-        message: 'Mock GPS reset to default on connected device.'
+        message: 'No mock GPS was active on this device, so there was nothing to reset.'
       };
     }
+
+    await this.run(
+      adb,
+      ['-s', serial, 'shell', 'am', 'broadcast', '-a', 'com.airflutter.MOCK_LOCATION_RESET'],
+      'Broadcasting the mock GPS reset'
+    );
+    await this.run(
+      adb,
+      ['-s', serial, 'shell', 'cmd', 'location', 'set-location-enabled', 'true'],
+      'Re-enabling device location'
+    );
+
+    return {
+      ok: true,
+      latitude: 0,
+      longitude: 0,
+      altitude: 0,
+      mode: 'broadcast',
+      message: `Mock GPS reset: removed ${removed} test provider${removed === 1 ? '' : 's'} and restored real location.`
+    };
   }
 
   public static calculateWaypoints(
@@ -257,4 +405,3 @@ export class MockGpsService {
     return waypoints;
   }
 }
-

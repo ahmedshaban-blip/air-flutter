@@ -9,13 +9,17 @@ window.AirFlutterDebugOverlaysModule = class AirFlutterDebugOverlaysModule {
         // Toggle buttons
         modal.querySelectorAll('[data-toggle-overlay]').forEach(btn => {
             btn.addEventListener('click', () => {
+                if (this.overlaysBusy) return;
                 const overlay = btn.getAttribute('data-toggle-overlay');
+                this.setOverlaysBusy(true);
                 this.sendMessage('toggleDebugOverlay', { overlay });
             });
         });
 
         // Reset all
         document.getElementById('resetOverlaysBtn')?.addEventListener('click', () => {
+            if (this.overlaysBusy) return;
+            this.setOverlaysBusy(true);
             this.sendMessage('resetDebugOverlays', {});
         });
     }
@@ -24,10 +28,34 @@ window.AirFlutterDebugOverlaysModule = class AirFlutterDebugOverlaysModule {
         const modal = document.getElementById('debugOverlaysModal');
         if (!modal) return;
         modal.hidden = false;
+        this.setOverlaysBusy(false);
         this.sendMessage('getDebugOverlaysState', {});
     }
 
+    /**
+     * Keystrokes go to one run session, so the modal is disabled until the host
+     * says whether the overlay actually reached the app.
+     */
+    setOverlaysBusy(busy) {
+        this.overlaysBusy = Boolean(busy);
+        const modal = document.getElementById('debugOverlaysModal');
+        if (!modal) return;
+        modal.setAttribute('aria-busy', busy ? 'true' : 'false');
+        modal.querySelectorAll('button').forEach(button => {
+            if (busy) {
+                if (button.dataset.overlayBusyWasDisabled === undefined) {
+                    button.dataset.overlayBusyWasDisabled = button.disabled ? '1' : '0';
+                }
+                button.disabled = true;
+            } else {
+                button.disabled = button.dataset.overlayBusyWasDisabled === '1';
+                delete button.dataset.overlayBusyWasDisabled;
+            }
+        });
+    }
+
     handleDebugOverlaysState(state) {
+        this.setOverlaysBusy(false);
         if (!state) return;
         const modal = document.getElementById('debugOverlaysModal');
         if (!modal) return;
@@ -46,4 +74,3 @@ window.AirFlutterDebugOverlaysModule = class AirFlutterDebugOverlaysModule {
         });
     }
 };
-

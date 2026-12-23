@@ -1,12 +1,30 @@
-import * as vscode from 'vscode';
-import { DeviceEnvironmentService } from '../../../domain/device-environment';
+import { DeviceEnvironmentService, ProcessResult } from '../../../domain/device-environment';
+import {
+  parseBatteryLevelInput,
+  parseBooleanInput,
+  parseDensityInput,
+  parseFontScale,
+  parseLocaleInput,
+  parseRotationInput
+} from '../../../domain/device-environment/validation';
+import { SerialQueue } from '../../../infra/serial-queue';
 import { PanelDeviceContext } from './panelNetworkHandler';
+
+type ProcessRunner = (
+  executable: string,
+  args: string[],
+  timeout?: number
+) => Promise<ProcessResult>;
+
+/** One lane for the whole card: two writes to the device may not overlap. */
+const CARD_LANE = 'device-environment';
 
 export class PanelDeviceEnvironmentHandler {
   private readonly service: DeviceEnvironmentService;
+  private readonly queue = new SerialQueue();
 
-  constructor(private readonly ctx: PanelDeviceContext) {
-    this.service = new DeviceEnvironmentService(() => this.ctx.getADBExecutable());
+  constructor(private readonly ctx: PanelDeviceContext, runProcess?: ProcessRunner) {
+    this.service = new DeviceEnvironmentService(() => this.ctx.getADBExecutable(), runProcess);
   }
 
   private resolveSerial(): string | undefined {
@@ -40,109 +58,112 @@ export class PanelDeviceEnvironmentHandler {
     }
   }
 
-  public async setFontScale(scale: number): Promise<void> {
+  /** Every write ends with exactly one reply, so the card is never left disabled. */
+  private reportFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.ctx.showErrorMessage(message);
+    this.ctx.postStatus(message, 'error');
+    this.ctx.getPanel()?.webview.postMessage({
+      command: 'deviceEnvironmentState',
+      data: null,
+      error: message
+    });
+  }
+
+  private async write(
+    apply: (serial: string) => Promise<void>
+  ): Promise<void> {
     const serial = this.resolveSerial();
     if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
+      this.reportFailure(new Error('No active device connected.'));
       return;
     }
     try {
-      await this.service.setFontScale(serial, scale);
-      this.ctx.postStatus(`Device font scale set to ${scale}x`, 'info');
-      await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
+      await this.queue.run(CARD_LANE, async () => {
+        await apply(serial);
+      });
+    } catch (error) {
+      this.reportFailure(error);
     }
   }
 
-  public async setDarkMode(enabled: boolean): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.setDarkMode(serial, enabled);
-      this.ctx.postStatus(`Device UI night mode set to ${enabled ? 'ON' : 'OFF'}`, 'info');
+  public async setFontScale(rawScale: unknown): Promise<void> {
+    await this.write(async serial => {
+      const fontScale = parseFontScale(rawScale);
+      const applied = await this.service.setFontScale(serial, fontScale);
+      this.ctx.postStatus(
+        `Device font scale set to ${applied.fontScale.toFixed(2)}×. Restart the running app to see it.`,
+        'info'
+      );
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
   }
 
-  public async setBatteryLevel(level: number, charging = false): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.setBatteryLevel(serial, level, charging);
-      this.ctx.postStatus(`Simulated device battery set to ${level}% (${charging ? 'Charging' : 'Unplugged'})`, 'info');
+  public async setDarkMode(rawEnabled: unknown): Promise<void> {
+    await this.write(async serial => {
+      const enabled = parseBooleanInput(rawEnabled, 'Night mode');
+      const applied = await this.service.setDarkMode(serial, enabled);
+      this.ctx.postStatus(
+        `Device UI night mode set to ${applied.isDarkMode ? 'ON' : 'OFF'}.`,
+        'info'
+      );
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
+  }
+
+  public async setBatteryLevel(rawLevel: unknown, rawCharging: unknown = false): Promise<void> {
+    await this.write(async serial => {
+      const level = parseBatteryLevelInput(rawLevel);
+      const charging = parseBooleanInput(rawCharging, 'Charging');
+      const applied = await this.service.setBatteryLevel(serial, level, charging);
+      this.ctx.postStatus(
+        `Simulated device battery set to ${applied.level}% (${applied.charging ? 'Charging' : 'Unplugged'}).`,
+        'info'
+      );
+      await this.fetchState();
+    });
   }
 
   public async resetBattery(): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.resetBattery(serial);
-      this.ctx.postStatus('Reset simulated battery to actual hardware state.', 'success');
+    await this.write(async serial => {
+      const applied = await this.service.resetBattery(serial);
+      const level = applied.level === null ? '' : ` (${applied.level}%)`;
+      this.ctx.postStatus(`Battery simulation cleared; the device reports its hardware level${level}.`, 'success');
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
   }
 
-  public async setLocale(localeTag: string): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.setLocale(serial, localeTag);
-      this.ctx.postStatus(`Device locale set to ${localeTag}`, 'info');
+  public async setLocale(rawLocaleTag: unknown): Promise<void> {
+    await this.write(async serial => {
+      const localeTag = parseLocaleInput(rawLocaleTag);
+      const applied = await this.service.setLocale(serial, localeTag);
+      this.ctx.postStatus(
+        `Device locale set to ${applied.locale}. Restart the running app to see it.`,
+        'info'
+      );
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
   }
 
-  public async setDensity(dpi: number | 'reset'): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.setDensity(serial, dpi);
-      this.ctx.postStatus(`Device display density updated (${dpi})`, 'info');
+  public async setDensity(rawDpi: unknown): Promise<void> {
+    await this.write(async serial => {
+      const dpi = parseDensityInput(rawDpi);
+      const applied = await this.service.setDensity(serial, dpi);
+      const label = applied.density === null ? 'override cleared, back to the physical density' : `${applied.density} DPI`;
+      this.ctx.postStatus(`Device display density updated (${label}).`, 'info');
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
   }
 
-  public async setRotation(rotation: 0 | 1 | 'auto'): Promise<void> {
-    const serial = this.resolveSerial();
-    if (!serial) {
-      this.ctx.showErrorMessage('No active device connected.');
-      return;
-    }
-    try {
-      await this.service.setRotation(serial, rotation);
-      this.ctx.postStatus(`Device screen rotation set to ${rotation}`, 'info');
+  public async setRotation(rawRotation: unknown): Promise<void> {
+    await this.write(async serial => {
+      const rotation = parseRotationInput(rawRotation);
+      const applied = await this.service.setRotation(serial, rotation);
+      this.ctx.postStatus(
+        `Device screen rotation set to ${applied.rotation === 'auto' ? 'auto-rotate' : `${applied.rotation}°`}.`,
+        'info'
+      );
       await this.fetchState();
-    } catch (err: any) {
-      this.ctx.showErrorMessage(err.message);
-    }
+    });
   }
 }
-

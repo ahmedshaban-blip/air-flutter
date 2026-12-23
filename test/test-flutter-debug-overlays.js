@@ -36,10 +36,13 @@ const { FlutterDebugOverlaysService, OVERLAY_HOTKEYS } = require('../out/domain/
   assert.strictEqual(res3.enabled, false);
   assert.strictEqual(service.getState().debugPaint, false);
 
-  // Reset all
-  const resetState = service.resetAll();
-  assert.strictEqual(resetState.debugPaint, false);
-  assert.strictEqual(resetState.slowAnimations, false);
+  // Reset all: one keystroke per overlay that is still on.
+  keystrokes.length = 0;
+  const reset = await service.resetAll();
+  assert.deepStrictEqual(keystrokes, ['S'], 'reset must switch off the overlay that is on');
+  assert.strictEqual(reset.errors.length, 0);
+  assert.strictEqual(reset.state.debugPaint, false);
+  assert.strictEqual(reset.state.slowAnimations, false);
 
   console.log('✅ FlutterDebugOverlaysService tests passed!');
 })();
