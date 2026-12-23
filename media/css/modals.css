@@ -793,6 +793,12 @@
     margin-top: 6px;
 }
 
+/* The device did not answer: say so instead of showing a clean state. */
+.state-lab-unknown {
+    color: var(--warn, #b45309);
+    font-weight: 600;
+}
+
 .state-lab-pills {
     display: flex;
     flex-wrap: wrap;

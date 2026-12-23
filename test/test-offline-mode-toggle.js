@@ -48,10 +48,18 @@ const dnsBtn = modalDom.window.document.getElementById('toggleDnsOfflineBtn');
 const restoreBtn = modalDom.window.document.getElementById('restoreOnlineBtn');
 
 console.log('Modal DNS button content when offline:', dnsBtn.innerHTML);
+// Each offline button keeps its own label and its own target: coming back online
+// is the dedicated Restore Online button's job, so a button never turns into one
+// that does the opposite of what it says.
 assert.strictEqual(
-  dnsBtn.textContent.includes('Restore Online'),
+  dnsBtn.textContent.includes('Instant DNS Drop'),
   true,
-  'FAIL: toggleDnsOfflineBtn should change to "Restore Online" when DNS offline mode is active'
+  'FAIL: toggleDnsOfflineBtn must keep its own label while DNS drop is active'
+);
+assert.strictEqual(
+  dnsBtn.classList.contains('btn-success'),
+  true,
+  'FAIL: toggleDnsOfflineBtn should show the active style while DNS drop is active'
 );
 assert.strictEqual(
   restoreBtn.style.display,
@@ -111,7 +119,12 @@ setTimeout(() => {
   assert.strictEqual(
     dnsBtn.textContent.includes('Instant DNS Drop'),
     true,
-    'FAIL: toggleDnsOfflineBtn should revert to Instant DNS Drop when online'
+    'FAIL: toggleDnsOfflineBtn should still say Instant DNS Drop when online'
+  );
+  assert.strictEqual(
+    dnsBtn.classList.contains('btn-danger'),
+    true,
+    'FAIL: toggleDnsOfflineBtn should drop the active style when online'
   );
   assert.strictEqual(
     restoreBtn.style.display,

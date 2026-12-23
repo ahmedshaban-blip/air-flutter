@@ -30,7 +30,11 @@ const baseState = () => ({
 (async () => {
   console.log('🧪 Testing network defaults restore...');
 
-  const { NetworkManager } = require('../out/domain/network-manager');
+  const { NetworkManager, NetworkJournal } = require('../out/domain/network-manager');
+  // Keep this run's own journal: the restore path now remembers the device's
+  // own proxy/DNS so it can put them back, and a leftover file would leak in.
+  const journalFile = path.join(os.tmpdir(), `af-netreset-journal-${process.pid}.json`);
+  NetworkJournal.useFile(journalFile);
 
   // --- 1. summarizeSimulation --------------------------------------------
   assert.deepStrictEqual(NetworkManager.summarizeSimulation(baseState()), { count: 0, items: [] });
@@ -86,6 +90,63 @@ const baseState = () => ({
   const realExecFile = cp.execFile;
   let calls = [];
   let failPredicate = () => false;
+
+  // A device that answers the way Android does: settings persist, `svc` flips the
+  // radio flags, and the emulator console acknowledges its network commands. The
+  // previous stub answered "" to everything, which is exactly the shape that hid
+  // "the write never landed" bugs. It starts hardware-cut: both radios off.
+  const devices = new Map();
+  const deviceState = serial => {
+    if (!devices.has(serial)) {
+      devices.set(serial, {
+        http_proxy: ':0',
+        private_dns_mode: 'off',
+        private_dns_specifier: 'null',
+        airplane_mode_on: '0',
+        wifi_on: '0',
+        mobile_data: '0'
+      });
+    }
+    return devices.get(serial);
+  };
+
+  const answer = list => {
+    const settings = deviceState(list[1]);
+    const shell = list[2] === 'shell' ? list.slice(3) : null;
+    if (shell && shell[0] === 'settings') {
+      const verb = shell[1];
+      const key = shell[3];
+      if (verb === 'get') {
+        return settings[key] === undefined ? 'null' : settings[key];
+      }
+      if (verb === 'put') {
+        settings[key] = shell[4];
+        return '';
+      }
+      if (verb === 'delete') {
+        settings[key] = 'null';
+        return '';
+      }
+    }
+    if (shell && shell[0] === 'svc') {
+      if (shell[1] === 'wifi') {
+        settings.wifi_on = shell[2] === 'enable' ? '1' : '0';
+      }
+      if (shell[1] === 'data') {
+        settings.mobile_data = shell[2] === 'enable' ? '1' : '0';
+      }
+      return '';
+    }
+    if (shell && shell[0] === 'cmd' && shell[2] === 'airplane-mode') {
+      settings.airplane_mode_on = shell[3] === 'enable' ? '1' : '0';
+      return '';
+    }
+    if (list[2] === 'emu' && list[3] === 'network') {
+      return 'OK';
+    }
+    return '';
+  };
+
   cp.execFile = (exe, args, options, callback) => {
     const cb = typeof options === 'function' ? options : callback;
     const list = Array.isArray(args) ? args : [];
@@ -95,10 +156,11 @@ const baseState = () => ({
       cb(new Error('simulated failure'), '', 'simulated failure');
       return;
     }
-    cb(null, '', '');
+    cb(null, answer(list), '');
   };
 
   // Phone
+  devices.clear();
   calls = [];
   failPredicate = () => false;
   const phoneResult = await NetworkManager.restoreDefaults('adb', 'R58M12345');
@@ -111,6 +173,7 @@ const baseState = () => ({
   assert.ok(!calls.some(c => c.includes('emu network')), 'a phone must not receive emulator commands');
 
   // Emulator: throttle reset must go through `adb emu network`
+  devices.clear();
   calls = [];
   const emuResult = await NetworkManager.restoreDefaults('adb', 'emulator-5554');
   assert.deepStrictEqual(emuResult, { failedSteps: [] });
@@ -118,6 +181,7 @@ const baseState = () => ({
   assert.ok(calls.some(c => c === '-s emulator-5554 emu network delay none'), 'emulator delay must reset to none');
 
   // --- 3. partial failure still runs the rest -----------------------------
+  devices.clear();
   calls = [];
   let failedOnce = false;
   failPredicate = line => {
@@ -129,7 +193,7 @@ const baseState = () => ({
     return false;
   };
   const partial = await NetworkManager.restoreDefaults('adb', 'R58M12345');
-  assert.deepStrictEqual(partial.failedSteps, ['clear HTTP proxy'], 'the failing step is named');
+  assert.deepStrictEqual(partial.failedSteps, ['restore own HTTP proxy'], 'the failing step is named');
   assert.ok(
     calls.some(c => c === '-s R58M12345 shell svc wifi enable'),
     'later steps must still run after an earlier failure'

@@ -33,6 +33,9 @@ export function getProxyModalHtml(): string {
                         </div>
                     </div>
 
+                    <!-- Shown when the device did not answer: nothing is claimed about its state -->
+                    <div class="state-lab-hint state-lab-unknown" id="networkUnknownBanner" hidden></div>
+
                     <!-- State-aware restore control -->
                     <div class="state-lab-restore" id="networkRestoreBar" data-state="idle">
                         <span class="state-lab-restore-dot" id="networkRestoreDot" aria-hidden="true"></span>
@@ -86,6 +89,7 @@ export function getProxyModalHtml(): string {
                                 </button>
                             </div>
                             <div id="offlineStateHint" class="state-lab-hint">Currently: Online</div>
+                            <div id="wirelessCutHint" class="state-lab-hint" hidden></div>
                         </div>
 
                         <!-- B. Loading State / Network Throttling -->
@@ -111,6 +115,9 @@ export function getProxyModalHtml(): string {
                             </label>
                             <p class="state-lab-help">
                                 Force API calls to fail immediately with connection drops or simulated server responses.
+                                Plain HTTP requests receive the chosen status. HTTPS runs inside a CONNECT tunnel, which cannot
+                                carry a status, so those connections are refused with 502 and the app sees a handshake failure.
+                                The mock proxy listens only on this computer and is stopped when the panel closes.
                             </p>
                             <div class="preset-pill-group state-lab-pills">
                                 <button class="preset-pill error-sim-btn" type="button" data-error="connection_refused">💥 Connection Drop (Instant SocketException)</button>

@@ -22,40 +22,33 @@ window.AirFlutterProxyModule = class AirFlutterProxyModule {
         if (closeBtn) closeBtn.addEventListener('click', closeModal);
         if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
 
-        // Screen State Testing: DNS Drop Offline (Wireless-Safe)
+        // Screen State Testing: DNS Drop Offline (Wireless-Safe).
+        // Every offline control sends the state it wants, never a toggle. Clicking
+        // DNS Drop while the hardware cut is active must move the device to DNS
+        // drop, not flip it back online because some other mode was running.
         if (toggleDnsOfflineBtn) {
             toggleDnsOfflineBtn.addEventListener('click', () => {
                 toggleDnsOfflineBtn.disabled = true;
-                if (this.currentNetworkState && this.currentNetworkState.isOffline) {
-                    toggleDnsOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Restoring…';
-                    this.sendMessage('toggleOfflineMode', { modePreference: 'auto' });
-                } else {
-                    toggleDnsOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Applying…';
-                    this.sendMessage('toggleOfflineMode', { modePreference: 'dns_drop' });
-                }
+                toggleDnsOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Applying…';
+                this.sendMessage('toggleOfflineMode', { modePreference: 'dns_drop' });
             });
         }
 
-        // Screen State Testing: Full Hardware Radio Cut
+        // Screen State Testing: Full Hardware Radio Cut.
         if (toggleHwOfflineBtn) {
             toggleHwOfflineBtn.addEventListener('click', () => {
                 toggleHwOfflineBtn.disabled = true;
-                if (this.currentNetworkState && this.currentNetworkState.isOffline) {
-                    toggleHwOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Restoring…';
-                    this.sendMessage('toggleOfflineMode', { modePreference: 'auto' });
-                } else {
-                    toggleHwOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Cutting…';
-                    this.sendMessage('toggleOfflineMode', { modePreference: 'hardware' });
-                }
+                toggleHwOfflineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Cutting…';
+                this.sendMessage('toggleOfflineMode', { modePreference: 'hardware' });
             });
         }
 
-        // Screen State Testing: Restore Online
+        // Screen State Testing: Restore Online (an explicit online target).
         if (restoreOnlineBtn) {
             restoreOnlineBtn.addEventListener('click', () => {
                 restoreOnlineBtn.disabled = true;
                 restoreOnlineBtn.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Restoring…';
-                this.sendMessage('toggleOfflineMode', { modePreference: 'auto' });
+                this.sendMessage('toggleOfflineMode', { modePreference: 'online' });
             });
         }
 
@@ -252,6 +245,13 @@ void main() {
         if (!data) return;
         this.currentNetworkState = data;
 
+        // The device did not answer: show unknown, never "Online".
+        if (data.stateKnown === false) {
+            this.renderUnknownNetworkState(data);
+            return;
+        }
+        this.setUnknownBanner(null);
+
         // 1. Offline Mode State
         const offlineBadge = document.getElementById('stateLabOfflineBadge');
         if (offlineBadge) {
@@ -265,46 +265,41 @@ void main() {
             }
         }
 
-        if (data.isOffline) {
-            if (data.offlineMode === 'dns_drop') {
-                if (toggleDnsOfflineBtn) {
-                    toggleDnsOfflineBtn.innerHTML = '<i class="fas fa-globe"></i> Restore Online';
-                    toggleDnsOfflineBtn.className = 'btn btn-success';
-                    toggleDnsOfflineBtn.title = 'DNS Drop active: Device is offline. Click to restore online.';
-                }
-                if (toggleHwOfflineBtn) {
-                    toggleHwOfflineBtn.innerHTML = '<i class="fas fa-wifi"></i> Full Hardware Radio Cut';
-                    toggleHwOfflineBtn.className = 'btn btn-quiet';
-                }
-            } else if (data.offlineMode === 'hardware') {
-                if (toggleHwOfflineBtn) {
-                    toggleHwOfflineBtn.innerHTML = '<i class="fas fa-globe"></i> Restore Online';
-                    toggleHwOfflineBtn.className = 'btn btn-success';
-                    toggleHwOfflineBtn.title = 'Hardware cut active: Device is offline. Click to restore online.';
-                }
-                if (toggleDnsOfflineBtn) {
-                    toggleDnsOfflineBtn.innerHTML = '<i class="fas fa-bolt"></i> Instant DNS Drop (Wireless Safe)';
-                    toggleDnsOfflineBtn.className = 'btn btn-quiet';
-                }
-            } else {
-                if (toggleDnsOfflineBtn) {
-                    toggleDnsOfflineBtn.innerHTML = '<i class="fas fa-globe"></i> Restore Online';
-                    toggleDnsOfflineBtn.className = 'btn btn-success';
-                }
-            }
-        } else {
-            if (toggleDnsOfflineBtn) {
-                toggleDnsOfflineBtn.className = 'btn btn-danger';
-                toggleDnsOfflineBtn.title = 'Drops host lookups immediately (0.1s). Safe for wireless ADB.';
-            }
-            if (toggleHwOfflineBtn) {
-                toggleHwOfflineBtn.className = 'btn btn-quiet';
-                toggleHwOfflineBtn.title = 'Disables Wi-Fi & Cellular hardware. Real offline test for connectivity_plus.';
-            }
+        // Each offline button keeps its own label and its own target. Coming back
+        // online is the Restore Online button's job, so a button never turns into
+        // something that does the opposite of what it says.
+        const dnsActive = !!(data.isOffline && data.offlineMode === 'dns_drop');
+        const hardwareActive = !!(data.isOffline && data.offlineMode === 'hardware');
+        if (toggleDnsOfflineBtn) {
+            toggleDnsOfflineBtn.innerHTML = '<i class="fas fa-bolt"></i> Instant DNS Drop (Wireless Safe)';
+            toggleDnsOfflineBtn.className = dnsActive ? 'btn btn-success' : 'btn btn-danger';
+            toggleDnsOfflineBtn.title = dnsActive
+                ? 'DNS Drop is active on this device. Use Restore Online to come back.'
+                : 'Drops host lookups immediately (0.1s). Safe for wireless ADB.';
+        }
+        if (toggleHwOfflineBtn) {
+            toggleHwOfflineBtn.innerHTML = '<i class="fas fa-wifi"></i> Full Hardware Radio Cut';
+            toggleHwOfflineBtn.className = hardwareActive ? 'btn btn-success' : 'btn btn-quiet';
+            toggleHwOfflineBtn.title = hardwareActive
+                ? 'The radios are off on this device. Use Restore Online to come back.'
+                : 'Disables Wi-Fi & Cellular hardware. Real offline test for connectivity_plus.';
         }
 
         if (restoreOnlineBtn) {
             restoreOnlineBtn.style.display = data.isOffline ? 'inline-flex' : 'none';
+        }
+
+        const wirelessHint = document.getElementById('wirelessCutHint');
+        if (wirelessHint) {
+            if (data.isWireless) {
+                wirelessHint.hidden = false;
+                wirelessHint.textContent = data.isOffline && data.offlineMode === 'hardware'
+                    ? 'Wireless device: the radios are off, so this ADB link is gone until Wi-Fi comes back on the phone itself.'
+                    : 'Wireless device: the hardware cut also cuts this ADB link, so it asks for a typed confirmation. Instant DNS Drop keeps the link up.';
+            } else {
+                wirelessHint.hidden = true;
+                wirelessHint.textContent = '';
+            }
         }
 
         if (offlineStateHint) {
@@ -382,7 +377,10 @@ void main() {
 
         const proxyBadge = document.getElementById('currentProxyBadge');
         if (proxyBadge) {
-            if (data.proxy) {
+            if (data.proxy && data.proxyIsToolOwned) {
+                proxyBadge.textContent = `Simulation proxy: ${data.proxy}`;
+                proxyBadge.className = 'status-badge is-warning';
+            } else if (data.proxy) {
                 proxyBadge.textContent = `Active: ${data.proxy}`;
                 proxyBadge.className = 'status-badge is-active';
             } else {
@@ -436,5 +434,72 @@ void main() {
             restoreBtn.innerHTML = '<i class="fas fa-arrow-rotate-left"></i> Restore defaults';
             restoreBar.title = active ? summary.items.join(', ') : 'Nothing to restore';
         }
+    }
+
+    setUnknownBanner(reason) {
+        const banner = document.getElementById('networkUnknownBanner');
+        if (!banner) return;
+        if (!reason) {
+            banner.hidden = true;
+            banner.textContent = '';
+            return;
+        }
+        banner.hidden = false;
+        banner.textContent = `Unknown: ${reason} The device may be offline, unauthorised or disconnected.`;
+    }
+
+    /**
+     * The device did not answer its settings. Nothing about the proxy, DNS or
+     * connectivity is known, so every state badge says so and every control that
+     * would change the device is left alone until a read succeeds.
+     */
+    renderUnknownNetworkState(data) {
+        const setBadge = (id, text, cls) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = text;
+            el.className = `status-badge ${cls}`;
+        };
+
+        setBadge('stateLabOfflineBadge', 'Unknown', 'is-disabled');
+        setBadge('stateLabThrottleBadge', 'Unknown', 'is-disabled');
+        setBadge('stateLabErrorBadge', 'Unknown', 'is-disabled');
+        setBadge('currentProxyBadge', 'Unknown', 'is-disabled');
+        setBadge('currentDnsBadge', 'Unknown', 'is-disabled');
+
+        const linkBadge = document.getElementById('stateLabLinkBadge');
+        if (linkBadge) {
+            linkBadge.textContent = data.isWireless ? 'Wireless (Wi-Fi)' : data.isEmulator ? 'Emulator' : 'USB / Direct';
+            linkBadge.className = 'status-badge';
+        }
+
+        const hint = document.getElementById('offlineStateHint');
+        if (hint) {
+            hint.textContent = 'Currently: unknown — the device did not answer.';
+        }
+
+        const wirelessHint = document.getElementById('wirelessCutHint');
+        if (wirelessHint) {
+            wirelessHint.hidden = true;
+        }
+
+        ['toggleDnsOfflineBtn', 'toggleHardwareOfflineBtn', 'applyProxyBtn', 'clearProxyBtn', 'applyDnsBtn', 'clearDnsBtn'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.disabled = true;
+        });
+        const restoreOnlineBtn = document.getElementById('restoreOnlineBtn');
+        if (restoreOnlineBtn) restoreOnlineBtn.style.display = 'none';
+
+        const restoreBar = document.getElementById('networkRestoreBar');
+        const restoreBtn = document.getElementById('networkRestoreBtn');
+        const restoreText = document.getElementById('networkRestoreText');
+        if (restoreBar && restoreBtn && restoreText) {
+            restoreBar.setAttribute('data-state', 'unknown');
+            restoreText.textContent = 'State unknown';
+            restoreBtn.disabled = true;
+            restoreBar.title = 'The device did not answer, so there is nothing to report or restore.';
+        }
+
+        this.setUnknownBanner(data.stateError || 'the device did not return its network settings.');
     }
 };
