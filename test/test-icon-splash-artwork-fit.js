@@ -88,16 +88,33 @@ for (const scale of [20, 45, 70, 100]) {
   assert.ok(draw.x >= -0.001 && draw.y >= -0.001, `${scale}%: artwork must not start outside the canvas`);
 }
 
-// 2. Android 12 renders the splash inside a circle, so the artwork must also
-//    fit the inscribed square of that circle at the safe ceiling.
+// 2. The slider keeps the full 20-100 range on purpose: a square artwork's
+//    corners are what the circle clips, and a crest or round mark can be much
+//    larger without touching it. The limit is content-aware now, so the same
+//    scale is safe for one artwork and overflowing for another.
+function setBounds(left, top, right, bottom) {
+  moduleInstance.iconStudioState.foreground.analysis = {
+    hasTransparency: true,
+    bounds: { left, top, right, bottom }
+  };
+}
+
 setSource(squareIcon, 'icon.png');
-const ceiling = moduleInstance.splashScaleCeiling('android12');
-moduleInstance.iconStudioState.splashScale = ceiling;
-const atCeiling = measureAsset(1024, squareIcon);
-assert.ok(
-  Math.max(atCeiling.width, atCeiling.height) <= 1024 * Math.SQRT1_2 + 1,
-  `android12: artwork at the ${ceiling}% ceiling must fit the circle's inscribed square (drawn ${atCeiling.width.toFixed(1)}px of a ${(1024 * Math.SQRT1_2).toFixed(1)}px limit)`
+setBounds(0, 0, 1, 1); // a full-square artwork: its corners are the problem
+assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 100, 'android12 keeps the full slider range');
+const squareOverflow = moduleInstance.splashArtworkOverflow(100, 'android12');
+assert.strictEqual(squareOverflow.overflowing, true, 'a full square at 100% overflows the circle');
+assert.ok(squareOverflow.safeScale < 100, `the safe scale for a full square is below 100, got ${squareOverflow.safeScale}`);
+
+// The same scale on a round mark (opaque bounds well inside the frame) is safe,
+// which is exactly why the inscribed-square cap was removed.
+setBounds(0.25, 0.25, 0.75, 0.75);
+assert.strictEqual(
+  moduleInstance.splashArtworkOverflow(100, 'android12').overflowing,
+  false,
+  'a crest inside half the frame is safe at 100%, so the cap must not clamp it'
 );
+setBounds(0.25, 0.25, 0.75, 0.75);
 
 // 3. A wide logo must keep its aspect ratio instead of being squashed.
 setSource(wideLogo, 'wide.png');
@@ -118,42 +135,63 @@ assert.ok(
   'a wide logo must fit its scale box without overflowing'
 );
 
-// 4. A safe ceiling per platform must exist and be enforced.
+// 4. Clamping: the slider range is the only hard bound now.
 assert.strictEqual(typeof moduleInstance.splashScaleCeiling, 'function', 'a per-platform scale ceiling must exist');
-assert.ok(ceiling > 0 && ceiling <= 100, `android12 ceiling must be a usable percentage, got ${ceiling}`);
-assert.ok(
-  moduleInstance.clampSplashScale(100, 'android12') <= ceiling,
-  'clampSplashScale must never exceed the android12 ceiling'
-);
+assert.strictEqual(moduleInstance.splashScaleCeiling('android12'), 100, 'android12 is not capped below the slider maximum');
+assert.strictEqual(moduleInstance.clampSplashScale(100, 'android12'), 100, 'clampSplashScale keeps the full range on android12');
 assert.strictEqual(moduleInstance.clampSplashScale(-5, 'androidLegacy'), 20, 'scale floors at the slider minimum');
 assert.strictEqual(moduleInstance.clampSplashScale(100, 'androidLegacy'), 100, 'non-circular platforms keep the full range');
+assert.strictEqual(moduleInstance.clampSplashScale(140, 'android12'), 100, 'the slider maximum still clamps');
 
-// 5. Overflow of the circular window must be reported so the UI can warn.
-assert.strictEqual(moduleInstance.isSplashScaleOverflowing(ceiling + 5), true, 'overflow must be detectable');
-assert.strictEqual(moduleInstance.isSplashScaleOverflowing(ceiling), false, 'the ceiling itself is safe');
+// 5. Overflow of the circular window is reported, per platform, so the UI can warn.
+setBounds(0, 0, 1, 1); // full-square artwork: the case that does overflow
+assert.strictEqual(moduleInstance.isSplashScaleOverflowing(100, 'android12'), true, 'overflow must be detectable');
+assert.strictEqual(moduleInstance.isSplashScaleOverflowing(45, 'android12'), false, 'a moderate scale on a square is safe');
+assert.strictEqual(moduleInstance.isSplashScaleOverflowing(100, 'legacyIos'), false, 'non-circular platforms never overflow');
+setBounds(0.25, 0.25, 0.75, 0.75);
+assert.strictEqual(moduleInstance.isSplashScaleOverflowing(100, 'android12'), false, 'a crest at 100% is safe');
 
 // 6. The UI must surface the warning and offer the one-click correction.
-setSource(squareIcon, 'icon.png');
 const warning = byId('splashScaleWarning');
 const fitButton = byId('fitSplashScaleBtn');
 assert.ok(warning && fitButton, 'the warning and correction control must ship');
 
+setBounds(0, 0, 1, 1); // full square, so a high scale does overflow
 moduleInstance.iconStudioState.splashScale = 45;
+moduleInstance.iconStudioState.splashPlatformTransforms.android12.scale = 45;
 moduleInstance.updateSplashScaleWarning();
 assert.strictEqual(warning.hidden, true, 'a safe scale shows no warning');
 assert.strictEqual(fitButton.hidden, true, 'a safe scale hides the correction button');
 
 moduleInstance.iconStudioState.splashScale = 100;
+moduleInstance.iconStudioState.splashPlatformTransforms.android12.scale = 100;
 byId('splashScaleInput').value = '100';
 moduleInstance.updateSplashScaleWarning();
 assert.strictEqual(warning.hidden, false, 'an overflowing scale must warn');
 assert.ok(warning.textContent.includes('Android 12'), 'the warning names the affected platform');
 assert.ok(warning.textContent.includes('circle'), 'the warning explains the circular clipping');
-assert.strictEqual(fitButton.hidden, false, 'the correction button appears with the warning');
 
+const safeScale = moduleInstance.splashArtworkOverflow(100, 'android12').safeScale;
+assert.strictEqual(fitButton.hidden, false, 'the correction button appears with the warning');
+assert.ok(
+  fitButton.textContent.includes(String(safeScale)),
+  `the correction button offers the content-aware scale (${safeScale}%), got "${fitButton.textContent}"`
+);
+
+// The correction edits the Android 12 transform specifically, so view it from
+// the Android 12 tab: that is where the slider reads that transform.
+moduleInstance.iconStudioState.splashPreviewPlatform = 'android12';
+moduleInstance.syncSplashTransformControls();
 fitButton.click();
-assert.strictEqual(moduleInstance.iconStudioState.splashScale, ceiling, 'the correction sets the safe scale');
-assert.strictEqual(byId('splashScaleInput').value, String(ceiling), 'the slider follows the correction');
+assert.strictEqual(moduleInstance.resolveSplashTransform('android12').scale, safeScale, 'the correction sets the safe scale');
+assert.strictEqual(byId('splashScaleInput').value, String(safeScale), 'the slider follows the correction on the Android 12 tab');
 assert.strictEqual(warning.hidden, true, 'the warning clears once the scale is safe');
+
+// On the All tab the slider keeps showing All, which is not the transform the
+// correction touched; the warning still clears because it reads Android 12.
+moduleInstance.iconStudioState.splashPreviewPlatform = 'all';
+moduleInstance.syncSplashTransformControls();
+moduleInstance.updateSplashScaleWarning();
+assert.strictEqual(warning.hidden, true, 'the warning stays clear on the All tab');
 
 console.log('✅ Splash artwork fit test passed!');
