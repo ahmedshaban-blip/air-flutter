@@ -3,7 +3,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { AssetAssistant } = require('../out/domain/asset-assistant');
-const { CodeCleanupAssistant } = require('../out/domain/code-cleanup-assistant');
 
 (async () => {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'air-flutter-assets-'));
@@ -78,27 +77,6 @@ const { CodeCleanupAssistant } = require('../out/domain/code-cleanup-assistant')
   const inlineYaml = 'flutter:\n  assets: [] # keep me\n';
   const expandedYaml = AssetAssistant.injectAssets(inlineYaml, ['assets/images/logo.png']);
   assert.ok(expandedYaml.includes('  assets: # keep me\n    - assets/images/logo.png'));
-
-  const cleanup = await CodeCleanupAssistant.scan(project);
-  assert.ok(cleanup.unusedFiles.some(file => file.file === 'lib/orphan.dart'));
-  assert.ok(cleanup.findings.some(finding => finding.kind === 'commented-code' && finding.file === 'lib/main.dart'));
-  assert.ok(cleanup.findings.filter(finding => finding.kind === 'commented-code').length >= 2);
-  assert.ok(cleanup.findings.some(finding => finding.code === 'unused_element' && finding.file === 'lib/main.dart'));
-  assert.ok(cleanup.findings.some(finding => finding.code === 'possibly_unused_public_function' && finding.file === 'lib/main.dart'));
-
-  const syncedPubspec = fs.readFileSync(path.join(project, 'pubspec.yaml'), 'utf8');
-  fs.writeFileSync(path.join(project, 'pubspec.yaml'), `${syncedPubspec}\ndependencies:\n  collection: any\n`);
-  const packageCleanup = await CodeCleanupAssistant.scan(project);
-  assert.ok(packageCleanup.unusedPackages.some(pkg => pkg.name === 'collection'));
-  fs.writeFileSync(path.join(project, 'pubspec.yaml'), syncedPubspec);
-
-  const mainPath = path.join(project, 'lib', 'main.dart');
-  fs.writeFileSync(
-    mainPath,
-    fs.readFileSync(mainPath, 'utf8')
-      .replace('void _unusedFeature() {}\n', '')
-      .replace('void unusedPublicFeature() {}\n', '')
-  );
 
   // Test resolution variants (2.0x, 3.0x)
   fs.mkdirSync(path.join(project, 'assets', 'images', '2.0x'), { recursive: true });

@@ -75,16 +75,42 @@ import { McpServerValues } from '../src/mcp/types';
 
 console.log('🧪 Running Air Flutter MCP Hub test suite...\n');
 
+/**
+ * A workspace path that is absolute on whatever platform runs this suite.
+ *
+ * The adapters build their config paths with path.join, so the fixture has to
+ * be absolute in the running platform's dialect. A hardcoded `D:\\fake\\workspace`
+ * is not absolute on Linux, which made `path.isAbsolute` fail in the adapter
+ * coverage section and aborted the file at check 20 of 75: every check after
+ * it never ran. Deriving the fixture from the current root keeps the intent
+ * (an absolute workspace, compared with path.join) on every OS.
+ */
+const FAKE_WORKSPACE = path.resolve(path.parse(process.cwd()).root, 'fake', 'workspace');
+
 let passed = 0;
+let failed = 0;
 const pendingChecks: Array<{ label: string; promise: Promise<void> }> = [];
 
 /**
  * Register and run a check. Synchronous checks are reported immediately;
  * async checks are queued and awaited before the suite reports success, so a
  * late assertion failure can never be masked by an early ✅.
+ *
+ * A synchronous assertion used to throw straight out of here and kill the
+ * process, which reported one red check and hid every check after it. It is
+ * caught and reported as a failure instead, and the run continues.
  */
 function check(label: string, fn: () => void | Promise<void>): void {
-  const result = fn();
+  let result: void | Promise<void>;
+  try {
+    result = fn();
+  } catch (error) {
+    failed++;
+    process.exitCode = 1;
+    console.error(`  ❌ ${label}`);
+    console.error(`     ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    return;
+  }
   if (result && typeof (result as Promise<void>).then === 'function') {
     pendingChecks.push({ label, promise: result as Promise<void> });
     return;
@@ -96,7 +122,6 @@ function check(label: string, fn: () => void | Promise<void>): void {
 /** Await every queued async check and report a truthful final result. */
 async function settleChecks(): Promise<void> {
   const results = await Promise.allSettled(pendingChecks.map((c) => c.promise));
-  let failed = 0;
   results.forEach((result, index) => {
     const label = pendingChecks[index].label;
     if (result.status === 'fulfilled') {
@@ -277,7 +302,7 @@ check('every adapter resolves only its declared scopes to a concrete target', ()
   for (const a of AGENT_ADAPTERS) {
     assert.ok(a.capabilities.supportedScopes.length > 0, `${a.id} has no supported scope`);
     for (const scope of a.capabilities.supportedScopes) {
-      const target = a.resolveTarget(scope, 'D:\\fake\\workspace');
+      const target = a.resolveTarget(scope, FAKE_WORKSPACE);
       assert.ok(target.path.length > 0, `${a.id}/${scope} produced an empty path`);
       assert.ok(path.isAbsolute(target.path), `${a.id}/${scope} path must be absolute: ${target.path}`);
       assert.ok(validFormats.includes(target.format), `${a.id}/${scope} bad format ${target.format}`);
@@ -287,7 +312,7 @@ check('every adapter resolves only its declared scopes to a concrete target', ()
 });
 
 check('workspace paths and unsupported agents match official capabilities', () => {
-  const workspace = 'D:\\fake\\workspace';
+  const workspace = FAKE_WORKSPACE;
   const expected: Record<string, string> = {
     copilot: path.join(workspace, '.mcp.json'),
     cursor: path.join(workspace, '.cursor', 'mcp.json'),
@@ -325,12 +350,12 @@ check('Antigravity supports workspace + global and ignores instructions', () => 
   const ag = findAdapterById('antigravity')!;
   assert.deepStrictEqual(ag.capabilities.supportedScopes, ['workspace', 'global']);
   assert.ok(
-    ag.resolveTarget('workspace', 'D:\\fake\\workspace').path.endsWith(
+    ag.resolveTarget('workspace', FAKE_WORKSPACE).path.endsWith(
       path.join('.agents', 'mcp_config.json')
     )
   );
   assert.ok(
-    ag.resolveTarget('global', 'D:\\fake\\workspace').path.endsWith(
+    ag.resolveTarget('global', FAKE_WORKSPACE).path.endsWith(
       path.join('.gemini', 'config', 'mcp_config.json')
     )
   );
@@ -367,7 +392,7 @@ check('Agent Plugins 1.0 adapter emits a portable package', () => {
   const adapter = findAdapterById('agent-plugins')!;
   assert.deepStrictEqual(adapter.capabilities.supportedScopes, ['workspace']);
   assert.ok(
-    adapter.resolveTarget('workspace', 'D:\\ws').path.endsWith(
+    adapter.resolveTarget('workspace', FAKE_WORKSPACE).path.endsWith(
       path.join('.agents', 'plugins', 'air-flutter', 'mcp.json')
     )
   );
@@ -389,7 +414,7 @@ check('Claude Code Plugin adapter emits .claude-plugin/plugin.json + .mcp.json',
   const adapter = findAdapterById('claude-code-plugin')!;
   assert.deepStrictEqual(adapter.capabilities.supportedScopes, ['workspace']);
   assert.ok(
-    adapter.resolveTarget('workspace', 'D:\\ws').path.endsWith(
+    adapter.resolveTarget('workspace', FAKE_WORKSPACE).path.endsWith(
       path.join('air-flutter-plugin', '.mcp.json')
     )
   );
@@ -406,7 +431,7 @@ check('Claude Code Plugin adapter emits .claude-plugin/plugin.json + .mcp.json',
 });
 
 check('new workspace-capable adapters resolve official project paths', () => {
-  const workspace = 'D:\\fake\\workspace';
+  const workspace = FAKE_WORKSPACE;
   const cases: Array<[string, string, string]> = [
     ['claude-code', path.join('.mcp.json'), path.join('.claude.json')],
     ['gemini-cli', path.join('.gemini', 'settings.json'), path.join('.gemini', 'settings.json')],

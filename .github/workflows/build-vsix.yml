@@ -50,8 +50,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The suite has to pass before anything is packaged, so a red test means
+      # no vsix. `npm test` compiles first, then runs every suite through
+      # test/run-all.js, which keeps going after a failure so the log names
+      # every broken suite, and exits non-zero if any of them failed.
+      - name: Run the tests
+        run: npm test
+
       - name: Build the vsix
         run: npm run package
+
+      # These two suites read the packaged *.vsix, so they can only run once it
+      # exists. They are the guard that the shipped archive actually carries the
+      # webview scripts and loads them in the right order.
+      - name: Verify the packaged vsix
+        run: npm run test:vsix
 
       - name: Upload the vsix
         uses: actions/upload-artifact@v4

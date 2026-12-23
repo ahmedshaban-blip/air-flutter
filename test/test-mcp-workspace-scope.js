@@ -48,7 +48,10 @@ function ok(label, cond, detail) {
 
 console.log('\ud83e\uddea MCP workspace-scope support checks\n');
 
-const WS = path.join('D:', 'fake', 'workspace');
+// An absolute workspace in the running platform's dialect. `path.join('D:', ...)`
+// is not absolute on Linux, so the path-hygiene section below failed there and
+// reported 16 adapters as broken when they were fine.
+const WS = path.resolve(path.parse(process.cwd()).root, 'fake', 'workspace');
 const join = path.join;
 
 // -----------------------------------------------------------------------------

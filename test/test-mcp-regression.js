@@ -23,6 +23,41 @@ const targets = {
 
 let failures = 0;
 
+// Every file this harness has mutated, with its original contents, so an exit
+// at any point can put the tree back. Without this a probe that is interrupted
+// (a killed CI job, Ctrl-C, a crashed child) leaves the product source broken
+// in the working tree, and the next run tests the mutation instead of the code.
+const restoreStack = new Map();
+let restoring = false;
+
+function restoreAll() {
+  if (restoring) return;
+  restoring = true;
+  for (const [file, original] of restoreStack) {
+    try {
+      fs.writeFileSync(file, original);
+    } catch (error) {
+      console.error(`  ⚠️  could not restore ${path.relative(repoRoot, file)}: ${error.message}`);
+    }
+  }
+  restoreStack.clear();
+}
+
+process.on('exit', restoreAll);
+process.on('SIGINT', () => {
+  restoreAll();
+  process.exit(130);
+});
+process.on('SIGTERM', () => {
+  restoreAll();
+  process.exit(143);
+});
+process.on('uncaughtException', (error) => {
+  restoreAll();
+  console.error(error);
+  process.exit(1);
+});
+
 function runSuite() {
   try {
     execSync('npm run test:mcp', { cwd: repoRoot, stdio: 'pipe' });
@@ -42,11 +77,17 @@ function withInjection(file, transform, label) {
     return;
   }
 
+  restoreStack.set(file, original);
   fs.writeFileSync(file, mutated);
 
   // The suite compiles TS first, so a type error is also a legitimate failure.
-  const passed = runSuite();
-  fs.writeFileSync(file, original);
+  let passed;
+  try {
+    passed = runSuite();
+  } finally {
+    fs.writeFileSync(file, original);
+    restoreStack.delete(file);
+  }
 
   if (passed) {
     console.error(`  ❌ ${label}: suite PASSED against broken code — the guard is fake`);

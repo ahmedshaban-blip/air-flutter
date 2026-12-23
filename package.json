@@ -120,7 +120,11 @@
     "build": "npm run clean && npm run compile && npm run package",
     "clean": "rimraf out dist",
     "package": "vsce package",
-    "test:mcp": "tsc -p ./ && tsc -p tsconfig.test-mcp.json && node test-build/test/test-mcp-hub.js && node test/test-mcp-companion.js && node test/test-mcp-dom.js && node test/test-mcp-panel-button.js && node test/test-mcp-loadorder.js",
+    "test": "npm run test:build && node test/run-all.js",
+    "test:build": "npm run compile && tsc -p tsconfig.test.json",
+    "test:list": "node test/run-all.js --list",
+    "test:mutation": "node test/test-mcp-regression.js",
+    "test:mcp": "tsc -p ./ && tsc -p tsconfig.test-mcp.json && node test-build/test/test-mcp-hub.js && node test/test-mcp-companion.js && node test/test-mcp-dom.js && node test/test-mcp-panel-button.js && node test/test-mcp-loadorder.js && node test/test-mcp-adapter-fixes.js && node test/test-mcp-stdio-launch.js && node test/test-mcp-workspace-scope.js",
     "test:workflow": "tsc -p ./ && node test/test-workflow-file-name.js && node test/test-workflow-generator.js && node test/test-workflow-dom.js",
     "test:pub-health": "tsc -p ./ && node test/test-pub-health.js && node test/test-pub-health-dom.js",
     "test:app-identity": "tsc -p ./ && node test/test-app-identity-studio.js && node test/test-app-identity-dom.js",
@@ -128,7 +132,11 @@
     "test:vsix": "node test/test-mcp-vsix.js && node test/test-mcp-loadorder-vsix.js",
     "test:pairing": "tsc -p ./ && node test/test-pairing-domain.js && node test/test-pairing-without-cable.js && node test/test-pairing-card-dom.js",
     "test:native-splash": "tsc -p ./ && node test/native-splash/check-selftest.js && node test/native-splash/run.js",
-    "test:icon-splash-desktop": "tsc -p ./ && node test/test-icon-splash-desktop.js"
+    "test:icon-splash-desktop": "tsc -p ./ && node test/test-icon-splash-desktop.js",
+    "test:compat": "npm run test:build && node test-build/test/test-compat.js && node test-build/test/test-scaffold.js",
+    "test:assets": "npm run test:build && node test/test-assets.js && node test/test-assets-code-cleanup.js",
+    "test:code-cleanup": "npm run test:build && node test/test-code-cleanup-packages.js && node test/test-code-cleanup-production-scope.js && node test/test-commented-code-detector.js",
+    "test:bug-report": "npm run test:build && node test/test-bug-report-packager.js"
   },
   "dependencies": {
     "adm-zip": "^0.4.14",
