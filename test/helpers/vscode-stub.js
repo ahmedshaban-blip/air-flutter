@@ -13,18 +13,21 @@ const path = require('path');
 const Module = require('module');
 
 function makeDocument(filePath, content, positionClass, rangeClass, uri) {
-  const text = String(content);
-  const lines = text.split(/\r?\n/);
+  let text = String(content);
+  const lines = () => text.split(/\r?\n/);
   return {
     uri: uri(filePath),
     fileName: filePath,
     isDirty: true,
     getText: () => text,
+    setText: (next) => {
+      text = String(next);
+    },
     get lineCount() {
-      return lines.length;
+      return lines().length;
     },
     lineAt: (line) => {
-      const lineText = lines[line] || '';
+      const lineText = lines()[line] || '';
       return {
         text: lineText,
         range: new rangeClass(
@@ -115,6 +118,11 @@ function installVscodeStub(options = {}) {
           if (change.kind === 'replace' && change.uri && change.uri.fsPath) {
             fs.writeFileSync(change.uri.fsPath, change.text);
             documentsByPath.set(path.resolve(change.uri.fsPath), change.text);
+            for (const document of options.textDocuments || []) {
+              if (document && document.uri && path.resolve(document.uri.fsPath) === path.resolve(change.uri.fsPath)) {
+                if (typeof document.setText === 'function') document.setText(change.text);
+              }
+            }
           }
         }
         return true;

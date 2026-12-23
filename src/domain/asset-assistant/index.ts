@@ -106,12 +106,17 @@ export interface GenerateResult {
 /** Writes project text (pubspec.yaml and friends) on behalf of the assistant. */
 export type ProjectTextWriter = (absolutePath: string, content: string) => Promise<void>;
 
+/** Reads project text on behalf of the assistant. */
+export type ProjectTextReader = (absolutePath: string) => Promise<string>;
+
 export interface AssetWriteOptions {
   /**
-   * Writer used for every text file the assistant updates. The panel handler
-   * passes a VS Code aware writer so an open, dirty pubspec.yaml is edited
-   * through a WorkspaceEdit instead of being overwritten on disk.
+   * Reader and writer for every text file the assistant touches. The panel
+   * handler passes VS Code aware versions so an open, dirty pubspec.yaml is
+   * read from the editor buffer and written through a WorkspaceEdit instead of
+   * being silently reverted on disk.
    */
+  readFile?: ProjectTextReader;
   writeFile?: ProjectTextWriter;
 }
 
@@ -132,6 +137,10 @@ async function defaultProjectTextWriter(absolutePath: string, content: string): 
   await fs.promises.writeFile(absolutePath, content, 'utf8');
 }
 
+function defaultProjectTextReader(absolutePath: string): Promise<string> {
+  return fs.promises.readFile(absolutePath, 'utf8');
+}
+
 interface PubspecAssets {
   entries: string[];
   flutterLine: number;
@@ -144,8 +153,11 @@ interface PubspecAssets {
 }
 
 export class AssetAssistant {
-  public static async scan(projectPath: string): Promise<AssetScanResult> {
-    return this.scanProject(projectPath, 'read-only');
+  public static async scan(
+    projectPath: string,
+    options: AssetWriteOptions = {}
+  ): Promise<AssetScanResult> {
+    return this.scanProject(projectPath, 'read-only', options);
   }
 
   public static async scanAndSync(
@@ -168,7 +180,7 @@ export class AssetAssistant {
     const files = await this.scanDirectory(assetsPath, root);
     this.detectAndGroupVariants(files);
     await this.applyUsageAnalysis(root, files);
-    const pubspec = await fs.promises.readFile(pubspecPath, 'utf8');
+    const pubspec = await (options.readFile ?? defaultProjectTextReader)(pubspecPath);
     const declaredAssets = this.parsePubspecAssets(pubspec).entries;
 
     for (const file of files) {
@@ -217,31 +229,34 @@ export class AssetAssistant {
   public static async generateConstants(
     projectPath: string,
     files: AssetFile[],
-    customOutputPath?: string
+    customOutputPath?: string,
+    options: AssetWriteOptions = {}
   ): Promise<GenerateResult> {
-    return this.writeConstants(projectPath, files, 'preserve-custom', customOutputPath);
+    return this.writeConstants(projectPath, files, 'preserve-custom', customOutputPath, options);
   }
 
   public static async replaceConstants(
     projectPath: string,
     files: AssetFile[],
-    customOutputPath?: string
+    customOutputPath?: string,
+    options: AssetWriteOptions = {}
   ): Promise<GenerateResult> {
-    return this.writeConstants(projectPath, files, 'replace', customOutputPath);
+    return this.writeConstants(projectPath, files, 'replace', customOutputPath, options);
   }
 
   private static async writeConstants(
     projectPath: string,
     files: AssetFile[],
     policy: 'preserve-custom' | 'replace',
-    customOutputPath?: string
+    customOutputPath?: string,
+    options: AssetWriteOptions = {}
   ): Promise<GenerateResult> {
     const relativeOutputPath = customOutputPath || 'lib/core/constants/app_assets.dart';
     const outputPath = path.isAbsolute(relativeOutputPath)
       ? relativeOutputPath
       : path.join(path.resolve(projectPath), ...relativeOutputPath.split('/'));
     if (await this.fileExists(outputPath)) {
-      const current = await fs.promises.readFile(outputPath, 'utf8');
+      const current = await (options.readFile ?? defaultProjectTextReader)(outputPath);
       if (!current.includes(GENERATED_MARKER) && policy === 'preserve-custom') {
         return { outputPath, generatedCount: 0, requiresConfirmation: true };
       }
@@ -261,7 +276,7 @@ export class AssetAssistant {
     ].join('\n');
 
     await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
-    await fs.promises.writeFile(outputPath, content, 'utf8');
+    await (options.writeFile ?? defaultProjectTextWriter)(outputPath, content);
     return { outputPath, generatedCount: exportableFiles.length, requiresConfirmation: false };
   }
 
@@ -272,7 +287,7 @@ export class AssetAssistant {
   ): Promise<AssetDeleteResult> {
     const root = path.resolve(projectPath);
     const pubspecPath = path.join(root, 'pubspec.yaml');
-    let pubspec = (await this.fileExists(pubspecPath)) ? await fs.promises.readFile(pubspecPath, 'utf8') : '';
+    let pubspec = (await this.fileExists(pubspecPath)) ? await (options.readFile ?? defaultProjectTextReader)(pubspecPath) : '';
     const deleted: string[] = [];
     const failed: string[] = [];
     const skipped: AssetDeleteSkip[] = [];
