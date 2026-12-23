@@ -20,7 +20,13 @@ const sidebarRemoteFontsPos = sidebarRemoteFontsMatch ? sidebarRemoteFontsMatch.
 const sidebarLocalStylePos = sidebarHtmlSource.indexOf('${styleUri}');
 
 console.log(`Sidebar: remote fonts link pos = ${sidebarRemoteFontsPos}, local style pos = ${sidebarLocalStylePos}`);
-const isSidebarLocalBeforeRemote = sidebarLocalStylePos < sidebarRemoteFontsPos;
+// An absent remote link cannot delay the local stylesheet, so it satisfies the
+// ordering. A missing local stylesheet does not: that is the real regression,
+// and it stays red.
+const localBeforeRemote = (localPos, remotePos) =>
+  localPos !== -1 && (remotePos === -1 || localPos < remotePos);
+
+const isSidebarLocalBeforeRemote = localBeforeRemote(sidebarLocalStylePos, sidebarRemoteFontsPos);
 
 // Check 2: In panelHtml, local themeUri/componentsUri must precede remote fonts/cdnjs links
 const panelRemoteFontsMatch = panelHtmlSource.match(/<link[^>]*fonts\.googleapis\.com/);
@@ -30,7 +36,9 @@ const panelRemoteCdnjsPos = panelRemoteCdnjsMatch ? panelRemoteCdnjsMatch.index 
 const panelLocalThemePos = panelHtmlSource.indexOf('${themeUri}');
 
 console.log(`Panel: remote fonts link pos = ${panelRemoteFontsPos}, remote cdnjs pos = ${panelRemoteCdnjsPos}, local theme pos = ${panelLocalThemePos}`);
-const isPanelLocalBeforeRemote = panelLocalThemePos < panelRemoteFontsPos && panelLocalThemePos < panelRemoteCdnjsPos;
+const isPanelLocalBeforeRemote =
+  localBeforeRemote(panelLocalThemePos, panelRemoteFontsPos) &&
+  localBeforeRemote(panelLocalThemePos, panelRemoteCdnjsPos);
 
 // Check 3: Sidebar has anti-FOUC inline critical styling in <head>
 const hasSidebarFoucGuard = /<style[^>]*>[\s\S]*?Anti-FOUC[\s\S]*?html\s*\{[\s\S]*?background:[\s\S]*?<\/style>/i.test(sidebarHtmlSource);
