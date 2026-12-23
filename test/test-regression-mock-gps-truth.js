@@ -89,9 +89,14 @@ function reportsOk(outcome) {
     const service = serviceFor(device);
     try {
       const outcome = await outcomeOf(() => service.setLocation(DEVICE, 30.0444, 31.2357));
+      const detail = [
+        `providers-on-device=[${device.providers.join(',')}]`,
+        `add-test-provider-commands=${device.commands().filter((command) => /add-test-provider/.test(command)).length}`,
+        `returned=${outcome.resolved ? JSON.stringify(outcome.value) : `threw: ${outcome.error && outcome.error.message}`}`
+      ].join('; ');
       assert.ok(
         !reportsOk(outcome),
-        'setLocation returned ok:true although add-test-provider failed on the device'
+        `setLocation returned ok:true although add-test-provider failed on the device (${detail})`
       );
     } finally {
       service.dispose();
@@ -107,9 +112,14 @@ function reportsOk(outcome) {
     const service = serviceFor(device);
     try {
       const outcome = await outcomeOf(() => service.setLocation(DEVICE, 30.0444, 31.2357));
+      const detail = [
+        `providers-on-device=[${device.providers.join(',')}]`,
+        `refused-commands=${device.commands().filter((command) => /set-test-provider-location/.test(command)).length}`,
+        `returned=${outcome.resolved ? JSON.stringify(outcome.value) : `threw: ${outcome.error && outcome.error.message}`}`
+      ].join('; ');
       assert.ok(
         !reportsOk(outcome),
-        'setLocation returned ok:true although the location was never accepted by the device'
+        `setLocation returned ok:true although the location was never accepted by the device (${detail})`
       );
     } finally {
       service.dispose();

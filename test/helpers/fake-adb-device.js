@@ -69,8 +69,12 @@ function exec(device, argv) {
   entry.command = args.join(' ');
 
   if (typeof device.refuse === 'function') {
-    const text = device.refuse(entry.command, device, entry);
-    if (text) return fail(text, entry.command);
+    // The predicate sees the device-side command: `shell` is adb's transport
+    // word, not part of what runs on the phone. Keeping it here made every
+    // startsWith('settings put ...') predicate miss and the write go through.
+    const deviceCommand = args[0] === 'shell' ? args.slice(1).join(' ') : entry.command;
+    const text = device.refuse(deviceCommand, device, entry);
+    if (text) return fail(text, deviceCommand);
   }
 
   if (args[0] === 'devices') {

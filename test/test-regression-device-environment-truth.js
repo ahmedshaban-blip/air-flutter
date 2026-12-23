@@ -94,8 +94,31 @@ function failureSurfaced(env) {
   return env.errors.length > 0 || env.statuses.some((entry) => entry.type === 'error');
 }
 
+/** Statuses that claim the device now holds the new value (a progress note is not a claim). */
+function appliedClaims(env) {
+  const claims = [];
+  for (const entry of env.statuses) {
+    if (entry.type === 'error' || entry.type === 'warning') continue;
+    if (/set to|updated|applied/i.test(entry.message)) claims.push(`status(${entry.type}): ${entry.message}`);
+  }
+  for (const message of env.successes) {
+    if (/set to|updated|applied/i.test(message)) claims.push(`success: ${message}`);
+  }
+  return claims;
+}
+
 function successSurfaced(env) {
   return env.statuses.some((entry) => entry.type === 'success' || entry.type === 'info');
+}
+
+/** Everything the next reader needs to tell a harness no-op from a real defect. */
+function envDiagnostics(env, device) {
+  return [
+    `device font_scale=${device.settings.system.font_scale}`,
+    `refused-command-logged=${device.commands().some((command) => /settings put system font_scale/.test(command))}`,
+    `errors=[${env.errors.join(' | ')}]`,
+    `statuses=[${env.statuses.map((entry) => `${entry.type}:${entry.message}`).join(' | ')}]`
+  ].join('; ');
 }
 
 const SETTERS = [
@@ -131,13 +154,15 @@ const SETTERS = [
       const env = makeContext(DEVICE);
       const handler = new PanelDeviceEnvironmentHandler(env.ctx);
       await handler.setFontScale(2);
-      assert.ok(
-        !successSurfaced(env),
-        'the panel posted a success status for a font scale the device refused'
+      const claims = appliedClaims(env);
+      assert.deepStrictEqual(
+        claims,
+        [],
+        `the panel told the user the font scale was applied while the device refused it (${envDiagnostics(env, device)})`
       );
       assert.ok(
         failureSurfaced(env),
-        'the panel showed nothing when the device refused the font scale'
+        `the panel showed nothing when the device refused the font scale (${envDiagnostics(env, device)})`
       );
     } finally {
       restore();
