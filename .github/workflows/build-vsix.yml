@@ -56,8 +56,13 @@ jobs:
       # every broken suite, and exits non-zero if any of them failed.
       # tee keeps the full per-suite output on disk; Actions runs this step under
       # bash with pipefail, so npm's exit code still fails the step.
+      # Explicit pipefail: the step must fail when a suite fails, not when tee
+      # succeeds. Written out rather than left to the runner's documented default.
       - name: Run the tests
-        run: npm test 2>&1 | tee test-run.log
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-run.log
 
       # The job log needs repository admin to download. This artifact does not,
       # so a red run can be diagnosed from outside.
