@@ -10,11 +10,12 @@
  *   1. Detects whether the package is already a dependency of the workspace.
  *   2. Runs `flutter pub add <package>` in a visible terminal when it is not.
  *   3. Inspects `lib/main.dart` and, only with explicit confirmation, inserts
- *      the import and rewrites `main()` while preserving the user's own
- *      `runApp` call and any existing initialisation lines.
+ *      the import and adds the binding call as the first statement of the
+ *      existing `main()`, keeping every statement the user wrote and the
+ *      signature they chose.
  *
- * It never rewrites `main.dart` blindly: an unrecognised `main()` is reported
- * to the user with the exact snippet to paste instead.
+ * It never rebuilds `main()` from a template: a shape it cannot edit safely is
+ * reported to the user with the exact snippet to paste instead.
  */
 
 import * as fs from 'fs';
@@ -43,6 +44,12 @@ export interface MainDartEditResult {
   message: string;
   /** Lines that could not be placed automatically, if any. */
   unplaced?: string[];
+  /**
+   * The exact text this result was produced from. The write compares it with
+   * the file on disk and refuses to write when they differ, so a save that
+   * landed while the confirmation was open is never overwritten.
+   */
+  analysedContent?: string;
 }
 
 /** Locate pubspec.yaml and lib/main.dart for a workspace folder. */
@@ -140,22 +147,45 @@ export function wireMainDart(
     };
   }
 
-  const { start, end, body } = mainMatch;
+  const { body, bodyStart, bodyEnd, arrow, isAsync, declarationStart } = mainMatch;
 
-  // Only handle a body we can reason about: it must call runApp with a single
-  // argument we can preserve.
-  const runAppArg = extractRunAppArgument(body);
-  if (runAppArg === undefined) {
+  // Only handle a body we can reason about: it must call runApp(...). The
+  // argument itself is never rewritten, only checked for.
+  if (extractRunAppArgument(body) === undefined) {
     return {
       outcome: 'unsupported',
       message:
-        'main() does not contain a simple `runApp(...)` call, so it was left untouched. Add the snippet manually.'
+        'main() does not contain a `runApp(...)` call, so it was left untouched. Add the snippet manually.',
+      unplaced: [pkg.mainDartSnippet]
     };
   }
 
-  const newBody = buildMainBody(pkg, runAppArg);
+  if (/\bawait\b/.test(body) && !isAsync) {
+    return {
+      outcome: 'unsupported',
+      message:
+        'main() awaits without being declared async, so it was left untouched. Add the snippet manually.',
+      unplaced: [pkg.mainDartSnippet]
+    };
+  }
 
-  let updated = source.slice(0, start) + newBody + source.slice(end);
+  // Every statement the user wrote stays exactly where it is; the binding is
+  // inserted as the first statement of the existing body, and the signature is
+  // whatever it already was. An arrow body is moved into a block, keeping its
+  // expression as the statement it already was.
+  const arrowBody = arrow
+    ? `${body.includes('\r\n') ? '\r\n' : '\n'}  ${body.trim()};`
+    : body;
+  const newBody = insertBindingIntoBody(arrowBody, pkg);
+
+  let updated = arrow
+    ? source.slice(0, declarationStart) +
+      source.slice(declarationStart, bodyStart - 2) +
+      '{' +
+      newBody +
+      '}' +
+      source.slice(bodyEnd + 1)
+    : source.slice(0, bodyStart) + newBody + source.slice(bodyEnd);
 
   if (!hasImport) {
     updated = insertImport(updated, pkg.requiredImport);
@@ -164,7 +194,8 @@ export function wireMainDart(
   return {
     outcome: 'edited',
     newContent: updated,
-    message: `Updated main.dart: added the ${pkg.packageName} import and initialised ${pkg.bindingCall} in debug mode.`
+    analysedContent: source,
+    message: `Updated main.dart: added the ${pkg.packageName} import and initialised ${pkg.bindingCall} in debug mode, keeping the rest of main().`
   };
 }
 
@@ -211,7 +242,8 @@ export function extractRunAppArgument(body: string): string | undefined {
       depth--;
       if (depth === 0) {
         const arg = body.slice(openIndex + 1, i).trim();
-        return arg.length > 0 ? arg : 'const MyApp()';
+        // An empty argument is reported as missing, never invented.
+        return arg.length > 0 ? arg : undefined;
       }
     }
   }
@@ -228,7 +260,23 @@ export function extractRunAppArgument(body: string): string | undefined {
  */
 function findMainFunction(
   source: string
-): { start: number; end: number; body: string } | undefined {
+):
+  | {
+      start: number;
+      end: number;
+      body: string;
+      /** Offset of the first character after `{`. */
+      bodyStart: number;
+      /** Offset of the first character of the declaration. */
+      declarationStart: number;
+      /** Offset of the closing `}`. */
+      bodyEnd: number;
+      /** True for `void main() => ...;`. */
+      arrow: boolean;
+      /** True when the declaration carries an `async` keyword. */
+      isAsync: boolean;
+    }
+  | undefined {
   const signature = /(?:Future\s*<void>|void)\s+main\s*\(\s*\)\s*(?:async\s*)?/g;
   const match = signature.exec(source);
   if (!match) {
@@ -243,6 +291,8 @@ function findMainFunction(
     cursor++;
   }
 
+  const isAsync = /\basync\b/.test(match[0]);
+
   // Arrow form: void main() => runApp(...);
   if (source.startsWith('=>', cursor)) {
     const semi = source.indexOf(';', cursor);
@@ -252,7 +302,12 @@ function findMainFunction(
     return {
       start,
       end: semi + 1,
-      body: source.slice(cursor + 2, semi)
+      body: source.slice(cursor + 2, semi),
+      bodyStart: cursor + 2,
+      declarationStart: start,
+      bodyEnd: semi,
+      arrow: true,
+      isAsync
     };
   }
 
@@ -313,7 +368,12 @@ function findMainFunction(
         return {
           start,
           end: index + 1,
-          body: source.slice(cursor + 1, index)
+          body: source.slice(cursor + 1, index),
+          bodyStart: cursor + 1,
+          declarationStart: start,
+          bodyEnd: index,
+          arrow: false,
+          isAsync
         };
       }
     }
@@ -322,16 +382,29 @@ function findMainFunction(
   return undefined;
 }
 
-/** Build the replacement `main()` declaration. */
-function buildMainBody(pkg: McpCompanionPackage, runAppArg: string): string {
-  return `void main() {
-  if (kDebugMode) {
-    ${pkg.bindingCall};
-  } else {
-    WidgetsFlutterBinding.ensureInitialized();
+/**
+ * Insert the guarded binding call as the first statement of an existing body,
+ * leaving every other statement byte-for-byte as it was.
+ */
+function insertBindingIntoBody(body: string, pkg: McpCompanionPackage): string {
+  const eol = body.includes('\r\n') ? '\r\n' : '\n';
+  const firstLine = body.split(/\r?\n/).find((line) => line.trim().length > 0);
+  const indent = (firstLine?.match(/^\s*/)?.[0]) || '  ';
+  const lines = [
+    '',
+    `${indent}if (kDebugMode) {`,
+    `${indent}${indent}${pkg.bindingCall};`,
+    `${indent}}`
+  ];
+  // The debug binding replaces the release initialisation the snippet has
+  // always documented. A body that already initialises the binding keeps its
+  // own line, so the statement is never duplicated.
+  if (!/WidgetsFlutterBinding\.ensureInitialized\s*\(/.test(body)) {
+    lines.push(`${indent}else {`, `${indent}${indent}WidgetsFlutterBinding.ensureInitialized();`, `${indent}}`);
   }
-  runApp(${runAppArg});
-}`;
+  const guard = lines.join(eol);
+  const tail = /^\r?\n/.test(body) ? body : `${eol}${indent}${body}`;
+  return `${guard}${tail}`;
 }
 
 /**
@@ -344,6 +417,9 @@ export function insertImport(source: string, importLine: string): string {
     return source;
   }
 
+  // Keep the file's own line ending: joining a CRLF file with \n turns the
+  // whole file into a diff.
+  const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const lines = source.split(/\r?\n/);
   let lastImport = -1;
   let inBlockComment = false;
@@ -372,11 +448,11 @@ export function insertImport(source: string, importLine: string): string {
       insertAt++;
     }
     lines.splice(insertAt, 0, importLine, '');
-    return lines.join('\n');
+    return lines.join(eol);
   }
 
   lines.splice(lastImport + 1, 0, importLine);
-  return lines.join('\n');
+  return lines.join(eol);
 }
 
 /** The `kDebugMode` import that the generated snippet depends on. */
@@ -409,18 +485,30 @@ export function requiredImports(source: string, pkg: McpCompanionPackage): strin
 
 /**
  * Apply the pending imports and the `main()` rewrite, then write the file.
- * Always backs the original up first.
+ *
+ * Always backs the original up first, with a name that two writes in the same
+ * second cannot share, and refuses to write when the file changed since it was
+ * analysed: a save that landed while the confirmation was open wins.
  */
 export async function applyMainDartEdit(
   mainDartPath: string,
   result: MainDartEditResult,
-  pkg: McpCompanionPackage
-): Promise<{ backupPath?: string }> {
+  pkg: McpCompanionPackage,
+  analysedSource?: string
+): Promise<{ backupPath?: string; outcome?: 'edited' | 'stale'; message?: string }> {
   if (result.outcome !== 'edited' || !result.newContent) {
     return {};
   }
 
   const original = await fs.promises.readFile(mainDartPath, 'utf8');
+  const analysed = analysedSource ?? result.analysedContent;
+  if (analysed !== undefined && original !== analysed) {
+    return {
+      outcome: 'stale',
+      message:
+        'main.dart changed after it was analysed, so nothing was written. Run the companion fix again to work from the saved file.'
+    };
+  }
 
   let content = result.newContent;
   for (const importLine of requiredImports(content, pkg)) {
@@ -431,12 +519,15 @@ export async function applyMainDartEdit(
     .toISOString()
     .replace(/[:.]/g, '-')
     .replace('T', '_')
-    .slice(0, 19);
-  const backupPath = `${mainDartPath}.airflutter-backup-${stamp}`;
+    .slice(0, 23);
+  let backupPath = `${mainDartPath}.airflutter-backup-${stamp}`;
+  let suffix = 1;
+  while (fs.existsSync(backupPath)) {
+    backupPath = `${mainDartPath}.airflutter-backup-${stamp}-${suffix++}`;
+  }
   await fs.promises.copyFile(mainDartPath, backupPath);
 
   await fs.promises.writeFile(mainDartPath, content, 'utf8');
 
-  void original;
-  return { backupPath };
+  return { backupPath, outcome: 'edited' };
 }

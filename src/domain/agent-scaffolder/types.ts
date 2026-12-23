@@ -48,7 +48,16 @@ export interface AgentScaffoldOptions {
 
 export interface AgentScaffoldResult {
   targetDir: string;
+  /** Files this run wrote (new, or replaced after a backup). */
   createdFiles: string[];
+  /** Existing files the caller asked to keep as they are. */
+  skippedFiles?: string[];
+  /** Existing files whose content already matched what would be generated. */
+  unchangedFiles?: string[];
+  /** Timestamped backups written before an existing file was replaced. */
+  backedUpFiles?: string[];
+  /** True when the caller cancelled after being shown the existing files. */
+  cancelled?: boolean;
   summary: string;
 }
 

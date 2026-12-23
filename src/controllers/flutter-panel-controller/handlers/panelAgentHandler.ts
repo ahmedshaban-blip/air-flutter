@@ -39,11 +39,40 @@ export class PanelAgentHandler {
     try {
       this.ctx.postStatus('🤖 Scaffolding AI Agent specifications…', 'info');
       const workspaceRoot = this.ctx.getInitialProjectPath() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-      const result = await AgentScaffolder.scaffold(options, workspaceRoot);
+      // Ask before replacing anything the user already has. The scaffold still
+      // backs every replaced file up, but the user gets the choice first.
+      const result = await AgentScaffolder.scaffold(options, workspaceRoot, {
+        onExistingFiles: async ({ targetDir, existingFiles }) => {
+          const choice = await vscode.window.showWarningMessage(
+            `${existingFiles.length} file(s) already exist in ${path.basename(targetDir)}.`,
+            {
+              modal: true,
+              detail:
+                `${existingFiles.join(', ')}\n\n` +
+                'Replace them and keep a timestamped backup of each one? Files you keep are left exactly as they are.'
+            },
+            'Replace and keep a backup',
+            'Keep existing files',
+            'Cancel'
+          );
+          if (choice === 'Replace and keep a backup') return 'replace';
+          if (choice === 'Keep existing files') return 'skip';
+          return 'cancel';
+        }
+      });
+
+      if (result.cancelled) {
+        this.ctx.postStatus(result.summary, 'info');
+        this.ctx.getPanel()?.webview.postMessage({
+          command: 'agentScaffoldGenerated',
+          message: result.summary
+        });
+        return;
+      }
 
       this.ctx.getPanel()?.webview.postMessage({
         command: 'agentScaffoldGenerated',
-        message: `Successfully scaffolded ${result.createdFiles.length} file(s) into: ${path.basename(result.targetDir)}`
+        message: `Scaffolded ${result.createdFiles.length} file(s) into: ${path.basename(result.targetDir)}`
       });
 
       this.ctx.postStatus(`✅ ${result.summary}`, 'success');

@@ -241,7 +241,7 @@ export class PanelMcpHandler {
       {
         modal: true,
         detail:
-          'Air Flutter will insert the required imports and rewrite main() to initialise the binding only in debug builds. A timestamped backup is created first.'
+          'Air Flutter will add the required imports and insert the binding as the first statement of your main(), keeping every existing line and the signature. A timestamped backup is created first.'
       },
       'Update main.dart',
       'Just show me the code'
@@ -259,7 +259,13 @@ export class PanelMcpHandler {
     }
 
     try {
-      const { backupPath } = await applyMainDartEdit(status.mainDartPath, result, pkg);
+      const { backupPath, outcome, message } = await applyMainDartEdit(status.mainDartPath, result, pkg, original);
+
+      if (outcome === 'stale') {
+        vscode.window.showWarningMessage(message ?? 'main.dart changed before the edit was written.');
+        panel.webview.postMessage({ command: 'mcpCompanionDone', serverId, ok: false, stale: true });
+        return;
+      }
 
       const doc = await vscode.workspace.openTextDocument(status.mainDartPath);
       await vscode.window.showTextDocument(doc);

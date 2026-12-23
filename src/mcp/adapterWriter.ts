@@ -1,4 +1,4 @@
-import { mergeConfigFile, writeTextArtifact } from './configWriter';
+import { backupFile, mergeConfigFile, writeTextArtifact } from './configWriter';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -26,16 +26,21 @@ export function commonScopes(adapters: McpAgentAdapter[]): McpScope[] {
 async function writeCompanionFiles(
   primaryPath: string,
   files: Array<{ relativePath: string; format: 'json' | 'yaml' | 'toml' | 'text'; contents: string }>
-): Promise<string[]> {
+): Promise<{ written: string[]; backups: string[] }> {
   const written: string[] = [];
+  const backups: string[] = [];
   const baseDir = path.dirname(primaryPath);
   for (const file of files) {
     const full = path.join(baseDir, file.relativePath);
     await fs.promises.mkdir(path.dirname(full), { recursive: true });
+    // A companion file the user already has is backed up first, exactly like
+    // the primary config, so a rewrite never destroys a hand-edited plugin.
+    const backupPath = await backupFile(full);
+    if (backupPath) backups.push(backupPath);
     await fs.promises.writeFile(full, file.contents, 'utf8');
     written.push(full);
   }
-  return written;
+  return { written, backups };
 }
 
 export async function writeAdapterOutput(
@@ -69,9 +74,10 @@ export async function writeAdapterOutput(
     adapter.buildConfigPayload(servers, values)
   );
 
+  let companionFiles: { written: string[]; backups: string[] } | undefined;
   if (adapter.companionFiles) {
-    await writeCompanionFiles(target.path, adapter.companionFiles(servers, values));
+    companionFiles = await writeCompanionFiles(target.path, adapter.companionFiles(servers, values));
   }
 
-  return { target, result };
+  return { target, result, companionFiles };
 }

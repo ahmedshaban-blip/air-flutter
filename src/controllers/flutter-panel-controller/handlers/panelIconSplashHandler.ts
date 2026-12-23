@@ -494,7 +494,7 @@ export class PanelIconSplashHandler {
     const asset = payload.asset === 'splash' ? 'splash' : payload.asset === 'both' ? 'both' : 'icon';
     const label = asset === 'both' ? 'icon and splash assets' : `${asset} assets`;
     const choice = await vscode.window.showWarningMessage(
-      `Delete the generated ${label}? This restores the previous project files from the latest backup and clears the saved studio record.`,
+      `Delete the generated ${label}? This restores the previous project files from the latest backup for ${asset === 'both' ? 'these assets' : `the ${asset}`} and clears the saved studio record.`,
       { modal: true },
       'Delete'
     );
@@ -503,7 +503,9 @@ export class PanelIconSplashHandler {
       return;
     }
 
-    const backup = this.service.restoreLatestBackup(cwd);
+    // Restore the newest backup taken for this asset: deleting the icon must
+    // not put back whichever splash run happened to be generated last.
+    const backup = this.service.restoreLatestBackup(cwd, asset === 'both' ? undefined : asset);
     this.service.clearAssetRecord(cwd, asset);
     const message = backup.ok
       ? `Deleted ${label}. ${backup.message}`

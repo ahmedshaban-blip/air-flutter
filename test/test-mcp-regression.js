@@ -104,8 +104,8 @@ withInjection(
   targets.companion,
   (s) =>
     s.replace(
-      'const runAppArg = extractRunAppArgument(body);',
-      'const _m = body.match(/runApp\\s*\\(([^)]*)\\)/); const runAppArg = _m ? _m[1].trim() : undefined;'
+      'const newBody = insertBindingIntoBody(arrowBody, pkg);',
+      'const _m = body.match(/runApp\\s*\\(([^)]*)\\)/); const newBody = "\\n  runApp(" + (_m ? _m[1].trim() : "const MyApp()") + ");\\n";'
     ),
   'naive regex must be caught'
 );

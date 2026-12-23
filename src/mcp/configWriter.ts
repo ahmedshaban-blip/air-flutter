@@ -222,8 +222,93 @@ function stripJsonComments(input: string): string {
     result += char;
   }
 
-  // Remove trailing commas before } or ].
-  return result.replace(/,(\s*[}\]])/g, '$1');
+  // Remove trailing commas before } or ], using the same string-aware scan
+  // rather than a regex: a value like "a, }" must keep its comma.
+  return stripTrailingCommas(result);
+}
+
+/**
+ * Drop a comma that is followed only by whitespace and then `}` or `]`.
+ * String contents and comments are left exactly as they were.
+ */
+function stripTrailingCommas(input: string): string {
+  let out = '';
+  let inString = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let pendingCommaIndex = -1;
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    const next = input[i + 1];
+
+    if (inLineComment) {
+      out += char;
+      if (char === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      out += char;
+      if (char === '*' && next === '/') {
+        out += next;
+        i++;
+        inBlockComment = false;
+      }
+      continue;
+    }
+    if (inString) {
+      out += char;
+      if (char === '\\') {
+        out += next ?? '';
+        i++;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      pendingCommaIndex = -1;
+      out += char;
+      continue;
+    }
+    if (char === '/' && next === '/') {
+      inLineComment = true;
+      out += char;
+      i++;
+      out += next;
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      inBlockComment = true;
+      out += char;
+      i++;
+      out += next;
+      continue;
+    }
+
+    if (char === ',') {
+      pendingCommaIndex = out.length;
+      out += char;
+      continue;
+    }
+
+    if (/\s/.test(char)) {
+      out += char;
+      continue;
+    }
+
+    if (pendingCommaIndex !== -1) {
+      if (char === '}' || char === ']') {
+        out = out.slice(0, pendingCommaIndex) + out.slice(pendingCommaIndex + 1);
+      }
+      pendingCommaIndex = -1;
+    }
+    out += char;
+  }
+
+  return out;
 }
 
 /** Serialize an object into the target format with a trailing newline. */
@@ -269,11 +354,27 @@ export async function backupFile(filePath: string): Promise<string | undefined> 
     .toISOString()
     .replace(/[:.]/g, '-')
     .replace('T', '_')
-    .slice(0, 19);
-  const backupPath = `${filePath}.airflutter-backup-${stamp}`;
+    .slice(0, 23);
+  let backupPath = `${filePath}.airflutter-backup-${stamp}`;
+  let suffix = 1;
+  // Two writes in the same millisecond must still get their own backup: an
+  // existing backup is never replaced.
+  while (fs.existsSync(backupPath)) {
+    backupPath = `${filePath}.airflutter-backup-${stamp}-${suffix++}`;
+  }
 
   await fs.promises.copyFile(filePath, backupPath);
   return backupPath;
+}
+
+/**
+ * Write through a temporary file in the same directory and rename it into
+ * place, so a failed write never leaves a half-written config behind.
+ */
+async function writeFileAtomic(filePath: string, contents: string): Promise<void> {
+  const tempPath = `${filePath}.airflutter-tmp-${process.pid}-${Date.now()}`;
+  await fs.promises.writeFile(tempPath, contents, 'utf8');
+  await fs.promises.rename(tempPath, filePath);
 }
 
 /**
@@ -327,7 +428,7 @@ export async function mergeConfigFile(
   const backupPath = shouldBackupBeforeWrite()
     ? await backupFile(target.path)
     : undefined;
-  await fs.promises.writeFile(target.path, serialized, 'utf8');
+  await writeFileAtomic(target.path, serialized);
 
   return { added, updated, backupPath };
 }
@@ -343,7 +444,7 @@ export async function writeTextArtifact(
     ? await backupFile(target.path)
     : undefined;
 
-  await fs.promises.writeFile(target.path, contents, 'utf8');
+  await writeFileAtomic(target.path, contents);
   return {
     added: exists ? [] : [path.basename(target.path)],
     updated: exists ? [path.basename(target.path)] : [],

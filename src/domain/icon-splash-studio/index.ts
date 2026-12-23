@@ -340,6 +340,8 @@ interface BackupManifest {
   createdAt: string;
   entries: BackupManifestEntry[];
   directories?: BackupManifestEntry[];
+  /** Which asset this backup was taken for, so a delete restores the right one. */
+  asset?: 'icon' | 'splash';
 }
 
 export interface SplashStudioApplyOptions {
@@ -1036,6 +1038,41 @@ export class IconSplashStudioService {
     return `${STATE_DIR}/${STATE_IMAGE_DIR}/${safeSlot}.png`;
   }
 
+  /**
+   * Every image the persisted state still points at, for both assets.
+   *
+   * The pruning below may only delete files no record references, so this walks
+   * the whole state instead of a hand-written list: a keep-list that forgot the
+   * splash's dark artwork (or the icon's appearance slots) deleted a file the
+   * other asset still pointed at.
+   */
+  private collectStateImagePaths(state: IconSplashState): string[] {
+    const paths: Array<string | undefined> = [];
+    const icon = state.icon;
+    if (icon) {
+      paths.push(icon.foregroundImagePath, icon.backgroundImagePath, icon.monochromeImagePath);
+      for (const slot of Object.values(icon.appearanceSlots || {})) {
+        paths.push(slot?.foregroundImagePath);
+      }
+      for (const entry of Object.values(icon.platformArtwork || {})) {
+        paths.push(entry?.imagePath);
+      }
+    }
+    const splash = state.splash;
+    if (splash) {
+      paths.push(
+        splash.artworkImagePath,
+        splash.backgroundImagePath,
+        splash.darkArtworkImagePath,
+        splash.darkBackgroundImagePath
+      );
+      for (const entry of Object.values(splash.platformArtwork || {})) {
+        paths.push(entry?.imagePath);
+      }
+    }
+    return paths.filter((entry): entry is string => Boolean(entry));
+  }
+
   private removeStateImages(projectRoot: string, keep: Array<string | undefined>): void {
     const dir = path.join(projectRoot, STATE_DIR, STATE_IMAGE_DIR);
     if (!fs.existsSync(dir)) return;
@@ -1149,16 +1186,8 @@ export class IconSplashStudioService {
     };
     state.icon = stored;
     this.writeState(projectRoot, state);
-    this.removeStateImages(projectRoot, [
-      stored.foregroundImagePath,
-      stored.backgroundImagePath,
-      stored.monochromeImagePath,
-      stored.appearanceSlots?.dark?.foregroundImagePath,
-      stored.appearanceSlots?.tinted?.foregroundImagePath,
-      ...Object.values(stored.platformArtwork || {}).map(entry => entry.imagePath),
-      state.splash?.artworkImagePath,
-      state.splash?.backgroundImagePath
-    ]);
+    // Keep whatever the whole state still references, the splash included.
+    this.removeStateImages(projectRoot, this.collectStateImagePaths(state));
   }
 
   public saveSplashRecord(projectRoot: string, record: Omit<SplashAssetRecord, 'generatedAt'>, images: {
@@ -1197,16 +1226,8 @@ export class IconSplashStudioService {
     };
     state.splash = stored;
     this.writeState(projectRoot, state);
-    this.removeStateImages(projectRoot, [
-      stored.artworkImagePath,
-      stored.backgroundImagePath,
-      stored.darkArtworkImagePath,
-      stored.darkBackgroundImagePath,
-      ...Object.values(stored.platformArtwork || {}).map(entry => entry.imagePath),
-      state.icon?.foregroundImagePath,
-      state.icon?.backgroundImagePath,
-      state.icon?.monochromeImagePath
-    ]);
+    // Keep whatever the whole state still references, the icon included.
+    this.removeStateImages(projectRoot, this.collectStateImagePaths(state));
   }
 
   /** Clears one asset from the persisted state, pruning now-unused source images. */
@@ -1220,13 +1241,9 @@ export class IconSplashStudioService {
       return;
     }
     this.writeState(projectRoot, state);
-    this.removeStateImages(projectRoot, [
-      state.icon?.foregroundImagePath,
-      state.icon?.backgroundImagePath,
-      state.icon?.monochromeImagePath,
-      state.splash?.artworkImagePath,
-      state.splash?.backgroundImagePath
-    ]);
+    // Only the remaining asset's images are kept; nothing it still references
+    // may be pruned.
+    this.removeStateImages(projectRoot, this.collectStateImagePaths(state));
   }
 
   /** Base64 payload + byte size for a stored source image, for webview thumbnails. */
@@ -1269,7 +1286,12 @@ export class IconSplashStudioService {
       }
 
       const targetFiles = this.collectIconTargetFiles(options);
-      backupPath = this.createBackup(options.projectRoot, targetFiles, this.collectIconTargetDirectories(options));
+      backupPath = this.createBackup(
+        options.projectRoot,
+        targetFiles,
+        this.collectIconTargetDirectories(options),
+        'icon'
+      );
       this.ensureBackupIgnored(options.projectRoot);
 
       if (options.mode === 'native') {
@@ -2103,7 +2125,12 @@ export class IconSplashStudioService {
       if (options.applyAndroid) directories.push(...NATIVE_SPLASH_ANDROID_DIRS);
       if (options.applyIos) directories.push('ios/Runner/Assets.xcassets');
       if (options.applyIos) directories.push('ios/Runner/Base.lproj');
-      backupPath = this.createBackup(options.projectRoot, ['ios/Runner/Base.lproj/LaunchScreen.storyboard'], directories);
+      backupPath = this.createBackup(
+        options.projectRoot,
+        ['ios/Runner/Base.lproj/LaunchScreen.storyboard'],
+        directories,
+        'splash'
+      );
       this.ensureBackupIgnored(options.projectRoot);
       const result = await new NativeSplashWriter().write(options);
       const note = result.warnings.length ? ` ${result.warnings.join(' ')}` : '';
@@ -2270,7 +2297,8 @@ export class IconSplashStudioService {
         [
           'android/app/src/main/res',
           'ios/Runner/Assets.xcassets'
-        ]
+        ],
+        'splash'
       );
       this.ensureBackupIgnored(options.projectRoot);
       const reuse = options.reuseProjectImages !== false;
@@ -2566,9 +2594,26 @@ export class IconSplashStudioService {
     return crlf ? rebuilt.replace(/\n/g, '\r\n') : rebuilt;
   }
 
-  public restoreLatestBackup(projectRoot: string): { ok: boolean; message: string; backupPath?: string } {
-    const latest = this.listBackups(projectRoot)[0];
-    if (!latest) return { ok: false, message: 'No App Icon Studio backup is available.' };
+  /**
+   * Restore the newest backup, or the newest one taken for a given asset.
+   *
+   * Deleting the icon must put back the icon's files, not whichever splash run
+   * happened to be the last thing generated, so the caller passes the asset it
+   * is deleting.
+   */
+  public restoreLatestBackup(
+    projectRoot: string,
+    asset?: 'icon' | 'splash'
+  ): { ok: boolean; message: string; backupPath?: string } {
+    const latest = this.latestBackupFor(projectRoot, asset);
+    if (!latest) {
+      return {
+        ok: false,
+        message: asset
+          ? `No App Icon Studio backup is available for the ${asset}.`
+          : 'No App Icon Studio backup is available.'
+      };
+    }
     try {
       const manifest = JSON.parse(fs.readFileSync(path.join(latest, 'manifest.json'), 'utf8')) as BackupManifest;
       this.restoreManifest(projectRoot, latest, manifest);
@@ -2625,7 +2670,12 @@ export class IconSplashStudioService {
     fs.writeFileSync(pubspecPath, content, 'utf8');
   }
 
-  private createBackup(projectRoot: string, relativePaths: string[], directoryPaths: string[] = []): string {
+  private createBackup(
+    projectRoot: string,
+    relativePaths: string[],
+    directoryPaths: string[] = [],
+    asset?: 'icon' | 'splash'
+  ): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backupRoot = path.join(projectRoot, '.air-flutter', 'backups', 'icons');
     let backupPath = path.join(backupRoot, stamp);
@@ -2658,7 +2708,7 @@ export class IconSplashStudioService {
       }
     }
     fs.mkdirSync(backupPath, { recursive: true });
-    const manifest: BackupManifest = { createdAt: new Date().toISOString(), entries, directories };
+    const manifest: BackupManifest = { createdAt: new Date().toISOString(), entries, directories, asset };
     fs.writeFileSync(path.join(backupPath, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     return backupPath;
   }
@@ -2680,6 +2730,25 @@ export class IconSplashStudioService {
       .map(name => path.join(root, name))
       .filter(candidate => fs.statSync(candidate).isDirectory() && fs.existsSync(path.join(candidate, 'manifest.json')))
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  }
+
+  /** Newest backup overall, or newest for one asset when `asset` is given. */
+  private latestBackupFor(projectRoot: string, asset?: 'icon' | 'splash'): string | undefined {
+    const backups = this.listBackups(projectRoot);
+    if (!asset) return backups[0];
+    for (const candidate of backups) {
+      try {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(candidate, 'manifest.json'), 'utf8')
+        ) as BackupManifest;
+        // Backups taken before this field existed carry no asset; they are the
+        // best guess for whichever asset is asked for.
+        if (!manifest.asset || manifest.asset === asset) return candidate;
+      } catch {
+        continue;
+      }
+    }
+    return undefined;
   }
 
   private pruneBackups(projectRoot: string, keep: number): void {
