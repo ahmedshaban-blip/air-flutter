@@ -67,7 +67,8 @@ const EXCLUDED = [
  */
 const EXTRA = [
   { name: 'native-splash/check-selftest.js', script: path.join(testDir, 'native-splash', 'check-selftest.js') },
-  { name: 'native-splash/run.js', script: path.join(testDir, 'native-splash', 'run.js') }
+  { name: 'native-splash/run.js', script: path.join(testDir, 'native-splash', 'run.js') },
+  { name: 'acceptance/run.js', script: path.join(testDir, 'acceptance', 'run.js') }
 ];
 
 function parseArgs(argv) {
