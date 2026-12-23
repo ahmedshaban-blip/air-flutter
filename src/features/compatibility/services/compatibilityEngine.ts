@@ -1,3 +1,4 @@
+import * as path from 'path'
 import * as matrixData from '../data/compatibility-matrix.json'
 import {
   AndroidRule,
@@ -133,32 +134,34 @@ export class CompatibilityEngine {
 
     // 0. What could not be read at all. A field nobody read is reported as
     //    unknown; it is never folded into "healthy".
-    if (gradle.androidDirPresent) {
-      if (!gradle.gradleVersion) {
-        unknowns.push({
-          field: 'gradle',
-          label: 'Gradle wrapper',
-          reason: gradle.wrapperPath
+    if (!gradle.gradleVersion) {
+      unknowns.push({
+        field: 'gradle',
+        label: 'Gradle wrapper',
+        reason: !gradle.androidDirPresent
+          ? 'there is no android/ folder in this project.'
+          : gradle.wrapperPath
             ? 'gradle-wrapper.properties has no gradle-x.y distributionUrl to read.'
             : 'android/gradle/wrapper/gradle-wrapper.properties was not found.'
-        })
-      }
-      if (!gradle.agpVersion) {
-        unknowns.push({
-          field: 'agp',
-          label: 'Android Gradle Plugin',
-          reason: gradle.versionCatalogPath
+      })
+    }
+    if (!gradle.agpVersion) {
+      unknowns.push({
+        field: 'agp',
+        label: 'Android Gradle Plugin',
+        reason: !gradle.androidDirPresent
+          ? 'there is no android/ folder in this project.'
+          : gradle.versionCatalogPath
             ? 'No AGP version could be resolved from the version catalog or the build scripts.'
             : 'No AGP version found in android/settings.gradle(.kts) or android/build.gradle(.kts).'
-        })
-      }
-      if (gradle.kotlinDeclared && !gradle.kotlinVersion) {
-        unknowns.push({
-          field: 'kotlin',
-          label: 'Kotlin plugin',
-          reason: 'A Kotlin plugin is referenced, but its version could not be read.'
-        })
-      }
+      })
+    }
+    if (gradle.kotlinDeclared && !gradle.kotlinVersion) {
+      unknowns.push({
+        field: 'kotlin',
+        label: 'Kotlin plugin',
+        reason: 'A Kotlin plugin is referenced, but its version could not be read.'
+      })
     }
     if (env.javaVersion === null) {
       unknowns.push({
@@ -172,6 +175,14 @@ export class CompatibilityEngine {
         field: 'ios',
         label: 'iOS deployment target',
         reason: 'The Podfile has neither an active platform line nor an IPHONEOS_DEPLOYMENT_TARGET build setting.'
+      })
+    }
+
+    for (const unknown of unknowns) {
+      issues.push({
+        type: 'info',
+        code: 'FIELD_UNKNOWN',
+        message: `${unknown.label} could not be detected: ${unknown.reason} Nothing was checked against it.`
       })
     }
 
@@ -235,18 +246,31 @@ export class CompatibilityEngine {
             ? VersionComparator.highest(gradle.kotlinVersion, rec.kotlin)
             : undefined
         }
-        const fix = this.buildStackFix(gradle, env, projected)
+        const fixes = this.buildStackFixes(gradle, env, projected)
 
         issues.push({
           type: 'warning',
           code: 'OUTDATED_STACK',
-          message: fix
-            ? `Project uses AGP ${gradle.agpVersion} and Gradle ${gradle.gradleVersion}. Recommended latest stable is AGP ${rec.agp} + Gradle ${rec.gradle} (JDK ${rec.java}). The fix moves AGP and Gradle together.`
+          message: fixes.length > 0
+            ? `Project uses AGP ${gradle.agpVersion} and Gradle ${gradle.gradleVersion}. Recommended latest stable is AGP ${rec.agp} + Gradle ${rec.gradle} (JDK ${rec.java}). The fix moves ${this.describeStackMoves(gradle, projected)} together.`
             : `Project uses AGP ${gradle.agpVersion} and Gradle ${gradle.gradleVersion}. Recommended latest stable is AGP ${rec.agp} + Gradle ${rec.gradle} (JDK ${rec.java}). No automatic fix is offered: the upgrade could not be shown to be consistent for this project (see the note below).`,
           filePath: gradle.buildGradlePath,
           range: gradle.agpRange,
-          suggestedFix: fix
+          suggestedFix: fixes[0]
         })
+
+        // Every file of the move is listed, so a reader can see that the other
+        // half is part of the same change; each fix carries the whole pair.
+        for (const companion of fixes.slice(1)) {
+          issues.push({
+            type: 'info',
+            code: 'OUTDATED_STACK',
+            message: `${path.basename(companion.filePath)} has to move with it: ${companion.description}. Applying either fix applies both files.`,
+            filePath: companion.filePath,
+            range: companion.range,
+            suggestedFix: companion
+          })
+        }
       }
     }
 
@@ -308,35 +332,39 @@ export class CompatibilityEngine {
   }
 
   /**
-   * Builds one atomic fix for the projected stack, or none.
+   * Builds the atomic fix for the projected stack, or none.
    *
    * The projection is re-evaluated with the same rules the audit uses: if the
    * target AGP needs a newer Gradle than the projection reaches, or a newer JDK
    * than this machine has, the fix is withheld instead of writing a stack that
    * is broken in a new way.
+   *
+   * Every returned fix carries every edit, so applying any one of them applies
+   * the whole move. One fix is returned per file, so both files of the move are
+   * visible; they are only ever offered together.
    */
-  private static buildStackFix(
+  private static buildStackFixes(
     gradle: ParsedGradleInfo,
     env: EnvironmentInfo,
     projected: ProjectedStack
-  ): SuggestedFix | undefined {
+  ): SuggestedFix[] {
     const rule = this.getRuleForAgp(projected.agp)
-    if (!rule) return undefined
-    if (!VersionComparator.satisfies(projected.gradle, rule.compatibleGradle)) return undefined
-    if (env.javaVersion !== null && env.javaVersion < rule.minJava) return undefined
+    if (!rule) return []
+    if (!VersionComparator.satisfies(projected.gradle, rule.compatibleGradle)) return []
+    if (env.javaVersion !== null && env.javaVersion < rule.minJava) return []
     if (
       projected.kotlin &&
       rule.compatibleKotlin &&
       !VersionComparator.satisfies(projected.kotlin, rule.compatibleKotlin)
     ) {
-      return undefined
+      return []
     }
 
     const edits: FixEdit[] = []
     const parts: string[] = []
 
     if (gradle.agpVersion && projected.agp !== gradle.agpVersion) {
-      if (!gradle.buildGradlePath || !gradle.agpRange) return undefined
+      if (!gradle.buildGradlePath || !gradle.agpRange) return []
       edits.push({
         filePath: gradle.buildGradlePath,
         range: gradle.agpRange,
@@ -347,7 +375,7 @@ export class CompatibilityEngine {
     }
 
     if (gradle.gradleVersion && projected.gradle !== gradle.gradleVersion) {
-      if (!gradle.wrapperPath || !gradle.gradleRange) return undefined
+      if (!gradle.wrapperPath || !gradle.gradleRange) return []
       edits.push({
         filePath: gradle.wrapperPath,
         range: gradle.gradleRange,
@@ -359,7 +387,7 @@ export class CompatibilityEngine {
 
     if (projected.kotlin && gradle.kotlinVersion && projected.kotlin !== gradle.kotlinVersion) {
       const kotlinPath = gradle.kotlinFilePath || gradle.buildGradlePath
-      if (!kotlinPath || !gradle.kotlinRange) return undefined
+      if (!kotlinPath || !gradle.kotlinRange) return []
       edits.push({
         filePath: kotlinPath,
         range: gradle.kotlinRange,
@@ -369,16 +397,32 @@ export class CompatibilityEngine {
       parts.push(`Kotlin ${gradle.kotlinVersion} → ${projected.kotlin}`)
     }
 
-    if (edits.length === 0) return undefined
+    if (edits.length === 0) return []
 
-    return {
-      description: parts.join(', ') + ` (JDK ${rule.minJava}+)`,
-      filePath: edits[0].filePath,
-      range: edits[0].range,
-      newText: edits[0].newText,
-      expectedText: edits[0].expectedText,
-      edits
+    const description = `${parts.join(', ')} (JDK ${rule.minJava}+)`
+
+    // One fix per file, each carrying the whole atomic set.
+    const byFile = new Map<string, FixEdit>()
+    for (const edit of edits) {
+      if (!byFile.has(edit.filePath)) byFile.set(edit.filePath, edit)
     }
+
+    return Array.from(byFile.values()).map(primary => ({
+      description,
+      filePath: primary.filePath,
+      range: primary.range,
+      newText: primary.newText,
+      expectedText: primary.expectedText,
+      edits
+    }))
+  }
+
+  private static describeStackMoves(gradle: ParsedGradleInfo, projected: ProjectedStack): string {
+    const moves: string[] = []
+    if (gradle.agpVersion && projected.agp !== gradle.agpVersion) moves.push('AGP')
+    if (gradle.gradleVersion && projected.gradle !== gradle.gradleVersion) moves.push('Gradle')
+    if (gradle.kotlinVersion && projected.kotlin && projected.kotlin !== gradle.kotlinVersion) moves.push('Kotlin')
+    return moves.length > 0 ? moves.join(' and ') : 'the build stack'
   }
 
   private static assessCoverage(gradle: ParsedGradleInfo): MatrixCoverage {

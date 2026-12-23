@@ -190,11 +190,13 @@ const { PubHealthService } = require('../out/domain/pub-health');
     assert.ok(written.includes('dio: ^5.9.0'), 'the hosted constraint is raised in place');
     assert.ok(written.includes('flutter_lints: ^6.0.0'));
 
-    // A transitive package cannot be moved by `pub upgrade <name>`
+    // A transitive package cannot be moved by `pub upgrade <name>`: pub runs,
+    // the lock does not move, and the result says why instead of "Upgraded".
     const refusal = await updateService.upgradeTransitivePackage(testTmp, 'test_api');
     assert.strictEqual(refusal.success, false);
     assert.strictEqual(refusal.refused, true);
-    assert.ok(!updateCmds.some(c => c.args[1] === 'upgrade'), 'never runs pub upgrade <transitive>');
+    assert.ok(/transitive/i.test(refusal.output), 'the refusal names the transitive package');
+    assert.ok(!updateCmds.some(c => c.args[1] === 'add'), 'never runs pub add');
   } finally {
     fs.rmSync(testTmp, { recursive: true, force: true });
   }

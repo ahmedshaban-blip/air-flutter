@@ -4,6 +4,7 @@ import * as path from 'path';
 import {
   applyTextEdits,
   assertValidPackageName,
+  findDependencyEntry,
   assertValidVersion,
   parseLockVersions,
   planConstraintUpdates,
@@ -153,9 +154,10 @@ export class PubHealthService {
    * the only reliable signal. Output alone is never treated as success.
    */
   public static isFailure(res: PubProcessResult): boolean {
+    if (res.errorMessage) return true;
     if (typeof res.exitCode === 'number') return res.exitCode !== 0;
     if (res.exitCode === null) return true;
-    return Boolean(res.errorMessage);
+    return false;
   }
 
   /** pub's own words about a failure, with the shell-level noise dropped. */
@@ -273,9 +275,31 @@ export class PubHealthService {
       ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
       : new Map<string, string>();
 
+    // Verify against the file on disk, not against what we meant to write.
+    const finalPubspec = fs.readFileSync(pubspecPath, 'utf8');
+
     for (const change of planned) {
       const lockedFrom = lockBefore.get(change.name) || 'not locked';
       const lockedTo = lockAfter.get(change.name) || 'not locked';
+
+      if (change.to === change.from) {
+        unchanged.push({
+          name: change.name,
+          reason: `pubspec.yaml already reads ${change.name}: ${change.to}, so there was nothing to raise.`
+        });
+        continue;
+      }
+
+      const entry = findDependencyEntry(finalPubspec, change.name);
+      const written = entry ? `^${entry.constraint.replace(/^\^/, '')}` : undefined;
+      if (written !== change.to) {
+        unchanged.push({
+          name: change.name,
+          reason: `pubspec.yaml does not hold ${change.to} after the write (it reads ${entry ? entry.constraint : 'nothing'}).`
+        });
+        continue;
+      }
+
       if (lockBefore.size > 0 && lockAfter.size > 0 && lockedFrom === lockedTo) {
         unchanged.push({
           name: change.name,
@@ -298,11 +322,12 @@ export class PubHealthService {
   /**
    * Moves a transitive dependency.
    *
-   * `flutter pub upgrade <name>` cannot do this: pub only upgrades what the
-   * pubspec allows, and a transitive package has no constraint here. The two
-   * honest routes are raising the parent's constraint (which this tool cannot
-   * pick for you) or a dependency_override, which is only written after an
-   * explicit confirmation and is only reported once pubspec.lock moved.
+   * `flutter pub upgrade <name>` is run first: when pub cannot do it, pub's own
+   * message is the answer. When it runs but pubspec.lock does not move, the
+   * upgrade is refused with the reason (a transitive package has no constraint
+   * here, so the two routes are raising the parent's constraint or pinning a
+   * dependency_override). The override is only written when the caller
+   * confirmed it explicitly, and it is only reported once pubspec.lock moved.
    */
   public async upgradeTransitivePackage(
     projectPath: string,
@@ -314,24 +339,48 @@ export class PubHealthService {
     }
     const name = assertValidPackageName(packageName);
 
-    if (!options.confirmOverride || !options.targetVersion) {
-      return {
-        success: false,
-        refused: true,
-        output:
-          `"${name}" is a transitive dependency, so "flutter pub upgrade ${name}" cannot move it: pub only upgrades versions the pubspec allows, and a transitive package has no constraint of its own.\n\n` +
-          `To move it, either raise the constraint of the package that depends on it, or write a dependency_override that pins "${name}" and confirm that override explicitly.`
-      };
-    }
-
-    const version = assertValidVersion(options.targetVersion, name);
     const pubspecPath = path.join(projectPath, 'pubspec.yaml');
     const lockPath = path.join(projectPath, 'pubspec.lock');
-    const original = fs.readFileSync(pubspecPath, 'utf8');
     const lockBefore = fs.existsSync(lockPath)
       ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
       : new Map<string, string>();
     const lockedFrom = lockBefore.get(name) || 'not locked';
+
+    if (!options.confirmOverride || !options.targetVersion) {
+      const res = await this.runProcess('flutter', ['pub', 'upgrade', name], projectPath, 60000);
+      if (PubHealthService.isFailure(res)) {
+        throw new Error(`Failed to upgrade ${name}: ${PubHealthService.describeFailure(res)}`);
+      }
+
+      const lockAfter = fs.existsSync(lockPath)
+        ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
+        : new Map<string, string>();
+      const lockedTo = lockAfter.get(name) || 'not locked';
+
+      if (lockBefore.size > 0 && lockedTo === lockedFrom) {
+        return {
+          success: false,
+          refused: true,
+          output:
+            `"${name}" is a transitive dependency: pubspec.lock still resolves it to ${lockedTo} after "flutter pub upgrade ${name}". ` +
+            `A transitive package has no constraint of its own, so pub cannot move it. Either raise the constraint of the parent package that depends on it, ` +
+            `or pin "${name}" with a dependency_overrides entry (the Pin Override action), which needs your confirmation.`,
+          lockedFrom,
+          lockedTo
+        };
+      }
+
+      return {
+        success: true,
+        refused: false,
+        output: `flutter pub upgrade ${name}: ${lockedFrom} → ${lockedTo}`,
+        lockedFrom,
+        lockedTo
+      };
+    }
+
+    const version = assertValidVersion(options.targetVersion, name);
+    const original = fs.readFileSync(pubspecPath, 'utf8');
 
     let next: string;
     try {
@@ -357,9 +406,9 @@ export class PubHealthService {
         fs.writeFileSync(pubspecPath, original, 'utf8');
         return {
           success: false,
-          refused: false,
+          refused: true,
           output:
-            `The dependency_override was written, but pubspec.lock still resolves ${name} to ${lockedTo}, so nothing changed.\n\n` +
+            `The dependency_override was written, but pubspec.lock still resolves ${name} to ${lockedTo}, so nothing changed. ` +
             `pubspec.yaml was restored.\n\n${resolved}`,
           lockedFrom,
           lockedTo
@@ -369,7 +418,7 @@ export class PubHealthService {
       return {
         success: true,
         refused: false,
-        output: `Pinned ${name} to ^${version} through dependency_overrides.\n\n${resolved}`,
+        output: `Pinned ${name} to ^${version} through dependency_overrides (${lockedFrom} → ${lockedTo}).\n\n${resolved}`,
         lockedFrom,
         lockedTo
       };

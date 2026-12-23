@@ -178,8 +178,12 @@ async function run() {
 
     const refusal = await service.upgradeTransitivePackage(transitiveProject, 'meta');
     assert.strictEqual(refusal.refused, true);
-    assert.ok(/cannot move it/.test(refusal.output));
-    assert.strictEqual(commands.length, 0, 'nothing runs without a confirmed override');
+    assert.ok(/transitive/i.test(refusal.output));
+    assert.deepStrictEqual(commands, ['pub upgrade meta'], 'pub is asked once, and only to upgrade that package');
+    assert.ok(
+      fs.readFileSync(path.join(transitiveProject, 'pubspec.yaml'), 'utf8').indexOf('dependency_overrides') === -1,
+      'no override is written without a confirmation'
+    );
 
     const upgrade = await service.upgradeTransitivePackage(transitiveProject, 'meta', {
       targetVersion: '1.15.0',

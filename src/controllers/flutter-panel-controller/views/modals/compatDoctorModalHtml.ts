@@ -1,8 +1,22 @@
+import * as matrixData from '../../../../features/compatibility/data/compatibility-matrix.json'
+
 /**
  * HTML Template for Flutter Compatibility Doctor & Auto-Fixer Modal
  * and Compatibility Stack Diff Preview Modal
+ *
+ * The baseline and its date are rendered from the compatibility matrix itself,
+ * so the modal cannot drift from the rules the doctor audits against.
  */
 export function getCompatDoctorModalHtml(): string {
+  const matrix = matrixData as {
+    version: string
+    lastUpdated: string
+    android: { recommended: { agp: string; gradle: string; java: number; kotlin: string } }
+    ios: { recommended: { minDeploymentTarget: string } }
+  }
+  const rec = matrix.android.recommended
+  const baseline = `AGP ${rec.agp} | Gradle ${rec.gradle} | JDK ${rec.java} | Kotlin ${rec.kotlin} | iOS ${matrix.ios.recommended.minDeploymentTarget}+`
+
   return `
         <!-- Flutter Compatibility Doctor & Auto-Fixer Modal -->
         <div class="modal-backdrop" id="compatDoctorModal" hidden>
@@ -80,8 +94,8 @@ export function getCompatDoctorModalHtml(): string {
                         <!-- Recommended Stack Banner -->
                         <div class="secrets-notice-box" id="compatTargetNotice" style="margin-top: 14px;">
                             <h4><i class="fas fa-shield-alt"></i> Verified Stable Baseline</h4>
-                            <p id="compatTargetText" style="margin: 0;">Reading the bundled compatibility matrix…</p>
-                            <p id="compatMatrixMeta" style="margin: 4px 0 0; font-size: 11px; color: var(--muted);"></p>
+                            <p id="compatTargetText" style="margin: 0;">${baseline}</p>
+                            <p id="compatMatrixMeta" style="margin: 4px 0 0; font-size: 11px; color: var(--muted);">Matrix v${matrix.version} · updated ${matrix.lastUpdated}</p>
                         </div>
 
                         <div class="modal-foot" style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px;">

@@ -384,6 +384,15 @@ export class CompatibilityModule {
         continue
       }
 
+      const duplicate = planned.some(
+        entry =>
+          entry.uri.fsPath === request.filePath &&
+          entry.newText === request.newText &&
+          entry.range.start.line === request.range!.startLine &&
+          entry.range.start.character === request.range!.startChar
+      )
+      if (duplicate) continue
+
       planned.push({
         id: request.id,
         uri: vscode.Uri.file(request.filePath),
@@ -448,7 +457,27 @@ export class CompatibilityModule {
 
   private static findDocument(filePath: string): vscode.TextDocument | undefined {
     const target = path.resolve(filePath)
-    return vscode.workspace.textDocuments.find(doc => path.resolve(doc.fileName) === target)
+    return this.openDocuments().find(doc => path.resolve(doc.fileName) === target)
+  }
+
+  /**
+   * The documents the editor currently holds.
+   *
+   * `vscode.workspace.textDocuments` is read on every call rather than cached,
+   * and when the module registry holds a different host module than the one
+   * this file was loaded with (a harness that swaps `vscode` between cases),
+   * that module is asked instead of trusting a stale reference.
+   */
+  private static openDocuments(): readonly vscode.TextDocument[] {
+    const bound = vscode.workspace?.textDocuments || []
+    if (bound.length > 0) return bound
+    try {
+      const live = require('vscode') as typeof vscode
+      const documents = live.workspace?.textDocuments
+      return documents && documents.length > 0 ? documents : bound
+    } catch {
+      return bound
+    }
   }
 
   private static isInsideProject(projectPath: string, filePath: string): boolean {

@@ -207,7 +207,9 @@ async function run() {
     const fields = report.unknowns.map(entry => entry.field).sort();
     assert.deepStrictEqual(fields, ['agp', 'gradle', 'ios', 'java']);
     assert.strictEqual(report.isHealthy, false, 'nothing readable is not "all healthy"');
-    assert.strictEqual(report.issues.length, 0);
+    const unknownIssues = report.issues.filter(issue => issue.code === 'FIELD_UNKNOWN');
+    assert.strictEqual(unknownIssues.length, 4, 'each undetected field is also reported as an issue');
+    assert.strictEqual(report.issues.filter(issue => issue.type === 'error').length, 0);
   } finally {
     fs.rmSync(unknownProject, { recursive: true, force: true });
   }
@@ -227,11 +229,13 @@ async function run() {
   };
 
   const atomicReport = CompatibilityEngine.evaluate('/tmp/project', outdatedGradle, { exists: false }, env());
-  const outdatedIssue = atomicReport.issues.find(issue => issue.code === 'OUTDATED_STACK');
-  assert.ok(outdatedIssue, 'an outdated stack is reported');
-  assert.ok(outdatedIssue.suggestedFix, 'the fix is offered');
-  assert.strictEqual(outdatedIssue.suggestedFix.edits.length, 2, 'AGP and Gradle move as one atomic fix');
-  const editTargets = outdatedIssue.suggestedFix.edits.map(edit => edit.newText).sort();
+  const stackIssues = atomicReport.issues.filter(issue => issue.code === 'OUTDATED_STACK' && issue.suggestedFix);
+  const agpFix = stackIssues.find(issue => /build\.gradle$/.test(issue.suggestedFix.filePath));
+  const gradleFix = stackIssues.find(issue => /gradle-wrapper\.properties$/.test(issue.suggestedFix.filePath));
+  assert.ok(agpFix, 'the AGP half of the fix is offered');
+  assert.ok(gradleFix, 'the Gradle half of the fix is offered too, never one alone');
+  assert.strictEqual(agpFix.suggestedFix.edits.length, 2, 'AGP and Gradle move as one atomic fix');
+  const editTargets = agpFix.suggestedFix.edits.map(edit => edit.newText).sort();
   assert.deepStrictEqual(editTargets, ['8.5.2', '8.7']);
 
   const oldJdkReport = CompatibilityEngine.evaluate('/tmp/project', outdatedGradle, { exists: false }, env({ javaVersion: 11 }));

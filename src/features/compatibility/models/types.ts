@@ -140,6 +140,7 @@ export type CompatibilityIssueCode =
   | 'OUTDATED_IOS_TARGET'
   | 'DEPRECATED_IOS_TARGET'
   | 'MATRIX_OUT_OF_DATE'
+  | 'FIELD_UNKNOWN'
 
 export interface CompatibilityIssue {
   type: 'error' | 'warning' | 'info'

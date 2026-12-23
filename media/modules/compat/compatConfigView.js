@@ -272,7 +272,7 @@ window.AirFlutterCompatConfigModule = class AirFlutterCompatConfigModule {
         banner.style.padding = '10px 14px';
         banner.style.marginTop = '10px';
         if (!isCompatible) {
-            textEl.textContent = 'No verified compatible stack was found for this selection.';
+            textEl.textContent = `The bundled matrix does not cover AGP ${agp} with Gradle ${gradle}: no verified compatible stack was found for this selection.`;
             return;
         }
         const sourceLabels = { agp: 'AGP', gradle: 'Gradle', kotlin: 'Kotlin', java: 'Java' };
