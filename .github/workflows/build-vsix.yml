@@ -20,6 +20,9 @@ on:
       # The native splash / desktop splash work is built from its own branch so a
       # push there produces a vsix without touching main or the release branch.
       - instinct/icon-splash-native-mode
+      # The unused-packages panel split is built from its own fix branch for the
+      # same reason: a vsix from the branch under review, without touching main.
+      - instinct/fix/unused-packages-groups
 
 # The build only reads the repository and uploads an artifact. No token, no secret,
 # no write scope is needed for that.
