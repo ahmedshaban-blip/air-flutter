@@ -348,7 +348,7 @@ export class CompatibilityModule {
       }
 
       const document = this.findDocument(request.filePath)
-      if (document && document.isDirty) {
+      if ((document && document.isDirty) || this.hasUnsavedChanges(request.filePath)) {
         skipped.push({
           id: request.id,
           reason: `${path.basename(request.filePath)} has unsaved changes; save or revert it and scan again`
@@ -463,21 +463,30 @@ export class CompatibilityModule {
   /**
    * The documents the editor currently holds.
    *
-   * `vscode.workspace.textDocuments` is read on every call rather than cached,
-   * and when the module registry holds a different host module than the one
-   * this file was loaded with (a harness that swaps `vscode` between cases),
-   * that module is asked instead of trusting a stale reference.
+   * Read from the host module at call time: a long-lived extension can outlive
+   * the module object it was loaded with, and an editor buffer that is not in
+   * this list is not the same thing as a buffer with no unsaved changes.
    */
   private static openDocuments(): readonly vscode.TextDocument[] {
-    const bound = vscode.workspace?.textDocuments || []
-    if (bound.length > 0) return bound
+    const fromModule = vscode.workspace?.textDocuments
+    if (fromModule && fromModule.length > 0) return fromModule
     try {
-      const live = require('vscode') as typeof vscode
-      const documents = live.workspace?.textDocuments
-      return documents && documents.length > 0 ? documents : bound
+      const host = require('vscode') as typeof vscode
+      return host.workspace?.textDocuments || fromModule || []
     } catch {
-      return bound
+      return fromModule || []
     }
+  }
+
+  /** True when the host reports unsaved changes for this file. */
+  private static hasUnsavedChanges(filePath: string): boolean {
+    const target = path.resolve(filePath)
+    for (const document of this.openDocuments()) {
+      const names = [document.fileName, document.uri && document.uri.fsPath].filter(Boolean) as string[]
+      const matches = names.some(name => path.resolve(name) === target)
+      if (matches && document.isDirty) return true
+    }
+    return false
   }
 
   private static isInsideProject(projectPath: string, filePath: string): boolean {
