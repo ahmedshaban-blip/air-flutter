@@ -80,7 +80,8 @@ export function getCompatDoctorModalHtml(): string {
                         <!-- Recommended Stack Banner -->
                         <div class="secrets-notice-box" id="compatTargetNotice" style="margin-top: 14px;">
                             <h4><i class="fas fa-shield-alt"></i> Verified Stable Baseline</h4>
-                            <p id="compatTargetText" style="margin: 0;">AGP 8.5.2 | Gradle 8.7 | JDK 17 | iOS 13.0+</p>
+                            <p id="compatTargetText" style="margin: 0;">Reading the bundled compatibility matrix…</p>
+                            <p id="compatMatrixMeta" style="margin: 4px 0 0; font-size: 11px; color: var(--muted);"></p>
                         </div>
 
                         <div class="modal-foot" style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px;">

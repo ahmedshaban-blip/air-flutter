@@ -122,7 +122,10 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
                     return;
                 }
                 const selectedIds = checkedBoxes.map(cb => cb.dataset.diffId);
-                const diffsToApply = (this.pendingDiffs || []).filter(d => selectedIds.includes(d.id));
+                const diffsToApply = (this.pendingDiffs || [])
+                    .filter(d => selectedIds.includes(d.id))
+                    // Ticking a downgrade is the explicit confirmation the host asks for.
+                    .map(d => ({ ...d, confirmedDowngrade: Boolean(d.isDowngrade) }));
 
                 if (diffModal) diffModal.hidden = true;
                 this.setCompatDoctorLoading(true);
@@ -191,10 +194,11 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
         }
     }
 
-    renderCompatReport(report, availableVersions, rules, error) {
+    renderCompatReport(report, availableVersions, rules, error, matrix) {
         this.setCompatDoctorLoading(false);
         const issuesContainer = document.getElementById('compatIssuesContainer');
         const autoUpgradeBtn = document.getElementById('autoUpgradeStackBtn');
+        this.compatMatrix = matrix || (report && report.matrix) || null;
 
         if (error || !report) {
             if (issuesContainer) {
@@ -238,6 +242,11 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
         const agpVer = report.gradle ? report.gradle.agpVersion : null;
         const javaVer = report.environment ? report.environment.javaVersion : null;
         const iosVer = report.podfile ? report.podfile.deploymentTarget : null;
+        const unknownFor = (field) => (report.unknowns || []).find(entry => entry.field === field);
+        const gradleUnknown = unknownFor('gradle');
+        const agpUnknown = unknownFor('agp');
+        const javaUnknown = unknownFor('java');
+        const iosUnknown = unknownFor('ios');
 
         const hasAgpMismatch = report.issues && report.issues.some(i => i.code === 'AGP_GRADLE_MISMATCH');
         const hasJavaMismatch = report.issues && report.issues.some(i => i.code === 'JAVA_AGP_MISMATCH');
@@ -248,42 +257,58 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
             'compatCardGradle',
             'compatValGradle',
             'compatSubGradle',
-            gradleVer ? `Gradle ${gradleVer}` : 'Not Detected',
-            report.gradle && report.gradle.wrapperPath ? 'wrapper.properties' : 'wrapper missing',
-            hasAgpMismatch ? 'is-error' : (gradleVer ? 'is-success' : 'is-warning')
+            gradleVer ? `Gradle ${gradleVer}` : 'Not checked',
+            gradleUnknown ? gradleUnknown.reason : (report.gradle && report.gradle.wrapperPath ? 'wrapper.properties' : 'wrapper missing'),
+            hasAgpMismatch ? 'is-error' : (gradleUnknown ? 'is-warning' : (gradleVer ? 'is-success' : 'is-warning'))
         );
 
         updateCard(
             'compatCardAgp',
             'compatValAgp',
             'compatSubAgp',
-            agpVer ? `AGP ${agpVer}` : 'Not Detected',
-            report.gradle && report.gradle.isKotlinDsl ? 'Kotlin DSL (.kts)' : 'Groovy DSL (.gradle)',
-            hasAgpMismatch ? 'is-error' : (hasOutdatedStack ? 'is-warning' : (agpVer ? 'is-success' : 'is-warning'))
+            agpVer ? `AGP ${agpVer}` : 'Not checked',
+            agpUnknown ? agpUnknown.reason : (report.gradle && report.gradle.versionCatalogPath
+                ? 'from gradle/libs.versions.toml'
+                : (report.gradle && report.gradle.isKotlinDsl ? 'Kotlin DSL (.kts)' : 'Groovy DSL (.gradle)')),
+            hasAgpMismatch ? 'is-error' : (agpUnknown ? 'is-warning' : (hasOutdatedStack ? 'is-warning' : (agpVer ? 'is-success' : 'is-warning')))
         );
 
         updateCard(
             'compatCardJava',
             'compatValJava',
             'compatSubJava',
-            javaVer ? `JDK ${javaVer}` : 'Not Found',
-            javaVer ? 'Runtime active' : 'Check JAVA_HOME / PATH',
-            hasJavaMismatch ? 'is-error' : (javaVer ? 'is-success' : 'is-warning')
+            javaVer ? `JDK ${javaVer}` : 'Not checked',
+            javaUnknown ? javaUnknown.reason : (javaVer ? 'Runtime active' : 'Check JAVA_HOME / PATH'),
+            hasJavaMismatch ? 'is-error' : (javaUnknown ? 'is-warning' : (javaVer ? 'is-success' : 'is-warning'))
         );
 
         updateCard(
             'compatCardIos',
             'compatValIos',
             'compatSubIos',
-            iosVer ? `iOS ${iosVer}` : (report.podfile && report.podfile.exists ? 'Not set' : 'No Podfile'),
-            report.environment && report.environment.isWindows ? 'Skipped CocoaPods (Windows)' : (report.podfile && report.podfile.exists ? 'Podfile target' : 'iOS not configured'),
-            hasIosIssue ? 'is-warning' : (iosVer ? 'is-success' : '')
+            iosVer ? `iOS ${iosVer}` : (report.podfile && report.podfile.exists ? 'Not checked' : 'No Podfile'),
+            iosUnknown
+                ? iosUnknown.reason
+                : (report.environment && report.environment.isWindows
+                    ? 'Skipped CocoaPods (Windows)'
+                    : (report.podfile && report.podfile.targetSource ? `from ${report.podfile.targetSource}` : (report.podfile && report.podfile.exists ? 'Podfile target' : 'iOS not configured'))),
+            hasIosIssue ? 'is-warning' : (iosUnknown ? 'is-warning' : (iosVer ? 'is-success' : ''))
         );
 
         // Render issues list
         if (issuesContainer) {
             issuesContainer.innerHTML = '';
-            if (!report.issues || report.issues.length === 0) {
+            const unknowns = report.unknowns || [];
+            const unknownHtml = unknowns.length === 0 ? '' : `
+                <div style="padding: 12px 14px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 6px; color: var(--ink);">
+                    <strong><i class="fas fa-question-circle"></i> Could not be checked</strong>
+                    <ul style="margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: var(--muted);">
+                        ${unknowns.map(entry => `<li><strong>${entry.label}:</strong> ${entry.reason}</li>`).join('')}
+                    </ul>
+                    <p style="margin: 6px 0 0; font-size: 11px; color: var(--muted);">These fields are unknown, not healthy.</p>
+                </div>`;
+
+            if ((!report.issues || report.issues.length === 0) && unknowns.length === 0) {
                 issuesContainer.innerHTML = `
                     <div style="padding: 16px; text-align: center; background: rgba(46, 125, 50, 0.08); border: 1px solid rgba(46, 125, 50, 0.3); border-radius: 6px; color: var(--ink);">
                         <i class="fas fa-check-circle" style="color: #4caf50; font-size: 20px; margin-bottom: 6px; display: block;"></i>
@@ -291,6 +316,9 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
                         <p style="margin: 4px 0 0; font-size: 11px; color: var(--muted);">AGP, Gradle wrapper, Java runtime, and iOS deployment target are fully compatible.</p>
                     </div>`;
             } else {
+                if (unknownHtml) {
+                    issuesContainer.innerHTML = unknownHtml;
+                }
                 report.issues.forEach(issue => {
                     const item = document.createElement('div');
                     item.className = `compat-issue-item is-${issue.type}`;
@@ -328,6 +356,26 @@ window.AirFlutterCompatAuditModule = class AirFlutterCompatAuditModule {
         // Enable or disable Auto-Upgrade button
         if (autoUpgradeBtn) {
             autoUpgradeBtn.disabled = !report.canAutoUpgrade;
+        }
+
+        // Baseline banner: the matrix version, the date it was updated, and
+        // whether it covers this project at all.
+        const targetText = document.getElementById('compatTargetText');
+        const matrixMeta = document.getElementById('compatMatrixMeta');
+        const coverage = report.matrix || {};
+        const baseline = (this.compatMatrix && this.compatMatrix.recommended) || null;
+        if (targetText && baseline) {
+            const ios = (this.compatMatrix.ios && this.compatMatrix.ios.minDeploymentTarget) || '';
+            targetText.textContent = `AGP ${baseline.agp} | Gradle ${baseline.gradle} | JDK ${baseline.java} | Kotlin ${baseline.kotlin} | iOS ${ios}+`;
+        }
+        if (matrixMeta) {
+            const parts = [`Matrix v${coverage.matrixVersion || '?'} · updated ${coverage.matrixUpdated || '?'}`];
+            if (coverage.agpRange) parts.push(`covers ${coverage.agpRange}`);
+            if (coverage.covered === false) {
+                parts.push('DOES NOT COVER THIS PROJECT');
+            }
+            matrixMeta.textContent = parts.join(' · ');
+            matrixMeta.style.color = coverage.covered === false ? 'var(--danger, #c62828)' : 'var(--muted)';
         }
 
         // Populate and configure Smart Version Configurator

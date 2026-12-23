@@ -780,7 +780,7 @@ class AirFlutterWebview {
                     this.setCompatDoctorLoading(message.loading);
                     break;
                 case 'compatDoctorReport':
-                    this.renderCompatReport(message.report, message.availableVersions, message.rules, message.error);
+                    this.renderCompatReport(message.report, message.availableVersions, message.rules, message.error, message.matrix);
                     break;
                 case 'assetAssistantLoading':
                     this.setAssetAssistantLoading(message.loading);

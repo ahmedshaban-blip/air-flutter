@@ -7,7 +7,31 @@ import { EnvironmentService } from './services/environmentService'
 import { CompatibilityEngine } from './services/compatibilityEngine'
 import { CompatibilityDiagnosticsManager } from './providers/compatibilityDiagnostics'
 import { CompatibilityCodeActionProvider } from './providers/compatibilityCodeActions'
-import { CompatibilityReport, StackDiffItem, SuggestedFix } from './models/types'
+import { CompatibilityReport, FixEdit, StackDiffItem, SuggestedFix, TextRange } from './models/types'
+
+/** What actually happened to a batch of edits. */
+export interface CompatApplyResult {
+  ok: boolean
+  applied: number
+  skipped: Array<{ id: string; reason: string }>
+}
+
+interface EditRequest {
+  id: string
+  filePath: string
+  range?: TextRange
+  newText: string
+  expectedText?: string
+  isDowngrade?: boolean
+  confirmedDowngrade?: boolean
+}
+
+interface PlannedEdit {
+  id: string
+  uri: vscode.Uri
+  range: vscode.Range
+  newText: string
+}
 
 export class CompatibilityModule {
   private static diagnosticsManager: CompatibilityDiagnosticsManager
@@ -30,10 +54,12 @@ export class CompatibilityModule {
       { scheme: 'file', pattern: '**/android/build.gradle.kts' },
       { scheme: 'file', pattern: '**/android/settings.gradle' },
       { scheme: 'file', pattern: '**/android/settings.gradle.kts' },
+      { scheme: 'file', pattern: '**/gradle/libs.versions.toml' },
       { scheme: 'file', pattern: '**/ios/Podfile' },
       { scheme: 'file', language: 'groovy' },
       { scheme: 'file', language: 'properties' },
-      { scheme: 'file', language: 'ruby' }
+      { scheme: 'file', language: 'ruby' },
+      { scheme: 'file', language: 'toml' }
     ]
 
     context.subscriptions.push(
@@ -68,6 +94,7 @@ export class CompatibilityModule {
         fileName === 'build.gradle.kts' ||
         fileName === 'settings.gradle' ||
         fileName === 'settings.gradle.kts' ||
+        fileName === 'libs.versions.toml' ||
         fileName === 'Podfile'
       ) {
         await this.runScan()
@@ -131,7 +158,7 @@ export class CompatibilityModule {
       const report = CompatibilityEngine.evaluate(projectPath, gradle, podfile, env)
 
       this.latestReport = report
-      this.diagnosticsManager.updateDiagnostics(report)
+      this.diagnosticsManager?.updateDiagnostics(report)
 
       const fixes: SuggestedFix[] = []
       for (const issue of report.issues) {
@@ -139,7 +166,7 @@ export class CompatibilityModule {
           fixes.push(issue.suggestedFix)
         }
       }
-      this.codeActionProvider.updateFixes(fixes)
+      this.codeActionProvider?.updateFixes(fixes)
 
       return report
     } catch (error) {
@@ -181,8 +208,11 @@ export class CompatibilityModule {
             await this.upgradeBuildStackCommand(targetPath)
           }
         } else {
+          const unknownNote = report.unknowns.length > 0
+            ? ` ${report.unknowns.length} field(s) could not be checked.`
+            : ''
           const action = await vscode.window.showWarningMessage(
-            `⚠️ Compatibility Doctor found ${warnings.length} warning(s) or outdated configuration(s).`,
+            `⚠️ Compatibility Doctor found ${warnings.length} warning(s) or outdated configuration(s).${unknownNote}`,
             'View Report',
             report.canAutoUpgrade ? 'Upgrade Stack' : 'Dismiss'
           )
@@ -196,17 +226,17 @@ export class CompatibilityModule {
     )
   }
 
-  public static async upgradeBuildStackCommand(targetPath?: string): Promise<boolean> {
+  public static async upgradeBuildStackCommand(targetPath?: string): Promise<CompatApplyResult> {
     const report = await this.runScan(targetPath)
     if (!report) {
       vscode.window.showWarningMessage('No Flutter project found to upgrade.')
-      return false
+      return { ok: false, applied: 0, skipped: [] }
     }
 
     const fixableIssues = report.issues.filter(i => i.suggestedFix)
     if (fixableIssues.length === 0) {
       vscode.window.showInformationMessage('✅ Build stack is already up to date. No upgrades required.')
-      return false
+      return { ok: false, applied: 0, skipped: [] }
     }
 
     interface UpgradeQuickPickItem extends vscode.QuickPickItem {
@@ -232,116 +262,234 @@ export class CompatibilityModule {
     })
 
     if (!selected || selected.length === 0) {
-      return false
+      return { ok: false, applied: 0, skipped: [] }
     }
 
-    const wsEdit = new vscode.WorkspaceEdit()
+    const requests: EditRequest[] = []
     for (const item of selected) {
-      const fix = item.fix
-      const targetRange = new vscode.Range(
-        fix.range.startLine,
-        fix.range.startChar,
-        fix.range.endLine,
-        fix.range.endChar
-      )
-      wsEdit.replace(vscode.Uri.file(fix.filePath), targetRange, fix.newText)
-    }
-
-    const applied = await vscode.workspace.applyEdit(wsEdit)
-    if (applied) {
-      // Auto-save the touched documents
-      for (const item of selected) {
-        const doc = vscode.workspace.textDocuments.find(d => d.fileName === item.fix.filePath)
-        if (doc) {
-          await doc.save()
-        }
-      }
-
-      // Re-scan to verify resolution
-      const updatedReport = await this.runScan(targetPath)
-      if (updatedReport) {
-        this.printReportToOutput(updatedReport)
-      }
-
-      vscode.window
-        .showInformationMessage(
-          `🚀 Successfully applied ${selected.length} upgrade(s)! (Undo anytime with Ctrl+Z)`,
-          'View Output Report'
-        )
-        .then(res => {
-          if (res === 'View Output Report') {
-            this.outputChannel.show(true)
-          }
+      const edits: FixEdit[] = item.fix.edits && item.fix.edits.length > 0
+        ? item.fix.edits
+        : [{
+            filePath: item.fix.filePath,
+            range: item.fix.range,
+            newText: item.fix.newText,
+            expectedText: item.fix.expectedText
+          }]
+      edits.forEach((edit, index) => {
+        requests.push({
+          id: `${item.fix.description}#${index}`,
+          filePath: edit.filePath,
+          range: edit.range,
+          newText: edit.newText,
+          expectedText: edit.expectedText
         })
-      return true
-    } else {
-      vscode.window.showErrorMessage('Failed to apply workspace edits for build stack upgrade.')
-      return false
+      })
     }
+
+    return await this.applyRequests(report.projectPath, requests, targetPath, 'upgrade')
   }
 
-  public static async applyCustomDiffs(diffs: StackDiffItem[], targetPath?: string): Promise<boolean> {
+  public static async applyCustomDiffs(diffs: StackDiffItem[], targetPath?: string): Promise<CompatApplyResult> {
     if (!diffs || diffs.length === 0) {
-      return false
+      return { ok: false, applied: 0, skipped: [] }
+    }
+
+    const projectPath = this.resolveTargetProjectPath(targetPath)
+    if (!projectPath) {
+      vscode.window.showWarningMessage('No Flutter project found to apply the build stack to.')
+      return { ok: false, applied: 0, skipped: [] }
+    }
+
+    const requests: EditRequest[] = diffs.map(diff => ({
+      id: diff.id,
+      filePath: diff.filePath,
+      range: diff.range,
+      newText: diff.targetValue,
+      expectedText: diff.currentValue,
+      isDowngrade: diff.isDowngrade,
+      confirmedDowngrade: diff.confirmedDowngrade
+    }))
+
+    return await this.applyRequests(projectPath, requests, targetPath, 'custom build stack')
+  }
+
+  /**
+   * Applies a batch of edits, and reports what it did not apply.
+   *
+   * Every path must resolve inside the project, every document must be saved,
+   * and the text at every range must still be the text the scan read. A batch
+   * that would touch a file it cannot vouch for is applied without that edit
+   * and the omission is reported, never counted as applied.
+   */
+  private static async applyRequests(
+    projectPath: string,
+    requests: EditRequest[],
+    targetPath: string | undefined,
+    label: string
+  ): Promise<CompatApplyResult> {
+    const planned: PlannedEdit[] = []
+    const skipped: Array<{ id: string; reason: string }> = []
+
+    for (const request of requests) {
+      if (!request.range) {
+        skipped.push({ id: request.id, reason: 'no text range to edit' })
+        continue
+      }
+      if (!this.isInsideProject(projectPath, request.filePath)) {
+        skipped.push({ id: request.id, reason: `${request.filePath} is outside the project` })
+        continue
+      }
+      if (request.isDowngrade && !request.confirmedDowngrade) {
+        skipped.push({
+          id: request.id,
+          reason: 'moving a version backwards needs an explicit confirmation'
+        })
+        continue
+      }
+
+      const document = this.findDocument(request.filePath)
+      if (document && document.isDirty) {
+        skipped.push({
+          id: request.id,
+          reason: `${path.basename(request.filePath)} has unsaved changes; save or revert it and scan again`
+        })
+        continue
+      }
+
+      let text: string
+      try {
+        text = document ? document.getText() : fs.readFileSync(request.filePath, 'utf8')
+      } catch (error) {
+        skipped.push({
+          id: request.id,
+          reason: `could not read ${request.filePath}: ${error instanceof Error ? error.message : String(error)}`
+        })
+        continue
+      }
+
+      const actual = this.sliceRange(text, request.range)
+      if (actual === undefined) {
+        skipped.push({ id: request.id, reason: 'the edit range falls outside the file' })
+        continue
+      }
+      if (request.expectedText !== undefined && actual !== request.expectedText) {
+        skipped.push({
+          id: request.id,
+          reason: `the file changed since the scan: expected "${request.expectedText}", found "${actual}"`
+        })
+        continue
+      }
+      if (actual === request.newText) {
+        skipped.push({ id: request.id, reason: 'the file already holds the target value' })
+        continue
+      }
+
+      planned.push({
+        id: request.id,
+        uri: vscode.Uri.file(request.filePath),
+        range: new vscode.Range(
+          request.range.startLine,
+          request.range.startChar,
+          request.range.endLine,
+          request.range.endChar
+        ),
+        newText: request.newText
+      })
+    }
+
+    if (planned.length === 0) {
+      const detail = skipped.map(entry => `${entry.id}: ${entry.reason}`).join('\n')
+      vscode.window.showErrorMessage(
+        `No change was applied.${detail ? `\n${detail}` : ''}`
+      )
+      return { ok: false, applied: 0, skipped }
     }
 
     const wsEdit = new vscode.WorkspaceEdit()
-    for (const diff of diffs) {
-      if (!diff.range) continue
-      const targetRange = new vscode.Range(
-        diff.range.startLine,
-        diff.range.startChar,
-        diff.range.endLine,
-        diff.range.endChar
-      )
-      wsEdit.replace(vscode.Uri.file(diff.filePath), targetRange, diff.targetValue)
+    for (const edit of planned) {
+      wsEdit.replace(edit.uri, edit.range, edit.newText)
     }
 
     const applied = await vscode.workspace.applyEdit(wsEdit)
-    if (applied) {
-      // Auto-save the touched documents
-      for (const diff of diffs) {
-        const doc = vscode.workspace.textDocuments.find(d => d.fileName === diff.filePath)
-        if (doc) {
-          await doc.save()
-        }
-      }
-
-      // Re-scan
-      const updatedReport = await this.runScan(targetPath)
-      if (updatedReport) {
-        this.printReportToOutput(updatedReport)
-      }
-
-      vscode.window
-        .showInformationMessage(
-          `🚀 Successfully applied ${diffs.length} custom build stack modification(s)! (Undo anytime with Ctrl+Z)`,
-          'View Output Report'
-        )
-        .then(res => {
-          if (res === 'View Output Report') {
-            this.outputChannel.show(true)
-          }
-        })
-      return true
-    } else {
-      vscode.window.showErrorMessage('Failed to apply workspace edits for custom build stack.')
-      return false
+    if (!applied) {
+      vscode.window.showErrorMessage(`Failed to apply workspace edits for ${label}.`)
+      return { ok: false, applied: 0, skipped }
     }
+
+    // Save only the documents this batch touched.
+    const touched = new Set(planned.map(edit => path.resolve(edit.uri.fsPath)))
+    for (const document of vscode.workspace.textDocuments) {
+      if (touched.has(path.resolve(document.fileName))) {
+        await document.save()
+      }
+    }
+
+    const updatedReport = await this.runScan(targetPath)
+    if (updatedReport) {
+      this.printReportToOutput(updatedReport)
+    }
+
+    const skippedNote = skipped.length > 0
+      ? ` ${skipped.length} edit(s) were skipped:\n${skipped.map(entry => `• ${entry.id}: ${entry.reason}`).join('\n')}`
+      : ''
+    vscode.window
+      .showInformationMessage(
+        `🚀 Applied ${planned.length} ${label} edit(s).${skippedNote} (Undo anytime with Ctrl+Z)`,
+        'View Output Report'
+      )
+      .then(res => {
+        if (res === 'View Output Report') {
+          this.outputChannel.show(true)
+        }
+      })
+
+    return { ok: true, applied: planned.length, skipped }
+  }
+
+  private static findDocument(filePath: string): vscode.TextDocument | undefined {
+    const target = path.resolve(filePath)
+    return vscode.workspace.textDocuments.find(doc => path.resolve(doc.fileName) === target)
+  }
+
+  private static isInsideProject(projectPath: string, filePath: string): boolean {
+    if (!filePath) return false
+    const root = path.resolve(projectPath)
+    const target = path.resolve(filePath)
+    const relative = path.relative(root, target)
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  }
+
+  private static offsetAt(text: string, line: number, character: number): number {
+    let offset = 0
+    for (let index = 0; index < line; index++) {
+      const newline = text.indexOf('\n', offset)
+      if (newline === -1) return -1
+      offset = newline + 1
+    }
+    return offset + character
+  }
+
+  private static sliceRange(text: string, range: TextRange): string | undefined {
+    const start = this.offsetAt(text, range.startLine, range.startChar)
+    const end = this.offsetAt(text, range.endLine, range.endChar)
+    if (start < 0 || end < 0 || end < start || end > text.length) return undefined
+    return text.slice(start, end)
   }
 
   private static printReportToOutput(report: CompatibilityReport): void {
     const ch = this.outputChannel
+    if (!ch) return
     ch.clear()
     ch.appendLine('========================================================================')
     ch.appendLine('           AIR FLUTTER COMPATIBILITY DOCTOR & AUTO-FIXER               ')
     ch.appendLine('========================================================================')
     ch.appendLine(`Target Project: ${report.projectPath}`)
     ch.appendLine(`Scanned At:     ${report.scannedAt}`)
+    ch.appendLine(`Matrix:         v${report.matrix.matrixVersion} (updated ${report.matrix.matrixUpdated}), covers ${report.matrix.agpRange || 'no AGP range'}`)
     ch.appendLine('------------------------------------------------------------------------')
 
     ch.appendLine('\n[1. Runtime Environment]')
-    ch.appendLine(`  - Java Runtime (JDK): ${report.environment.javaVersion ? `JDK ${report.environment.javaVersion}` : 'Not Detected'}`)
+    ch.appendLine(`  - Java Runtime (JDK): ${report.environment.javaVersion ? `JDK ${report.environment.javaVersion}` : 'Not detected'}`)
     ch.appendLine(`  - CocoaPods:          ${report.environment.cocoapodsVersion || (report.environment.isWindows ? 'Skipped (Windows)' : 'Not Found')}`)
     for (const note of report.environment.notes) {
       ch.appendLine(`    * ${note}`)
@@ -353,18 +501,21 @@ export class CompatibilityModule {
     ch.appendLine(`  - AGP Version:     ${report.gradle.agpVersion || 'Not detected'}`)
     ch.appendLine(`  - Kotlin Version:  ${report.gradle.kotlinVersion || 'Not detected'}`)
     ch.appendLine(`  - Build Script:    ${report.gradle.buildGradlePath || 'N/A'} (DSL: ${report.gradle.isKotlinDsl ? 'Kotlin' : 'Groovy'})`)
+    if (report.gradle.versionCatalogPath) {
+      ch.appendLine(`  - Version Catalog: ${report.gradle.versionCatalogPath}`)
+    }
 
     ch.appendLine('\n[3. iOS Build Stack]')
     ch.appendLine(`  - Podfile:         ${report.podfile.exists ? 'Present' : 'Not found'}`)
-    ch.appendLine(`  - Min iOS Target:  ${report.podfile.deploymentTarget || 'Not specified'}`)
+    ch.appendLine(`  - Min iOS Target:  ${report.podfile.deploymentTarget || 'Not specified'}${report.podfile.targetSource ? ` (from ${report.podfile.targetSource})` : ''}`)
     ch.appendLine(`  - Podfile Path:    ${report.podfile.podfilePath || 'N/A'}`)
 
     ch.appendLine('\n[4. Diagnostics & Recommendations]')
     if (report.issues.length === 0) {
-      ch.appendLine('  ✅ All configurations are compatible and up to date with modern standards!')
+      ch.appendLine('  No issues found in what could be read.')
     } else {
       for (const issue of report.issues) {
-        const icon = issue.type === 'error' ? '❌ [ERROR]' : '⚠️ [WARNING]'
+        const icon = issue.type === 'error' ? '❌ [ERROR]' : issue.type === 'warning' ? '⚠️ [WARNING]' : 'ℹ️ [INFO]'
         ch.appendLine(`  ${icon} [${issue.code}] ${issue.message}`)
         if (issue.filePath) {
           ch.appendLine(`     File: ${issue.filePath}`)
@@ -379,10 +530,22 @@ export class CompatibilityModule {
       }
     }
 
+    if (report.unknowns.length > 0) {
+      ch.appendLine('\n[5. Could Not Be Checked]')
+      for (const unknown of report.unknowns) {
+        ch.appendLine(`  ? ${unknown.label}: ${unknown.reason}`)
+      }
+      ch.appendLine('  These fields are unknown, not healthy.')
+    }
+
+    if (report.isHealthy) {
+      ch.appendLine('\n  ✅ Every checkable field is compatible and up to date.')
+    }
+
     const rec = CompatibilityEngine.getMatrix().android.recommended
     const iosRec = CompatibilityEngine.getMatrix().ios.recommended
     ch.appendLine('------------------------------------------------------------------------')
-    ch.appendLine(`Latest Verified Stable Target: AGP ${rec.agp} | Gradle ${rec.gradle} | JDK ${rec.java} | Kotlin ${rec.kotlin} | iOS ${iosRec.minDeploymentTarget}+`)
+    ch.appendLine(`Matrix baseline: AGP ${rec.agp} | Gradle ${rec.gradle} | JDK ${rec.java} | Kotlin ${rec.kotlin} | iOS ${iosRec.minDeploymentTarget}+`)
     ch.appendLine('========================================================================\n')
   }
 
@@ -394,4 +557,3 @@ export class CompatibilityModule {
     }
   }
 }
-

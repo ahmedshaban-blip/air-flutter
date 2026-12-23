@@ -53,11 +53,13 @@ export class PanelCompatHandler {
       const report = await CompatibilityModule.runScan(target);
       const availableVersions = CompatibilityEngine.getAvailableVersions();
       const rules = CompatibilityEngine.getMatrix().android.rules;
+      const matrix = CompatibilityEngine.getMatrixMeta();
       this.ctx.getPanel()?.webview.postMessage({
         command: 'compatDoctorReport',
         report,
         availableVersions,
-        rules
+        rules,
+        matrix
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -73,8 +75,8 @@ export class PanelCompatHandler {
   public async handleApplyCompatUpgrades(projectPath?: string): Promise<void> {
     try {
       const target = (projectPath && projectPath.trim().length > 0) ? projectPath.trim() : this.ctx.getInitialProjectPath();
-      const success = await CompatibilityModule.upgradeBuildStackCommand(target);
-      if (success) {
+      const result = await CompatibilityModule.upgradeBuildStackCommand(target);
+      if (result.applied > 0) {
         await this.handleRunCompatDoctorScan(target);
       } else {
         this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
@@ -94,8 +96,14 @@ export class PanelCompatHandler {
         this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });
         return;
       }
-      const success = await CompatibilityModule.applyCustomDiffs(diffs, target);
-      if (success) {
+      const result = await CompatibilityModule.applyCustomDiffs(diffs, target);
+      if (result.applied > 0) {
+        if (result.skipped.length > 0) {
+          this.ctx.showErrorMessage(
+            `Applied ${result.applied} of ${result.applied + result.skipped.length} change(s). Skipped: ` +
+            result.skipped.map(entry => `${entry.id} (${entry.reason})`).join('; ')
+          );
+        }
         await this.handleRunCompatDoctorScan(target);
       } else {
         this.ctx.getPanel()?.webview.postMessage({ command: 'compatDoctorLoading', loading: false });

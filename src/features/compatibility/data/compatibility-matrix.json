@@ -1,7 +1,7 @@
 {
-  "$schema": "./compatibility-schema.json",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "lastUpdated": "2026-10",
+  "coverageNote": "These rules describe a bounded AGP range. A project on an AGP line with no rule here is reported as not covered (MATRIX_OUT_OF_DATE) instead of being judged against a stack this file never verified.",
   "android": {
     "recommended": {
       "agp": "8.5.2",
@@ -74,7 +74,7 @@
     "agp": ["8.5.2", "8.4.2", "8.3.2", "8.2.2", "8.1.4", "8.0.2", "7.4.2"],
     "gradle": ["8.7", "8.6", "8.5", "8.4", "8.2.1", "8.0.2", "7.6.4", "7.5"],
     "kotlin": ["1.9.24", "1.9.10", "1.8.22", "1.7.20"],
-    "java": [17, 11],
+    "java": [21, 17, 11, 8],
     "ios": ["13.0", "14.0", "15.0", "16.0", "17.0", "18.0", "12.0", "11.0"]
   }
 }
