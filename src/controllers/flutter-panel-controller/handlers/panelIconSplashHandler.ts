@@ -346,18 +346,31 @@ export class PanelIconSplashHandler {
     }
 
     try {
+      let packageWindowsNote = '';
       if (mode === 'packages') {
         await runVisibleTask('Install Launcher Icon Generator', 'flutter pub add --dev flutter_launcher_icons', cwd);
         await runVisibleTask('Generate Launcher Icons', 'dart run flutter_launcher_icons', cwd);
+        // The package takes one icon_size for Windows, so its .ico holds a single
+        // image. Write ours over it, in the same shape native mode produces, and
+        // say which one the project now has.
+        const windowsIcon = this.service.writePackageWindowsIcon(options);
+        if (windowsIcon.ok && windowsIcon.path) {
+          result.writtenFiles.push(windowsIcon.path);
+          packageWindowsNote = ' The Windows .ico was written by Air Flutter with all its sizes; flutter_launcher_icons only produces a single-size one.';
+        } else {
+          this.ctx.showErrorMessage(`App Icon Studio: ${windowsIcon.message}`);
+          this.ctx.postStatus(`⚠️ ${windowsIcon.message}`, 'warning');
+          packageWindowsNote = ` ⚠️ ${windowsIcon.message}`;
+        }
       }
       this.persistIconRecord(cwd, options, payload.record);
-      const message = `${result.message} Backup: ${result.backupPath}`;
+      const message = `${result.message} Backup: ${result.backupPath}${packageWindowsNote}`;
       this.ctx.showSuccessMessage('App icons generated successfully.');
       this.ctx.postStatus(message, 'success');
       this.ctx.getPanel()?.webview.postMessage({
         command: 'iconStudioApplied',
         success: true,
-        message: result.message,
+        message: `${result.message}${packageWindowsNote}`,
         writtenFiles: result.writtenFiles,
         backupPath: result.backupPath,
         mode,

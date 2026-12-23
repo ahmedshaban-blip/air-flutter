@@ -65,11 +65,11 @@ try {
   assert.ok(fs.existsSync(icoPath), 'windows/runner/resources/app_icon.ico exists');
   const ico = fs.readFileSync(icoPath);
   const parsed = parseIco(ico);
-  assert.strictEqual(parsed.count, 7, 'the .ico carries seven images');
+  assert.strictEqual(parsed.count, 10, 'the .ico carries ten images');
   assert.deepStrictEqual(
     parsed.entries.map(entry => (entry.width === 0 ? 256 : entry.width)),
-    [16, 24, 32, 48, 64, 128, 256],
-    'the directory lists 16, 24, 32, 48, 64, 128 and 256 px in ascending order'
+    [16, 20, 24, 32, 40, 48, 64, 96, 128, 256],
+    'the directory lists 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px in ascending order'
   );
   for (const entry of parsed.entries) {
     const size = entry.width === 0 ? 256 : entry.width;
@@ -110,7 +110,7 @@ try {
   const secondBytes = fs.readFileSync(icoPath);
   assert.notStrictEqual(secondBytes.compare(firstBytes), 0, 'a different source produces a different .ico');
   const reparsed = parseIco(secondBytes);
-  assert.strictEqual(reparsed.count, 7, 'the rewrite keeps seven entries');
+  assert.strictEqual(reparsed.count, 10, 'the rewrite keeps ten entries');
   const smallest = secondBytes.subarray(reparsed.entries[0].offset, reparsed.entries[0].offset + reparsed.entries[0].bytes);
   assert.deepStrictEqual(pixelAt(decodePng(smallest), 0, 0), [250, 40, 40, 255], 'the new colour is in the file');
   console.log('  ✓ a re-run replaces the .ico and the pixels follow the source');

@@ -1497,6 +1497,36 @@ export class IconSplashStudioService {
   }
 
   /**
+   * Writes the Windows .ico for a package-mode run.
+   *
+   * `flutter_launcher_icons` takes one `icon_size` for Windows, so its own
+   * output is a single image. The studio writes the same multi-size file in both
+   * modes instead, after the package has run, so a project never depends on
+   * which mode was used for a complete icon.
+   */
+  public writePackageWindowsIcon(options: IconStudioApplyOptions): { ok: boolean; path?: string; message: string } {
+    if (!options.applyWindows) {
+      return { ok: true, message: 'Windows was not selected, so no .ico was written.' };
+    }
+    const icons = options.windowsIcons || [];
+    if (!icons.length) {
+      return {
+        ok: false,
+        message: 'Windows was selected but no Windows icon was sent, so the .ico was not written and the package\'s single-size file may be in place. Re-open the preview and generate again.'
+      };
+    }
+    try {
+      const written = new NativeDesktopIconWriter().writeWindows(options.projectRoot, icons);
+      return { ok: true, path: written[0], message: `Wrote ${written[0]} with ${icons.length} images.` };
+    } catch (error) {
+      return {
+        ok: false,
+        message: `The Windows .ico could not be written: ${error instanceof Error ? error.message : String(error)}.`
+      };
+    }
+  }
+
+  /**
    * Folds the selected desktop and web platforms into the flutter_launcher_icons
    * config used by package mode.
    *

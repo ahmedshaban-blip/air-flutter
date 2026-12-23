@@ -48,7 +48,14 @@ export interface WebManifestOptions {
 }
 
 /** Windows picks the closest of these; 256 is the largest an .ico can carry. */
-export const WINDOWS_ICO_SIZES: readonly number[] = [16, 24, 32, 48, 64, 128, 256];
+/**
+ * The Windows .ico sizes, ascending.
+ *
+ * 20, 40 and 96 are here for the shell's odd DPI steps: Explorer asks for them
+ * at 125%, 150% and 200% scaling, and without them Windows resamples 16, 32 and
+ * 64 instead. The set stays small enough that the file is a few kilobytes.
+ */
+export const WINDOWS_ICO_SIZES: readonly number[] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
 /**
  * The macOS AppIcon slots, in the order Xcode and flutter_launcher_icons list

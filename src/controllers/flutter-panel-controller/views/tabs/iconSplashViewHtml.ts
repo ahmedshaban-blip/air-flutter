@@ -401,9 +401,11 @@ export function getIconSplashViewHtml(): string {
                             <strong><i class="fas fa-boxes-stacked"></i> Flutter package</strong>
                             <span class="status-badge">CLI</span>
                         </span>
-                        <span class="is-card-desc">Saves processed masters, configures <span class="mono">flutter_launcher_icons</span>, adds the dependency, and runs its generator.</span>
+                        <span class="is-card-desc">Saves processed masters, configures <span class="mono">flutter_launcher_icons</span>, adds the dependency, and runs its generator. Windows still gets Air Flutter's multi-size .ico, because the package writes only one size.</span>
                     </label>
                 </div>
+
+                <p class="is-layer-status" id="iconModeNote">Direct native assets writes every platform file itself: no package runs, and nothing is added to pubspec.</p>
 
                 <div class="is-input-row is-generated-path" id="launcherIconsAssetPathRow" hidden>
                     <label for="pkgAssetPathInput">Generated package asset directory</label>

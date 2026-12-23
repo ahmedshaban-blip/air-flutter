@@ -347,6 +347,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
                 });
                 this.syncLauncherIconsVisibility();
                 this.syncLinuxIconDirVisibility();
+                this.syncIconModeNote();
                 this.updateIconApplyAvailability();
                 if (!document.getElementById('iconReviewPanel')?.hidden) this.openIconReview();
                 this.iconStudioState.dirty = true;
@@ -450,6 +451,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
         this.bindSplashDarkControls();
         this.bindLauncherIconsOptions();
         this.syncLauncherIconsVisibility();
+        this.syncIconModeNote();
         this.syncSplashSourceControls();
 
         const splashBackgroundFileInput = document.getElementById('splashBackgroundFileInput');
@@ -1131,6 +1133,15 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
             web: checked('deployWebCheckbox'),
             linux: checked('deployLinuxCheckbox') && this.isIconNativeMode()
         };
+    }
+
+    /** Says which writer produces the platform files, mode by mode. */
+    syncIconModeNote() {
+        const note = document.getElementById('iconModeNote');
+        if (!note) return;
+        note.textContent = this.isIconNativeMode()
+            ? 'Direct native assets writes every platform file itself: no package runs, and nothing is added to pubspec.'
+            : 'flutter_launcher_icons writes the platform icons. The Windows .ico is still written by Air Flutter in both modes, so it keeps all ten sizes instead of the single size the package produces.';
     }
 
     isIconNativeMode() {
