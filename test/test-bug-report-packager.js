@@ -34,8 +34,8 @@ class FakeRunner {
 }
 
 (async () => {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'air-flutter-report-'));
-  const result = await new BugReportPackager(new FakeRunner()).create(workspace, 'device-1');
+  const outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'air-flutter-report-'));
+  const result = await new BugReportPackager(new FakeRunner()).create(outputDirectory, 'device-1', { outputDirectory });
 
   assert(fs.existsSync(result.screenshotPath), 'screenshot should be saved');
   assert(fs.existsSync(result.reportPath), 'Markdown report should be saved');
@@ -60,7 +60,7 @@ class FakeRunner {
   assert.strictEqual(parsed.resolution, '720x1560');
   assert.strictEqual(parsed.battery, '42% (Discharging)');
 
-  console.log(`Bug report packager tests passed. Fixture: ${workspace}`);
+  console.log(`Bug report packager tests passed. Fixture: ${outputDirectory}`);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
