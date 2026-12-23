@@ -156,6 +156,20 @@ function reportsOk(outcome) {
     }
   });
 
+  await harnessLib.check('reset clears the providers and reports success', async () => {
+    const device = createFakeAdbDevice();
+    const service = serviceFor(device);
+    try {
+      await service.setLocation(DEVICE, 30.0444, 31.2357);
+      assert.deepStrictEqual(device.providers.slice().sort(), PROVIDERS.slice().sort(), 'fixture: providers must be registered');
+      const result = await service.resetLocation(DEVICE);
+      assert.strictEqual(result.ok, true, 'a reset that removed the providers must report success');
+      assert.deepStrictEqual(device.providers, [], 'the providers were not removed');
+    } finally {
+      service.dispose();
+    }
+  });
+
   await harnessLib.check('disposing the panel takes the mock location back off the phone', async () => {
     const device = createFakeAdbDevice();
     const restore = installExecFileStub(device);

@@ -184,6 +184,22 @@ function lastNetworkState(env) {
         'stopped',
         'stop() never resolved while a keep-alive connection was open, so the UI stays on "stopping"'
       );
+
+      // A stop() that resolves but leaves the listener open is just as wrong:
+      // the phone would keep being routed at a proxy the UI says is gone.
+      const stillListening = await new Promise((resolve) => {
+        const probe = net.connect(port, '127.0.0.1');
+        probe.once('connect', () => {
+          probe.destroy();
+          resolve(true);
+        });
+        probe.once('error', () => resolve(false));
+        setTimeout(() => {
+          probe.destroy();
+          resolve(false);
+        }, 1000).unref();
+      });
+      assert.strictEqual(stillListening, false, 'stop() resolved but the proxy port is still accepting connections');
     } finally {
       if (socket) socket.destroy();
       const server = proxy.server;
@@ -362,6 +378,39 @@ function lastNetworkState(env) {
     }
   });
 
+  await harnessLib.check('a wireless device still goes offline through the host drop', async () => {
+    const device = createFakeAdbDevice({ deviceList: [{ serial: WIRELESS, state: 'device' }] });
+    const restore = installExecFileStub(device);
+    try {
+      const result = await NetworkManager.setOfflineMode('adb', WIRELESS, true, 'auto');
+      assert.strictEqual(result.mode, 'dns_drop', 'a wireless device must go offline by host drop');
+      assert.strictEqual(device.settings.global.private_dns_mode, 'hostname');
+      assert.strictEqual(device.settings.global.private_dns_specifier, 'dns.offline.invalid');
+      // Mobile data is switched off on purpose by the host-drop design (so the
+      // phone cannot fall back to cellular); the Wi-Fi radio carries ADB and
+      // must be left alone.
+      assert.ok(
+        !device.commands().some((command) => /svc wifi disable/.test(command)),
+        'the Wi-Fi radio carries the ADB link and must be left alone on a wireless device'
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  await harnessLib.check('a device that is offline reads as offline', async () => {
+    const device = createFakeAdbDevice();
+    device.settings.global.http_proxy = '127.0.0.1:54321';
+    const restore = installExecFileStub(device);
+    try {
+      const state = await NetworkManager.getNetworkState('adb', PHONE);
+      assert.strictEqual(state.isOffline, true, 'the blackhole proxy is on the device but it reads as online');
+      assert.strictEqual(state.offlineMode, 'isolated');
+    } finally {
+      restore();
+    }
+  });
+
   // --- the panel must not fabricate a readable state ----------------------
   await harnessLib.check('the panel reports unknown, not online, when it cannot read the device state', async () => {
     const env = makeNetworkContext(PHONE, async () => {
@@ -391,6 +440,20 @@ function lastNetworkState(env) {
         false,
         'every settings read failed but the panel still shows the device as online'
       );
+    } finally {
+      restore();
+    }
+  });
+
+  await harnessLib.check('the panel reports a readable device as online', async () => {
+    const device = createFakeAdbDevice();
+    const restore = installExecFileStub(device);
+    try {
+      const env = makeNetworkContext(PHONE);
+      const handler = new PanelNetworkHandler(env.ctx);
+      await handler.handleGetNetworkState();
+      const state = lastNetworkState(env);
+      assert.strictEqual(state.isOffline, false, 'a device with no proxy, no DNS override and no airplane mode is online');
     } finally {
       restore();
     }
