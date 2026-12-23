@@ -46,11 +46,6 @@ const DEFAULT_TIMEOUT_MS = 180000;
  */
 const EXCLUDED = [
   {
-    file: 'test-icon-splash-artwork-fit.js',
-    reason:
-      'stale assertions: it demands splashScaleCeiling("android12") cap the slider at the circle\'s inscribed square, but that cap was removed on purpose (media/modules/iconSplashModule.js:3615-3627 keeps the full range and reports a content-aware splashArtworkOverflow warning instead). Either the assertions move to splashArtworkOverflow or the file goes; that call belongs to the icon-splash work, not to this one.'
-  },
-  {
     file: 'test-mcp-regression.js',
     reason:
       'mutation harness: rewrites src/ and media/, runs the whole MCP suite once per probe (~3 min total) to prove the guards catch injected breakage. Run it deliberately with `npm run test:mutation`.'
