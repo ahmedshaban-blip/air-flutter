@@ -101,6 +101,11 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
         if (fs) fs.textContent = (rep.fileSizeBytes / (1024 * 1024)).toFixed(2) + ' MB';
         if (ufs) ufs.textContent = (rep.totalUncompressedBytes / (1024 * 1024)).toFixed(2) + ' MB';
 
+        const layoutEl = document.getElementById('apkReportLayout');
+        if (layoutEl) {
+            layoutEl.textContent = rep.layout === 'aab' ? 'App Bundle (.aab)' : 'APK';
+        }
+
         // Keep select dropdown synchronized with the analyzed file
         const select = document.getElementById('apkDetectedSelect');
         if (select && rep.filePath) {
@@ -145,11 +150,18 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
 
             const legItem = document.createElement('div');
             legItem.className = 'apk-legend-item';
-            legItem.innerHTML = `
-                <span class="apk-legend-dot" style="background-color: ${colors[cat.category] || '#718096'}"></span>
-                <span class="apk-legend-label">${cat.label}</span>
-                <strong class="apk-legend-value">${cat.percentage}% (${(cat.size / 1024 / 1024).toFixed(2)} MB)</strong>
-            `;
+            const dot = document.createElement('span');
+            dot.className = 'apk-legend-dot';
+            dot.style.backgroundColor = colors[cat.category] || '#718096';
+            const legLabel = document.createElement('span');
+            legLabel.className = 'apk-legend-label';
+            legLabel.textContent = cat.label;
+            const legValue = document.createElement('strong');
+            legValue.className = 'apk-legend-value';
+            legValue.textContent = `${cat.percentage}% (${(cat.size / 1024 / 1024).toFixed(2)} MB)`;
+            legItem.appendChild(dot);
+            legItem.appendChild(legLabel);
+            legItem.appendChild(legValue);
             legend?.appendChild(legItem);
         });
 
@@ -160,12 +172,36 @@ window.AirFlutterApkSizeModule = class AirFlutterApkSizeModule {
 
         rep.topFiles.forEach(f => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td class="apk-cell-path" title="${f.path}"><code>${f.path}</code></td>
-                <td class="apk-cell-cat"><span class="apk-cat-pill">${f.category}</span></td>
-                <td class="apk-cell-size">${(f.size / 1024).toFixed(1)} KB</td>
-                <td class="apk-cell-compressed">${(f.compressedSize / 1024).toFixed(1)} KB</td>
-            `;
+
+            // Entry names come from inside the archive, so they are written as
+            // text, never as markup: a crafted zip entry name must not become
+            // script inside the extension's webview.
+            const pathCell = document.createElement('td');
+            pathCell.className = 'apk-cell-path';
+            pathCell.title = f.path;
+            const pathCode = document.createElement('code');
+            pathCode.textContent = f.path;
+            pathCell.appendChild(pathCode);
+
+            const catCell = document.createElement('td');
+            catCell.className = 'apk-cell-cat';
+            const pill = document.createElement('span');
+            pill.className = 'apk-cat-pill';
+            pill.textContent = f.category;
+            catCell.appendChild(pill);
+
+            const sizeCell = document.createElement('td');
+            sizeCell.className = 'apk-cell-size';
+            sizeCell.textContent = `${(f.size / 1024).toFixed(1)} KB`;
+
+            const compressedCell = document.createElement('td');
+            compressedCell.className = 'apk-cell-compressed';
+            compressedCell.textContent = `${(f.compressedSize / 1024).toFixed(1)} KB`;
+
+            tr.appendChild(pathCell);
+            tr.appendChild(catCell);
+            tr.appendChild(sizeCell);
+            tr.appendChild(compressedCell);
             tbody.appendChild(tr);
         });
     }

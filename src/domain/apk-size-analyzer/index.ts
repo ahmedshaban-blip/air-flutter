@@ -4,6 +4,9 @@ import AdmZip from 'adm-zip';
 
 export type FileCategory = 'native_lib' | 'dex_code' | 'assets' | 'resources' | 'other';
 
+/** An APK is a flat archive; an AAB is a set of module directories. */
+export type BundleLayout = 'apk' | 'aab';
+
 export interface ApkFileEntry {
   path: string;
   size: number;
@@ -28,12 +31,33 @@ export interface AbiSummary {
 export interface ApkAnalysisReport {
   filePath: string;
   fileName: string;
+  layout: BundleLayout;
   fileSizeBytes: number;
   totalUncompressedBytes: number;
   categories: CategorySummary[];
   abis: AbiSummary[];
   topFiles: ApkFileEntry[];
   analyzedAt: string;
+}
+
+interface ZipEntryLike {
+  entryName: string;
+  isDirectory: boolean;
+  header: { size?: number; compressedSize?: number };
+}
+
+const MODULE_ROOTS = new Set(['base']);
+const MODULE_DIRECTORIES = new Set(['dex', 'lib', 'assets', 'res', 'manifest', 'root', 'java', 'kotlin', 'kotlin-tooling-metadata']);
+
+/**
+ * Where the analysis pauses so the extension host can service other work.
+ * Zip directory parsing itself is synchronous, but the per-entry pass over a
+ * large package is what used to freeze the host.
+ */
+export const ANALYSIS_CHUNK_SIZE = 250;
+
+function nextTick(): Promise<void> {
+  return new Promise(resolve => setImmediate(resolve));
 }
 
 export class ApkSizeAnalyzerService {
@@ -45,35 +69,64 @@ export class ApkSizeAnalyzerService {
     other: 'Other / Metadata'
   };
 
+  /**
+   * Split a bundle path into its module prefix and the path inside the module.
+   *
+   * An AAB keeps every module under its own directory (`base/dex/classes.dex`,
+   * `base/lib/arm64-v8a/libapp.so`, `feature-login/assets/...`), so the same
+   * category rules only apply once the module prefix is removed. Without this,
+   * every entry in a bundle fell through to "Other".
+   */
+  public static splitBundlePath(entryPath: string): { module: string; inner: string } {
+    const normalized = entryPath.replace(/\\/g, '/').replace(/^\.\//, '');
+    const segments = normalized.split('/');
+    if (segments.length < 2) return { module: '', inner: normalized };
+    const [first, second] = segments;
+    const isModule = MODULE_ROOTS.has(first) || (segments.length > 2 && MODULE_DIRECTORIES.has(second));
+    if (!isModule) return { module: '', inner: normalized };
+    return { module: first, inner: segments.slice(1).join('/') };
+  }
+
   public static categorizeEntry(entryPath: string): { category: FileCategory; abi?: string } {
-    const normalized = entryPath.replace(/\\/g, '/');
+    const { inner } = ApkSizeAnalyzerService.splitBundlePath(entryPath);
+    const normalized = inner;
 
     if (normalized.startsWith('lib/')) {
       const parts = normalized.split('/');
       const abi = parts.length > 1 ? parts[1] : undefined;
       return { category: 'native_lib', abi };
     }
-    if (/classes\d*\.dex$/i.test(normalized)) {
+    if (/classes\d*\.dex$/i.test(normalized) || /^dex\/.+\.dex$/i.test(normalized)) {
       return { category: 'dex_code' };
     }
     if (normalized.startsWith('assets/')) {
       return { category: 'assets' };
     }
-    if (normalized.startsWith('res/') || normalized === 'resources.arsc' || normalized === 'AndroidManifest.xml') {
+    if (
+      normalized.startsWith('res/') ||
+      normalized.startsWith('root/') ||
+      normalized.startsWith('manifest/') ||
+      normalized === 'resources.arsc' ||
+      normalized === 'resources.pb' ||
+      normalized === 'AndroidManifest.xml'
+    ) {
       return { category: 'resources' };
     }
     return { category: 'other' };
   }
 
-  public analyzeApkFile(apkPath: string): ApkAnalysisReport {
-    if (!fs.existsSync(apkPath)) {
-      throw new Error(`File not found: ${apkPath}`);
-    }
+  public static detectLayout(entryNames: string[]): BundleLayout {
+    return entryNames.some(name => name.startsWith('base/') || name === 'BundleConfig.pb' || name.startsWith('BUNDLE-METADATA/'))
+      ? 'aab'
+      : 'apk';
+  }
 
-    const stat = fs.statSync(apkPath);
-    const zip = new AdmZip(apkPath);
-    const entries = zip.getEntries();
-
+  private static buildReport(
+    apkPath: string,
+    fileSizeBytes: number,
+    layout: BundleLayout,
+    entries: ZipEntryLike[]
+  ): ApkAnalysisReport {
     let totalUncompressed = 0;
     const categoryTotals: Record<FileCategory, number> = {
       native_lib: 0,
@@ -108,33 +161,78 @@ export class ApkSizeAnalyzerService {
       });
     }
 
-    // Sort descending by uncompressed size
     fileEntries.sort((a, b) => b.size - a.size);
 
     const safeTotal = totalUncompressed || 1;
-    const categories: CategorySummary[] = (Object.keys(categoryTotals) as FileCategory[]).map(cat => ({
-      category: cat,
-      label: ApkSizeAnalyzerService.CATEGORY_LABELS[cat],
-      size: categoryTotals[cat],
-      percentage: Number(((categoryTotals[cat] / safeTotal) * 100).toFixed(1))
-    })).sort((a, b) => b.size - a.size);
+    const categories: CategorySummary[] = (Object.keys(categoryTotals) as FileCategory[])
+      .map(cat => ({
+        category: cat,
+        label: ApkSizeAnalyzerService.CATEGORY_LABELS[cat],
+        size: categoryTotals[cat],
+        percentage: Number(((categoryTotals[cat] / safeTotal) * 100).toFixed(1))
+      }))
+      .sort((a, b) => b.size - a.size);
 
-    const abis: AbiSummary[] = Object.keys(abiTotals).map(abi => ({
-      abi,
-      size: abiTotals[abi],
-      percentage: Number(((abiTotals[abi] / safeTotal) * 100).toFixed(1))
-    })).sort((a, b) => b.size - a.size);
+    const abis: AbiSummary[] = Object.keys(abiTotals)
+      .map(abi => ({
+        abi,
+        size: abiTotals[abi],
+        percentage: Number(((abiTotals[abi] / safeTotal) * 100).toFixed(1))
+      }))
+      .sort((a, b) => b.size - a.size);
 
     return {
       filePath: apkPath,
       fileName: path.basename(apkPath),
-      fileSizeBytes: stat.size,
+      layout,
+      fileSizeBytes,
       totalUncompressedBytes: totalUncompressed,
       categories,
       abis,
       topFiles: fileEntries.slice(0, 25),
       analyzedAt: new Date().toISOString()
     };
+  }
+
+  /**
+   * Analyse without holding the extension host: the entry pass runs in chunks
+   * with a yield between them, and reports progress as it goes.
+   */
+  public async analyzeApkFileAsync(
+    apkPath: string,
+    options: { chunkSize?: number; onProgress?: (done: number, total: number) => void } = {}
+  ): Promise<ApkAnalysisReport> {
+    if (!fs.existsSync(apkPath)) {
+      throw new Error(`File not found: ${apkPath}`);
+    }
+
+    const stat = fs.statSync(apkPath);
+    const zip = new AdmZip(apkPath);
+    const entries = zip.getEntries();
+    const layout = ApkSizeAnalyzerService.detectLayout(entries.map(entry => entry.entryName));
+
+    const chunkSize = Math.max(1, options.chunkSize ?? ANALYSIS_CHUNK_SIZE);
+    const ordered: ZipEntryLike[] = [];
+    for (let index = 0; index < entries.length; index += chunkSize) {
+      const slice = entries.slice(index, index + chunkSize);
+      for (const entry of slice) ordered.push(entry);
+      options.onProgress?.(Math.min(index + chunkSize, entries.length), entries.length);
+      await nextTick();
+    }
+
+    return ApkSizeAnalyzerService.buildReport(apkPath, stat.size, layout, ordered);
+  }
+
+  /** Synchronous analysis, kept for callers and tests that do not await. */
+  public analyzeApkFile(apkPath: string): ApkAnalysisReport {
+    if (!fs.existsSync(apkPath)) {
+      throw new Error(`File not found: ${apkPath}`);
+    }
+    const stat = fs.statSync(apkPath);
+    const zip = new AdmZip(apkPath);
+    const entries = zip.getEntries();
+    const layout = ApkSizeAnalyzerService.detectLayout(entries.map(entry => entry.entryName));
+    return ApkSizeAnalyzerService.buildReport(apkPath, stat.size, layout, entries);
   }
 
   public static findDefaultApks(projectPath: string): string[] {
@@ -215,4 +313,3 @@ export class ApkSizeAnalyzerService {
     });
   }
 }
-

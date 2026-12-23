@@ -101,7 +101,9 @@ setTimeout(() => {
     const dom2 = new JSDOM(html, { runScripts: 'outside-only', url: 'https://localhost/' });
 
     // Execute the scripts manually, but skip dispatching DOMContentLoaded.
-    const scriptBodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    // Inline scripts carry a nonce attribute now, so the tag is matched with
+    // or without attributes.
+    const scriptBodies = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     let threw = null;
     for (const body of scriptBodies) {
       try {

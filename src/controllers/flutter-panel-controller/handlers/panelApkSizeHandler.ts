@@ -36,11 +36,15 @@ export class PanelApkSizeHandler {
     });
 
     if (defaultApks.length > 0) {
-      this.analyze(defaultApks[0]);
+      await this.analyze(defaultApks[0]);
     }
   }
 
-  public analyze(apkPath: string): void {
+  /**
+   * Analysis runs off the extension host's turn: the analyzer yields between
+   * chunks so a large package no longer freezes the editor while it walks.
+   */
+  public async analyze(apkPath: string): Promise<void> {
     const panel = this.ctx.getPanel();
     if (!panel) return;
 
@@ -51,14 +55,15 @@ export class PanelApkSizeHandler {
         message: 'Analyzing APK/AAB package structure…'
       });
 
-      const report = this.service.analyzeApkFile(apkPath);
+      const report = await this.service.analyzeApkFileAsync(apkPath);
 
       panel.webview.postMessage({
         command: 'apkSizeState',
         status: 'success',
         report
       });
-      this.ctx.postStatus(`Analyzed APK: ${report.fileName} (${(report.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB)`, 'success');
+      const kind = report.layout === 'aab' ? 'App Bundle' : 'APK';
+      this.ctx.postStatus(`Analyzed ${kind}: ${report.fileName} (${(report.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB)`, 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       panel.webview.postMessage({
@@ -83,7 +88,7 @@ export class PanelApkSizeHandler {
     });
 
     if (uris && uris.length > 0) {
-      this.analyze(uris[0].fsPath);
+      await this.analyze(uris[0].fsPath);
     }
   }
 }

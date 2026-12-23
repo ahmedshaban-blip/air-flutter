@@ -50,10 +50,10 @@ html = html.replace(/<script\s+src="file:\/\/\/([^"]+)"[^>]*><\/script>/g, (m, f
 html = html.replace(/<link[^>]*rel="stylesheet"[^>]*>/g, '');
 
 const posted = [];
-html = html.replace(
-  '<script>',
-  '<script>window.acquireVsCodeApi = function () { return { postMessage: function (m) { if (window.__post) window.__post(m); }, getState: function(){return {};}, setState: function(){} }; };</script><script>'
-);
+const STUB_SCRIPT = '<script>window.acquireVsCodeApi = function () { return { postMessage: function (m) { if (window.__post) window.__post(m); }, getState: function(){return {};}, setState: function(){} }; };</script>';
+// The panel's inline scripts are nonced now, so the stub goes in before the
+// first script of the document rather than into a literal '<script>' string.
+html = html.replace('<head>', '<head>' + STUB_SCRIPT);
 
 const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://localhost/' });
 const w = dom.window;

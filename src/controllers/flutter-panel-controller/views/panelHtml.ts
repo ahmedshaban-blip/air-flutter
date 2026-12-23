@@ -20,6 +20,8 @@ import { getDeviceEnvironmentViewHtml } from './tabs/deviceEnvironmentViewHtml';
 import { getLocalizationViewHtml } from './tabs/localizationViewHtml';
 import { getSslDoctorViewHtml } from './tabs/sslDoctorViewHtml';
 import { LOCALHOST_BRIDGE_PRESETS } from '../../../domain/localhost-bridge';
+import { buildContentSecurityPolicy, contentSecurityPolicyMeta, createNonce } from './webviewCsp';
+import { escapeHtml } from './htmlEscape';
 
 /**
  * Generates the full HTML markup for the main Air Flutter panel webview.
@@ -29,6 +31,11 @@ export function getPanelWebviewContent(
   panel: vscode.WebviewPanel,
   extensionVersion: string
 ): string {
+  // A fresh nonce per render: only the scripts this document was built with
+  // may run, so injected markup cannot execute even if something slipped
+  // through escaping.
+  const nonce = createNonce();
+  const csp = buildContentSecurityPolicy({ cspSource: panel.webview.cspSource, nonce });
   const mediaPath = path.join(context.extensionPath, 'media');
   const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
   const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
@@ -140,8 +147,9 @@ export function getPanelWebviewContent(
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        ${contentSecurityPolicyMeta(csp)}
         <title>Air Flutter - Wireless Debug &amp; Run</title>
-        <script>
+        <script nonce="${nonce}">
             (function () {
                 try {
                     if (localStorage.getItem('airFlutterDarkMode') === 'true') {
@@ -192,12 +200,11 @@ export function getPanelWebviewContent(
         <link href="${airFlutterCssUri}" rel="stylesheet">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
-        <noscript>
-            <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-            <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-        </noscript>
+        <!-- Loaded as plain stylesheets: the media="print" onload swap they used
+             before was an inline event handler, which the panel's
+             Content-Security-Policy blocks. -->
+        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     </head>
     <body aria-busy="true">
         <div id="panelInitialLoading" class="panel-initial-loading" role="status" aria-live="polite" aria-label="Loading Air Flutter">
@@ -222,7 +229,7 @@ export function getPanelWebviewContent(
                     </div>
                 </div>
                 <div class="ff-masthead-actions">
-                    <span class="ff-version" title="Running extension version">v${extensionVersion}</span>
+                    <span class="ff-version" title="Running extension version">v${escapeHtml(extensionVersion)}</span>
                     <button class="btn btn-quiet" id="darkModeToggle" type="button" title="Toggle theme">
                         <i class="fas fa-moon"></i> Dark
                     </button>
@@ -349,7 +356,7 @@ export function getPanelWebviewContent(
                             <button class="btn btn-quiet btn-block" id="setScrcpyPathBtn" type="button">
                                 <i class="fas fa-desktop"></i> Locate scrcpy
                             </button>
-                            <button class="btn btn-quiet btn-block" type="button" onclick="showTroubleshootingGuide()">
+                            <button class="btn btn-quiet btn-block" type="button" data-air-action="showTroubleshootingGuide">
                                 <i class="fas fa-tools"></i> Device setup guide
                             </button>
                         </div>
@@ -395,42 +402,42 @@ export function getPanelWebviewContent(
                                     <i class="fas fa-chevron-down cmd-group-caret"></i>
                                 </summary>
                                 <div class="cmd-list">
-                                    <button class="cmd" type="button" data-command="runApp" onclick="airFlutter.executeFlutterCommand('runApp')">
+                                    <button class="cmd" type="button" data-command="runApp" data-air-action="executeFlutterCommand" data-air-arg="runApp">
                                         <i class="cmd-icon fas fa-play"></i>
                                         <span><span class="cmd-label">Run app</span><span class="cmd-run">flutter run</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="runFlutterDoctor" onclick="airFlutter.executeFlutterCommand('runFlutterDoctor')">
+                                    <button class="cmd" type="button" data-command="runFlutterDoctor" data-air-action="executeFlutterCommand" data-air-arg="runFlutterDoctor">
                                         <i class="cmd-icon fas fa-stethoscope"></i>
                                         <span><span class="cmd-label">Flutter doctor</span><span class="cmd-run">flutter doctor</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="getPackages" onclick="airFlutter.executeFlutterCommand('getPackages')">
+                                    <button class="cmd" type="button" data-command="getPackages" data-air-action="executeFlutterCommand" data-air-arg="getPackages">
                                         <i class="cmd-icon fas fa-download"></i>
                                         <span><span class="cmd-label">Get packages</span><span class="cmd-run">flutter pub get</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="upgradePackages" onclick="airFlutter.executeFlutterCommand('upgradePackages')">
+                                    <button class="cmd" type="button" data-command="upgradePackages" data-air-action="executeFlutterCommand" data-air-arg="upgradePackages">
                                         <i class="cmd-icon fas fa-arrow-up"></i>
                                         <span><span class="cmd-label">Upgrade packages</span><span class="cmd-run">flutter pub upgrade</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="buildAPK" onclick="airFlutter.executeFlutterCommand('buildAPK')">
+                                    <button class="cmd" type="button" data-command="buildAPK" data-air-action="executeFlutterCommand" data-air-arg="buildAPK">
                                         <i class="cmd-icon fas fa-box"></i>
                                         <span><span class="cmd-label">Build APK</span><span class="cmd-run">flutter build apk</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="buildAAB" onclick="airFlutter.executeFlutterCommand('buildAAB')">
+                                    <button class="cmd" type="button" data-command="buildAAB" data-air-action="executeFlutterCommand" data-air-arg="buildAAB">
                                         <i class="cmd-icon fas fa-cubes"></i>
                                         <span><span class="cmd-label">Build app bundle</span><span class="cmd-run">flutter build appbundle</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="installApk" onclick="airFlutter.executeFlutterCommand('installApk')">
+                                    <button class="cmd" type="button" data-command="installApk" data-air-action="executeFlutterCommand" data-air-arg="installApk">
                                         <i class="cmd-icon fas fa-file-arrow-up"></i>
                                         <span><span class="cmd-label">Install APK</span><span class="cmd-run">pm install --user 0 -r</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="cleanProject" onclick="airFlutter.executeFlutterCommand('cleanProject')">
+                                    <button class="cmd" type="button" data-command="cleanProject" data-air-action="executeFlutterCommand" data-air-arg="cleanProject">
                                         <i class="cmd-icon fas fa-broom"></i>
                                         <span><span class="cmd-label">Clean project</span><span class="cmd-run">flutter clean</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
@@ -444,22 +451,22 @@ export function getPanelWebviewContent(
                                     <i class="fas fa-chevron-down cmd-group-caret"></i>
                                 </summary>
                                 <div class="cmd-list">
-                                    <button class="cmd" type="button" data-command="sendText" onclick="airFlutter.executeFlutterCommand('sendText')">
+                                    <button class="cmd" type="button" data-command="sendText" data-air-action="executeFlutterCommand" data-air-arg="sendText">
                                         <i class="cmd-icon fas fa-keyboard"></i>
                                         <span><span class="cmd-label">Send text</span><span class="cmd-run">paste to phone</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" id="screenRecordBtn" type="button" data-command="toggleRecording" onclick="airFlutter.toggleRecording()">
+                                    <button class="cmd" id="screenRecordBtn" type="button" data-command="toggleRecording">
                                         <i class="cmd-icon fas fa-video"></i>
                                         <span><span class="cmd-label">Record Screen</span><span class="cmd-run">record phone MP4</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="mockGpsModal" onclick="airFlutter.openMockGpsModal()">
+                                    <button class="cmd" type="button" data-command="mockGpsModal" data-air-action="openMockGpsModal">
                                         <i class="cmd-icon fas fa-location-dot"></i>
                                         <span><span class="cmd-label">Mock GPS Studio</span><span class="cmd-run">mock coordinates &amp; routes</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="debugOverlaysModal" onclick="airFlutter.openDebugOverlaysModal()">
+                                    <button class="cmd" type="button" data-command="debugOverlaysModal" data-air-action="openDebugOverlaysModal">
                                         <i class="cmd-icon fas fa-layer-group"></i>
                                         <span><span class="cmd-label">Debug Overlays</span><span class="cmd-run">Debug Paint, Perf &amp; Slow-mo</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
@@ -473,27 +480,27 @@ export function getPanelWebviewContent(
                                     <i class="fas fa-chevron-down cmd-group-caret"></i>
                                 </summary>
                                 <div class="cmd-list">
-                                    <button class="cmd" type="button" data-command="compatDoctorModal" onclick="airFlutter.openCompatDoctorModal()">
+                                    <button class="cmd" type="button" data-command="compatDoctorModal" data-air-action="openCompatDoctorModal">
                                         <i class="cmd-icon fas fa-stethoscope"></i>
                                         <span><span class="cmd-label">Compat Doctor</span><span class="cmd-run">Gradle, AGP, Java &amp; iOS</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="proxyModal" onclick="airFlutter.openProxyModal()">
+                                    <button class="cmd" type="button" data-command="proxyModal" data-air-action="openProxyModal">
                                         <i class="cmd-icon fas fa-network-wired"></i>
                                         <span><span class="cmd-label">Proxy &amp; DNS</span><span class="cmd-run">network inspector</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="storageInspectorModal" onclick="airFlutter.openStorageInspectorModal()">
+                                    <button class="cmd" type="button" data-command="storageInspectorModal" data-air-action="openStorageInspectorModal">
                                         <i class="cmd-icon fas fa-database"></i>
                                         <span><span class="cmd-label">Storage Inspector</span><span class="cmd-run">SharedPreferences &amp; SQLite</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="mcpHubModal" onclick="window.airFlutter.openMcpHubModal()">
+                                    <button class="cmd" type="button" data-command="mcpHubModal" data-air-action="openMcpHubModal">
                                         <i class="cmd-icon fas fa-plug"></i>
                                         <span><span class="cmd-label">MCP Hub</span><span class="cmd-run">AI agent MCP servers</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="agentScaffoldModal" onclick="airFlutter.openAgentScaffoldModal()">
+                                    <button class="cmd" type="button" data-command="agentScaffoldModal" data-air-action="openAgentScaffoldModal">
                                         <i class="cmd-icon fas fa-robot"></i>
                                         <span><span class="cmd-label">Agent Engine</span><span class="cmd-run">AI sub-agents &amp; teams</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
@@ -507,32 +514,32 @@ export function getPanelWebviewContent(
                                     <i class="fas fa-chevron-down cmd-group-caret"></i>
                                 </summary>
                                 <div class="cmd-list">
-                                    <button class="cmd" type="button" data-command="generateWorkflow" onclick="airFlutter.openWorkflowModal()">
+                                    <button class="cmd" type="button" data-command="generateWorkflow" data-air-action="openWorkflowModal">
                                         <i class="cmd-icon fab fa-github"></i>
                                         <span><span class="cmd-label">GitHub Workflow</span><span class="cmd-run">CI/CD APK Builder</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="signingKey" onclick="airFlutter.openSigningKeyModal()">
+                                    <button class="cmd" type="button" data-command="signingKey" data-air-action="openSigningKeyModal">
                                         <i class="cmd-icon fas fa-key"></i>
                                         <span><span class="cmd-label">Signing Key Studio</span><span class="cmd-run">create Android upload key</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="flavorsModal" onclick="airFlutter.openFlavorsModal()">
+                                    <button class="cmd" type="button" data-command="flavorsModal" data-air-action="openFlavorsModal">
                                         <i class="cmd-icon fas fa-layer-group"></i>
                                         <span><span class="cmd-label">Flutter Flavors</span><span class="cmd-run">manage, run &amp; build</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="appIdentityModal" onclick="airFlutter.openAppIdentityModal()">
+                                    <button class="cmd" type="button" data-command="appIdentityModal" data-air-action="openAppIdentityModal">
                                         <i class="cmd-icon fas fa-fingerprint"></i>
                                         <span><span class="cmd-label">App Identity</span><span class="cmd-run">app id &amp; name across platforms</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="apkSizeModal" onclick="airFlutter.openApkSizeModal()">
+                                    <button class="cmd" type="button" data-command="apkSizeModal" data-air-action="openApkSizeModal">
                                         <i class="cmd-icon fas fa-boxes-packing"></i>
                                         <span><span class="cmd-label">Size Analyzer</span><span class="cmd-run">APK/AAB binary composition</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
                                     </button>
-                                    <button class="cmd" type="button" data-command="pubHealthModal" onclick="airFlutter.openPubHealthModal()">
+                                    <button class="cmd" type="button" data-command="pubHealthModal" data-air-action="openPubHealthModal">
                                         <i class="cmd-icon fas fa-stethoscope"></i>
                                         <span><span class="cmd-label">Pub Health</span><span class="cmd-run">dependencies &amp; outdated check</span></span>
                                         <i class="cmd-go fas fa-arrow-right"></i>
@@ -549,7 +556,7 @@ export function getPanelWebviewContent(
                         </div>
                         <p class="app-state-pkg" id="appStatePackage" data-state="empty">detecting package…</p>
                         <div class="app-state-actions">
-                            <button class="btn btn-primary btn-block" id="inspectAppStorageBtn" type="button" onclick="airFlutter.openStorageInspectorModal()">
+                            <button class="btn btn-primary btn-block" id="inspectAppStorageBtn" type="button" data-air-action="openStorageInspectorModal">
                                 <i class="fas fa-folder-tree"></i> Explore &amp; Edit Storage
                             </button>
                             <button class="btn btn-quiet btn-block" id="clearAppCacheBtn" type="button">
@@ -750,7 +757,7 @@ export function getPanelWebviewContent(
                     <div class="asset-modal-content">
                         <div class="asset-modal-head">
                             <h3 id="assetImportTitle"><i class="fas fa-file-import"></i> Import Assets</h3>
-                            <button type="button" class="asset-modal-close" id="assetImportCloseBtn" aria-label="Close import dialog" onclick="window.airFlutter.closeImportModal()">&times;</button>
+                            <button type="button" class="asset-modal-close" id="assetImportCloseBtn" aria-label="Close import dialog">&times;</button>
                         </div>
                         <div class="asset-modal-body">
                             <label class="asset-modal-label">
@@ -772,7 +779,7 @@ export function getPanelWebviewContent(
                             <div id="assetImportFileList" class="asset-import-file-list"></div>
                         </div>
                         <div class="asset-modal-foot">
-                            <button type="button" class="btn btn-quiet" id="assetImportCancelBtn" onclick="window.airFlutter.closeImportModal()">Cancel</button>
+                            <button type="button" class="btn btn-quiet" id="assetImportCancelBtn">Cancel</button>
                             <button type="button" class="btn btn-primary" id="assetImportConfirmBtn">Import &amp; Sync</button>
                         </div>
                     </div>
@@ -949,7 +956,7 @@ ${getMockGpsModalHtml()}
 ${getApkSizeModalHtml()}
 ${getPubHealthModalHtml()}
 
-        <script>
+        <script nonce="${nonce}">
             // Define the bridge IMMEDIATELY, not inside DOMContentLoaded.
             // The inline onclick attributes (e.g. airFlutter.openMcpHubModal())
             // resolve against window.airFlutter, and a deferred definition is
@@ -1085,6 +1092,50 @@ ${getPubHealthModalHtml()}
                 }
             };
 
+            /**
+             * Run one action named by a data-air-action attribute.
+             *
+             * The panel is served under a Content-Security-Policy that forbids
+             * inline event handlers, so markup no longer carries onclick:
+             * each button names its action and this one delegated listener
+             * resolves it against the real webview instance, then the bridge.
+             */
+            window.airFlutterRunAction = function (action, arg) {
+                const app = window.airFlutterApp;
+                const bridge = window.airFlutter;
+                if (action === 'executeFlutterCommand') {
+                    if (app && typeof app.executeFlutterCommand === 'function') {
+                        app.executeFlutterCommand(arg);
+                        return;
+                    }
+                    if (bridge && typeof bridge.executeFlutterCommand === 'function') {
+                        bridge.executeFlutterCommand(arg);
+                    }
+                    return;
+                }
+                if (app && typeof app[action] === 'function') {
+                    app[action](arg);
+                    return;
+                }
+                if (bridge && typeof bridge[action] === 'function') {
+                    bridge[action](arg);
+                    return;
+                }
+                if (typeof window[action] === 'function') {
+                    window[action](arg);
+                }
+            };
+
+            document.addEventListener('click', function (event) {
+                const target = event.target;
+                const el = target && target.closest ? target.closest('[data-air-action]') : null;
+                if (!el) {
+                    return;
+                }
+                const arg = el.getAttribute('data-air-arg');
+                window.airFlutterRunAction(el.getAttribute('data-air-action'), arg === null ? undefined : arg);
+            });
+
             // Feature modules send hydration requests during construction, before DOMContentLoaded.
             if (typeof acquireVsCodeApi !== 'undefined') {
                 window.vscode = acquireVsCodeApi();
@@ -1125,37 +1176,44 @@ ${getPubHealthModalHtml()}
             });
         </script>
 
-        <script src="${workflowModuleUri}"></script>
-        <script src="${flavorsModuleUri}"></script>
-        <script src="${appIdentityModuleUri}"></script>
-        <script src="${proxyModuleUri}"></script>
-        <script src="${recorderModuleUri}"></script>
-        <script src="${agentScaffoldModuleUri}"></script>
-        <script src="${compatAuditUri}"></script>
-        <script src="${compatConfigUri}"></script>
-        <script src="${compatDoctorModuleUri}"></script>
-        <script src="${signingKeyModuleUri}"></script>
-        <script src="${assetAssistantModuleUri}"></script>
-        <script src="${codeCleanupModuleUri}"></script>
-        <script src="${permissionManagerModuleUri}"></script>
-        <script src="${appStateModuleUri}"></script>
-        <script src="${deepLinkModuleUri}"></script>
-        <script src="${localhostBridgeModuleUri}"></script>
-        <script src="${mcpHubModuleUri}"></script>
-        <script src="${mirrorSetupModuleUri}"></script>
-        <script src="${storageInspectorModuleUri}"></script>
-        <script src="${debugOverlaysModuleUri}"></script>
-        <script src="${mockGpsModuleUri}"></script>
-        <script src="${apkSizeModuleUri}"></script>
-        <script src="${pubHealthModuleUri}"></script>
-        <script src="${buildRunnerModuleUri}"></script>
-        <script src="${iconSplashModuleUri}"></script>
-        <script src="${deviceEnvironmentModuleUri}"></script>
-        <script src="${localizationModuleUri}"></script>
-        <script src="${sslDoctorModuleUri}"></script>
-        <script src="${panelNavModuleUri}"></script>
-        <script src="${modalControllerModuleUri}"></script>
-        <script src="${scriptUri}" onerror="document.body.classList.add('script-error')"></script>
+        <script src="${workflowModuleUri}" nonce="${nonce}"></script>
+        <script src="${flavorsModuleUri}" nonce="${nonce}"></script>
+        <script src="${appIdentityModuleUri}" nonce="${nonce}"></script>
+        <script src="${proxyModuleUri}" nonce="${nonce}"></script>
+        <script src="${recorderModuleUri}" nonce="${nonce}"></script>
+        <script src="${agentScaffoldModuleUri}" nonce="${nonce}"></script>
+        <script src="${compatAuditUri}" nonce="${nonce}"></script>
+        <script src="${compatConfigUri}" nonce="${nonce}"></script>
+        <script src="${compatDoctorModuleUri}" nonce="${nonce}"></script>
+        <script src="${signingKeyModuleUri}" nonce="${nonce}"></script>
+        <script src="${assetAssistantModuleUri}" nonce="${nonce}"></script>
+        <script src="${codeCleanupModuleUri}" nonce="${nonce}"></script>
+        <script src="${permissionManagerModuleUri}" nonce="${nonce}"></script>
+        <script src="${appStateModuleUri}" nonce="${nonce}"></script>
+        <script src="${deepLinkModuleUri}" nonce="${nonce}"></script>
+        <script src="${localhostBridgeModuleUri}" nonce="${nonce}"></script>
+        <script src="${mcpHubModuleUri}" nonce="${nonce}"></script>
+        <script src="${mirrorSetupModuleUri}" nonce="${nonce}"></script>
+        <script src="${storageInspectorModuleUri}" nonce="${nonce}"></script>
+        <script src="${debugOverlaysModuleUri}" nonce="${nonce}"></script>
+        <script src="${mockGpsModuleUri}" nonce="${nonce}"></script>
+        <script src="${apkSizeModuleUri}" nonce="${nonce}"></script>
+        <script src="${pubHealthModuleUri}" nonce="${nonce}"></script>
+        <script src="${buildRunnerModuleUri}" nonce="${nonce}"></script>
+        <script src="${iconSplashModuleUri}" nonce="${nonce}"></script>
+        <script src="${deviceEnvironmentModuleUri}" nonce="${nonce}"></script>
+        <script src="${localizationModuleUri}" nonce="${nonce}"></script>
+        <script src="${sslDoctorModuleUri}" nonce="${nonce}"></script>
+        <script src="${panelNavModuleUri}" nonce="${nonce}"></script>
+        <script src="${modalControllerModuleUri}" nonce="${nonce}"></script>
+        <script src="${scriptUri}" nonce="${nonce}"></script>
+        <script nonce="${nonce}">
+            // The webview script tag has no inline onerror under the policy, so
+            // a failed load is reported the same way from here.
+            if (!window.airFlutterApp) {
+                document.body.classList.add('script-error');
+            }
+        </script>
     </body>
     </html>`;
 }
