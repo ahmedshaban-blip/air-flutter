@@ -205,7 +205,7 @@ export class CodeCleanupAssistant {
       .filter(source => !this.isGeneratedDartFile(source.relativePath))
       .map(source => ({
         file: source.relativePath,
-        reason: 'Not reachable from any lib/main*.dart entry point.',
+        reason: 'Not reachable from any lib/** file that declares main().',
         safeToDelete: true
       }));
   }
@@ -223,8 +223,11 @@ export class CodeCleanupAssistant {
     projectPath: string
   ): Set<string> | undefined {
     const sourceByPath = new Map(librarySources.map(source => [source.relativePath, source]));
+    // Every lib file that declares main() is an entry point. Flavor entrypoints
+    // (lib/main_dev.dart, lib/flavors/dev/main.dart) and their imports must stay
+    // reachable, or the cleanup offers to delete a shipped app.
     const roots = librarySources
-      .filter(source => /^lib\/main(?:_[^/]+)?\.dart$/.test(source.relativePath))
+      .filter(source => this.declaresMain(source.content))
       .map(source => source.relativePath);
     if (roots.length === 0) return undefined;
 
@@ -243,6 +246,11 @@ export class CodeCleanupAssistant {
     return reachable;
   }
 
+  /** `main(` as a declaration or reference, ignoring identifiers like `mainAxisAlignment`. */
+  private static declaresMain(content: string): boolean {
+    return /(^|[^\w$])main\s*\(/.test(content);
+  }
+
   private static dartDependencies(
     source: DartSource,
     projectPath: string,
@@ -250,10 +258,7 @@ export class CodeCleanupAssistant {
   ): string[] {
     const dependencies = new Set<string>();
     const projectName = this.projectName(projectPath);
-    const directive = /\b(?:import|export|part)\s+['"]([^'"]+)['"]/g;
-    let match: RegExpExecArray | null;
-    while ((match = directive.exec(source.content)) !== null) {
-      const uri = match[1];
+    for (const uri of this.dartDirectiveUris(source.content)) {
       let target: string | undefined;
       if (uri.startsWith('package:') && projectName && uri.startsWith(`package:${projectName}/`)) {
         target = `lib/${uri.slice(projectName.length + 9)}`;
@@ -263,6 +268,38 @@ export class CodeCleanupAssistant {
       if (target && sourceByPath.has(target)) dependencies.add(target);
     }
     return [...dependencies];
+  }
+
+  /**
+   * Every URI a Dart file references from an import/export/part directive,
+   * including the alternatives of a conditional import
+   * (`import 'a.dart' if (dart.library.io) 'b.dart';`) so neither branch is
+   * mistaken for dead code.
+   */
+  private static dartDirectiveUris(content: string): string[] {
+    const uris: string[] = [];
+    const collect = (directive: string): void => {
+      for (const quoted of directive.match(/['"]([^'"]+)['"]/g) ?? []) {
+        uris.push(quoted.slice(1, -1));
+      }
+    };
+
+    let pending = '';
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (pending) {
+        pending += ` ${trimmed}`;
+      } else if (/^(?:import|export)\b/.test(trimmed) || /^part\s+(?!of\b)/.test(trimmed)) {
+        pending = trimmed;
+      } else {
+        continue;
+      }
+      if (trimmed.includes(';')) {
+        collect(pending);
+        pending = '';
+      }
+    }
+    return uris;
   }
 
   private static async findCommentedCode(

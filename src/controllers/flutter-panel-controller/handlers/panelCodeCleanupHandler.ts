@@ -1,4 +1,3 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import {
@@ -150,12 +149,26 @@ export class PanelCodeCleanupHandler {
         byFile.set(block.file, list);
       }
 
+      // The scan may be minutes old. Re-detect every block against the live
+      // document before touching anything: one shifted block would otherwise
+      // delete the wrong lines of code. Any mismatch aborts the whole edit.
       const edit = new vscode.WorkspaceEdit();
       for (const [relativeFile, fileBlocks] of byFile.entries()) {
         const absoluteFile = this.safeProjectFile(relativeFile);
         const document = await vscode.workspace.openTextDocument(absoluteFile);
+        const liveBlocks = CommentedCodeBlockDetector.detectInSource(document.getText(), relativeFile);
+        const validated: DetectedCommentedCodeBlock[] = [];
+        for (const block of fileBlocks) {
+          const live = this.matchDetectedBlock(liveBlocks, block.startLine, block.endLine);
+          if (!live || live.rawText !== block.rawText) {
+            throw new Error(
+              `${relativeFile}:${block.startLine}-${block.endLine} changed since the scan, so nothing was removed. Re-scan and review the blocks again.`
+            );
+          }
+          validated.push(live);
+        }
         // Sort bottom-to-top so line deletions remain valid within the same document
-        const sorted = [...fileBlocks].sort((a, b) => b.startLine - a.startLine);
+        const sorted = [...validated].sort((a, b) => b.startLine - a.startLine);
         for (const block of sorted) {
           edit.delete(document.uri, this.fullLineDeleteRange(document, block.startLine, block.endLine));
         }
@@ -266,7 +279,7 @@ export class PanelCodeCleanupHandler {
       const absoluteFile = this.safeProjectFile(relativeFile);
 
       const choice = await vscode.window.showWarningMessage(
-        `Delete the unused Dart file ${relativeFile}? This cannot be undone by Air Flutter.`,
+        `Move the unused Dart file ${relativeFile} to the trash?`,
         { modal: true },
         'Delete file'
       );
@@ -280,8 +293,8 @@ export class PanelCodeCleanupHandler {
       const approved = freshReport.unusedFiles.some(file => file.file === relativeFile && file.safeToDelete);
       if (!approved) throw new Error('This file is now reachable or no longer qualifies for safe deletion.');
 
-      await fs.promises.unlink(absoluteFile);
-      this.ctx.postStatus(`Deleted unused Dart file: ${relativeFile}`, 'success');
+      await this.deleteToTrash(absoluteFile);
+      this.ctx.postStatus(`Moved unused Dart file to the trash: ${relativeFile}`, 'success');
       await this.scan();
     } catch (error) {
       this.postCleanupLoading(false);
@@ -292,16 +305,16 @@ export class PanelCodeCleanupHandler {
   public async deleteAllUnusedDartFiles(): Promise<void> {
     try {
       const projectPath = this.requireProjectPath();
-      const absoluteFiles = this.pruneUnusedDartFilePaths(
+      const targets = this.pruneUnusedDartFilePaths(
         await this.freshDeletableDartFiles(projectPath)
       );
-      if (absoluteFiles.length === 0) {
+      if (targets.length === 0) {
         this.ctx.postStatus('No safely deletable unused Dart files found.', 'info');
         return;
       }
 
       const choice = await vscode.window.showWarningMessage(
-        `Delete ${absoluteFiles.length} unused Dart file(s)? This cannot be undone by Air Flutter.`,
+        `Move ${targets.length} unused Dart file(s) to the trash? They stay restorable from the OS trash.`,
         { modal: true },
         'Delete all files'
       );
@@ -317,15 +330,31 @@ export class PanelCodeCleanupHandler {
         return;
       }
 
-      let deleted = 0;
-      for (const absoluteFile of deletable) {
-        await fs.promises.unlink(absoluteFile);
-        deleted++;
+      const deleted: string[] = [];
+      const failed: string[] = [];
+      for (const target of deletable) {
+        try {
+          await this.deleteToTrash(target.absolute);
+          deleted.push(target.relative);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          failed.push(`${target.relative} (${reason})`);
+        }
       }
 
-      const msg = `Deleted ${deleted} unused Dart file(s).`;
-      this.ctx.postStatus(msg, 'success');
-      this.ctx.showSuccessMessage(msg);
+      if (deleted.length === 0) {
+        const message = `No file was deleted. Failed ${failed.length}: ${failed.join('; ')}`;
+        this.postCleanupLoading(false);
+        this.ctx.postStatus(message, 'error');
+        this.ctx.showErrorMessage(`Air Flutter: ${message}`);
+        return;
+      }
+
+      const message = failed.length === 0
+        ? `Moved ${deleted.length} unused Dart file(s) to the trash (restorable from the OS): ${deleted.join(', ')}`
+        : `Moved ${deleted.length} of ${deletable.length} unused Dart file(s) to the trash: ${deleted.join(', ')}. Failed ${failed.length}: ${failed.join('; ')}`;
+      this.ctx.postStatus(message, failed.length === 0 ? 'success' : 'warning');
+      this.ctx.showSuccessMessage(message);
       await this.scan();
     } catch (error) {
       this.postCleanupLoading(false);
@@ -333,14 +362,19 @@ export class PanelCodeCleanupHandler {
     }
   }
 
+  private async deleteToTrash(absoluteFile: string): Promise<void> {
+    await vscode.workspace.fs.delete(vscode.Uri.file(absoluteFile), { useTrash: true, recursive: false });
+  }
+
   private async freshDeletableDartFiles(projectPath: string): Promise<string[]> {
     const report = await CodeCleanupAssistant.scan(projectPath, this.openDocumentOverrides(projectPath));
     return report.unusedFiles.filter(file => file.safeToDelete).map(file => file.file);
   }
 
-  private pruneUnusedDartFilePaths(relativeFiles: string[]): string[] {
-    const valid = relativeFiles.filter(file => file.startsWith('lib/') && file.endsWith('.dart'));
-    return valid.map(file => this.safeProjectFile(file));
+  private pruneUnusedDartFilePaths(relativeFiles: string[]): Array<{ relative: string; absolute: string }> {
+    return relativeFiles
+      .filter(file => file.startsWith('lib/') && file.endsWith('.dart'))
+      .map(file => ({ relative: file, absolute: this.safeProjectFile(file) }));
   }
 
   private postCleanupLoading(loading: boolean): void {
@@ -354,7 +388,16 @@ export class PanelCodeCleanupHandler {
     endLine: number
   ): DetectedCommentedCodeBlock | undefined {
     const detected = CommentedCodeBlockDetector.detectInSource(document.getText(), relativeFile);
-    return detected.find(b => b.startLine === startLine && b.endLine === endLine);
+    return this.matchDetectedBlock(detected, startLine, endLine);
+  }
+
+  /** The one lookup both the single-block and the bulk path use. */
+  private matchDetectedBlock(
+    detected: DetectedCommentedCodeBlock[],
+    startLine: number,
+    endLine: number
+  ): DetectedCommentedCodeBlock | undefined {
+    return detected.find(block => block.startLine === startLine && block.endLine === endLine);
   }
 
   private fullLineDeleteRange(

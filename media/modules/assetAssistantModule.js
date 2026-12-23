@@ -1,4 +1,44 @@
 (function () {
+    // Same transliteration the extension uses (src/domain/asset-assistant), so
+    // the name previewed in the import modal is the name that lands on disk.
+    const ARABIC_TRANSLITERATION = [
+        [/[\u064b-\u065f\u0670]/g, ''],
+        [/[\u0622\u0623\u0625\u0671]/g, 'a'],
+        [/\u0624/g, 'o'],
+        [/\u0626/g, 'e'],
+        [/\u0621/g, ''],
+        [/\u0629/g, 'h'],
+        [/\u0649/g, 'a'],
+        [/\u0627/g, 'a'],
+        [/\u0628/g, 'b'],
+        [/\u062a/g, 't'],
+        [/\u062b/g, 'th'],
+        [/\u062c/g, 'j'],
+        [/\u062d/g, 'h'],
+        [/\u062e/g, 'kh'],
+        [/\u062f/g, 'd'],
+        [/\u0630/g, 'dh'],
+        [/\u0631/g, 'r'],
+        [/\u0632/g, 'z'],
+        [/\u0633/g, 's'],
+        [/\u0634/g, 'sh'],
+        [/\u0635/g, 's'],
+        [/\u0636/g, 'd'],
+        [/\u0637/g, 't'],
+        [/\u0638/g, 'z'],
+        [/\u0639/g, 'a'],
+        [/\u063a/g, 'gh'],
+        [/\u0641/g, 'f'],
+        [/\u0642/g, 'q'],
+        [/\u0643/g, 'k'],
+        [/\u0644/g, 'l'],
+        [/\u0645/g, 'm'],
+        [/\u0646/g, 'n'],
+        [/\u0647/g, 'h'],
+        [/\u0648/g, 'w'],
+        [/[\u064a\u06cc]/g, 'y']
+    ];
+
     class AssetAssistantModule {
         initAssetAssistant() {
             this.currentReport = null;
@@ -513,11 +553,19 @@
             modal.hidden = false;
         }
 
+        transliterate(value) {
+            let result = String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+            ARABIC_TRANSLITERATION.forEach(([pattern, replacement]) => {
+                result = result.replace(pattern, replacement);
+            });
+            return result;
+        }
+
         toSnakeCase(name) {
             const lastDot = name.lastIndexOf('.');
             const base = lastDot >= 0 ? name.slice(0, lastDot) : name;
             const ext = lastDot >= 0 ? name.slice(lastDot).toLowerCase() : '';
-            const clean = base
+            const clean = this.transliterate(base)
                 .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
                 .replace(/[^a-zA-Z0-9]+/g, '_')
                 .replace(/^_+|_+$/g, '')
@@ -886,6 +934,53 @@
                     </div>
                 `;
             }
+
+            if (!loading) {
+                this.restoreAssetAssistantControls();
+            }
+        }
+
+        /**
+         * Put the tree and the action buttons back into a usable state. The
+         * extension reports failures with `assetAssistantError`, which only
+         * clears the loading flag; without this the row and bulk buttons keep
+         * their spinner forever and the tree still shows a stale report.
+         */
+        restoreAssetAssistantControls() {
+            const idleLabels = {
+                bulkAddToPubspecBtn: '<i class="fas fa-plus"></i> Add Selected to pubspec.yaml',
+                bulkDeleteBtn: '<i class="fas fa-trash"></i> Delete Selected',
+                bulkCompressBtn: '<i class="fas fa-compress"></i> Convert to WebP'
+            };
+            Object.keys(idleLabels).forEach(id => {
+                const button = document.getElementById(id);
+                if (button) button.innerHTML = idleLabels[id];
+            });
+            if (!this.selectedAssetPaths) this.selectedAssetPaths = new Set();
+            if (this.currentReport) {
+                // Re-rendering rebuilds every row, which also clears any
+                // per-row compress spinner left behind by a failed action.
+                this.filterAndRenderTree();
+            } else {
+                this.updateBulkBar();
+            }
+        }
+
+        /**
+         * A copied snippet must be valid Dart. A file name with no Latin
+         * letters (شعار.png) yields no camelCase name, so use the identifier
+         * the constant generator produces for it (`assetFile`, `asset123`)
+         * instead of emitting the syntax error `Image.asset(AppAssets.)`.
+         */
+        buildAssetSnippet(file, constantName) {
+            const widget = file.kind === 'svg' ? 'SvgPicture' : 'Image';
+            let identifier = constantName;
+            if (!identifier) {
+                identifier = 'assetFile';
+            } else if (/^[0-9]/.test(identifier)) {
+                identifier = `asset${identifier[0].toUpperCase()}${identifier.slice(1)}`;
+            }
+            return `${widget}.asset(AppAssets.${identifier})`;
         }
 
         renderAssetAssistantReport(report) {
@@ -994,9 +1089,7 @@
                 }
 
                 const constantName = this.toCamelCase(file.path.replace(/\.[^/.]+$/, '').split('/').pop() || 'asset');
-                const widgetSnippet = file.kind === 'svg'
-                    ? `SvgPicture.asset(AppAssets.${constantName})`
-                    : `Image.asset(AppAssets.${constantName})`;
+                const widgetSnippet = this.buildAssetSnippet(file, constantName);
 
                 const isChecked = this.selectedAssetPaths.has(file.path);
 

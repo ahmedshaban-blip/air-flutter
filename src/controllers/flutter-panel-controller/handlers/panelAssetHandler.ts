@@ -1,8 +1,28 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { AssetAssistant, AssetScanResult } from '../../../domain/asset-assistant';
+import { AssetAssistant, AssetDeleteSkip, AssetScanResult } from '../../../domain/asset-assistant';
+import { backupBeforeWrite } from '../../../infra/fs-backup';
+import { describePathError, resolveProjectPath, resolveProjectPathReal } from '../../../infra/project-paths';
 import { PanelHandlerContext } from './panelCompatHandler';
+
+const TEMP_SUFFIX = '.airflutter-tmp';
+const WEBP_MAGIC = { riff: 'RIFF', webp: 'WEBP' };
+
+/**
+ * One mutation queue per project, shared by every panel handler instance, so
+ * two concurrent actions (a delete and an import, say) cannot interleave their
+ * pubspec.yaml read-modify-write and lose one of the updates.
+ */
+const projectMutationQueues = new Map<string, Promise<void>>();
+
+interface PlannedImport {
+  sourceName: string;
+  relative: string;
+  absolute: string;
+  buffer: Buffer;
+  existing: boolean;
+}
 
 export class PanelAssetHandler {
   constructor(private readonly ctx: PanelHandlerContext) {}
@@ -25,14 +45,18 @@ export class PanelAssetHandler {
       const projectPath = this.getFlutterProjectPath();
       if (!projectPath) return this.postUnavailable();
       this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantLoading', loading: true });
-      const report = await AssetAssistant.scanAndSync(projectPath);
-      this.enrichReport(report, projectPath);
-      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
-      const message = report.pubspecUpdated
-        ? `Added ${report.missingFromPubspec.length} missing asset(s) to pubspec.yaml.`
-        : 'All scanned assets are already declared in pubspec.yaml.';
-      this.ctx.postStatus(message, 'success');
-      this.ctx.showSuccessMessage(message);
+      await this.runExclusive(projectPath, async () => {
+        const report = await AssetAssistant.scanAndSync(projectPath, {
+          writeFile: (absolutePath, content) => this.writeProjectTextFile(absolutePath, content)
+        });
+        this.enrichReport(report, projectPath);
+        this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+        const message = report.pubspecUpdated
+          ? `Added ${report.missingFromPubspec.length} missing asset(s) to pubspec.yaml.`
+          : 'All scanned assets are already declared in pubspec.yaml.';
+        this.ctx.postStatus(message, 'success');
+        this.ctx.showSuccessMessage(message);
+      });
     } catch (error) {
       this.reportError('Asset sync failed', error);
     }
@@ -85,51 +109,90 @@ export class PanelAssetHandler {
       if (!projectPath) return this.postUnavailable();
       if (!relativeFiles || relativeFiles.length === 0) return;
 
-      const freshReport = await AssetAssistant.scan(projectPath);
-      const safeMap = new Map(freshReport.files.map(f => [f.path, f.safeToDelete]));
-      
-      const invalidFiles = relativeFiles.filter(f => !f.startsWith('assets/'));
-      if (invalidFiles.length > 0) {
-        throw new Error('Only files inside the assets/ directory can be deleted.');
-      }
+      await this.runExclusive(projectPath, async () => {
+        // A fresh scan is the only trustworthy source for `safeToDelete`: the
+        // report the panel is showing may predate an edit that started using
+        // the asset, or may have been tampered with.
+        const freshReport = await AssetAssistant.scan(projectPath);
+        const byPath = new Map(freshReport.files.map(file => [file.path, file]));
+        const approved = new Set<string>();
+        const skipped: AssetDeleteSkip[] = [];
 
-      const count = relativeFiles.length;
-      const prompt = count === 1
-        ? `Delete the unused asset ${relativeFiles[0]}? This cannot be undone.`
-        : `Delete ${count} selected unused asset(s)? This cannot be undone.`;
-
-      const choice = await vscode.window.showWarningMessage(
-        prompt,
-        { modal: true },
-        'Delete'
-      );
-      if (choice !== 'Delete') return;
-
-      // Expand to include variants if a primary asset is deleted
-      const allPathsToDelete = new Set<string>();
-      for (const rel of relativeFiles) {
-        allPathsToDelete.add(rel);
-        const parent = freshReport.files.find(f => f.path === rel);
-        if (parent && parent.variants) {
-          for (const v of parent.variants) {
-            allPathsToDelete.add(v.path);
+        for (const requested of relativeFiles) {
+          let relative: string;
+          try {
+            relative = resolveProjectPath(projectPath, requested, ['assets']).relative;
+          } catch (error) {
+            skipped.push({ path: String(requested), reason: describePathError(error) });
+            continue;
+          }
+          const file = byPath.get(relative);
+          if (!file) {
+            skipped.push({ path: relative, reason: 'not found under assets/; re-scan the project' });
+            continue;
+          }
+          if (file.used) {
+            const uses = file.usageCount === 1 ? '1 reference' : `${file.usageCount} references`;
+            skipped.push({ path: relative, reason: `still in use, ${uses}` });
+            continue;
+          }
+          if (!file.safeToDelete) {
+            skipped.push({ path: relative, reason: 'not an image or SVG asset, so it is never deleted automatically' });
+            continue;
+          }
+          approved.add(relative);
+          for (const variant of file.variants ?? []) {
+            const variantFile = byPath.get(variant.path);
+            if (variantFile?.safeToDelete) approved.add(variant.path);
           }
         }
-      }
 
-      const { deleted } = await AssetAssistant.deleteAssetFiles(projectPath, Array.from(allPathsToDelete));
-      
-      const report = await AssetAssistant.scan(projectPath);
-      this.enrichReport(report, projectPath);
-      const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
-      if (fs.existsSync(constantsPath)) {
-        await AssetAssistant.generateConstants(projectPath, report.files);
-      }
+        if (approved.size === 0) {
+          const message = `Nothing deleted. ${skipped.length} requested file(s) were skipped: ${this.summarizeSkips(skipped)}`;
+          this.ctx.postStatus(message, 'warning');
+          this.ctx.showErrorMessage(`Air Flutter: ${message}`);
+          this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: this.enrichReport(freshReport, projectPath) });
+          return;
+        }
 
-      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
-      const msg = `Deleted ${deleted.length} asset file(s).`;
-      this.ctx.postStatus(msg, 'success');
-      this.ctx.showSuccessMessage(msg);
+        const skippedNote = skipped.length > 0
+          ? `\n\n${skipped.length} selected file(s) will be skipped: ${this.summarizeSkips(skipped)}`
+          : '';
+        const prompt = approved.size === 1
+          ? `Delete the unused asset ${Array.from(approved)[0]}? It is moved out of the project and cannot be restored from Air Flutter.${skippedNote}`
+          : `Delete ${approved.size} unused asset file(s)? They are moved out of the project and cannot be restored from Air Flutter.${skippedNote}`;
+
+        const choice = await vscode.window.showWarningMessage(prompt, { modal: true }, 'Delete');
+        if (choice !== 'Delete') return;
+
+        const result = await AssetAssistant.deleteAssetFiles(projectPath, Array.from(approved), {
+          writeFile: (absolutePath, content) => this.writeProjectTextFile(absolutePath, content)
+        });
+
+        const report = await AssetAssistant.scan(projectPath);
+        this.enrichReport(report, projectPath);
+        const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
+        if (result.deleted.length > 0 && fs.existsSync(constantsPath)) {
+          await AssetAssistant.generateConstants(projectPath, report.files);
+        }
+        this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+
+        const allSkipped = [...skipped, ...result.skipped];
+        const problems: string[] = [];
+        if (allSkipped.length > 0) problems.push(`Skipped ${allSkipped.length}: ${this.summarizeSkips(allSkipped)}`);
+        if (result.failed.length > 0) problems.push(`Failed ${result.failed.length}: ${result.failed.join('; ')}`);
+
+        if (result.deleted.length === 0) {
+          const message = `No asset was deleted. ${problems.join('. ')}`.trim();
+          this.ctx.postStatus(message, 'warning');
+          this.ctx.showErrorMessage(`Air Flutter: ${message}`);
+          return;
+        }
+
+        const message = `Deleted ${result.deleted.length} of ${relativeFiles.length} requested asset file(s).${problems.length ? ` ${problems.join('. ')}.` : ''}`;
+        this.ctx.postStatus(message, problems.length > 0 ? 'warning' : 'success');
+        this.ctx.showSuccessMessage(message);
+      });
     } catch (error) {
       this.reportError('Could not delete assets', error);
     }
@@ -139,9 +202,9 @@ export class PanelAssetHandler {
     try {
       const projectPath = this.getFlutterProjectPath();
       if (!projectPath) return;
-      const absPath = path.resolve(projectPath, relativeFile);
-      if (fs.existsSync(absPath)) {
-        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(absPath));
+      const { absolute } = resolveProjectPath(projectPath, relativeFile, ['assets']);
+      if (fs.existsSync(absolute)) {
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(absolute));
       }
     } catch (error) {
       this.reportError('Failed to open asset', error);
@@ -154,40 +217,7 @@ export class PanelAssetHandler {
       if (!projectPath) return this.postUnavailable();
       if (!files || files.length === 0) return;
 
-      const savedPaths: string[] = [];
-      for (const item of files) {
-        const cleanName = AssetAssistant.toSnakeCase(item.name);
-        const targetDir = item.targetDir && item.targetDir.startsWith('assets')
-          ? item.targetDir
-          : path.join('assets', item.targetDir || 'images').replace(/\\/g, '/');
-        const absDir = path.resolve(projectPath, targetDir);
-        await fs.promises.mkdir(absDir, { recursive: true });
-        const absFile = path.join(absDir, cleanName);
-        const buffer = Buffer.from(item.base64, 'base64');
-        await fs.promises.writeFile(absFile, buffer);
-        savedPaths.push(path.relative(projectPath, absFile).replace(/\\/g, '/'));
-      }
-
-      const pubspecPath = path.join(projectPath, 'pubspec.yaml');
-      if (fs.existsSync(pubspecPath)) {
-        const pubspec = await fs.promises.readFile(pubspecPath, 'utf8');
-        const { updated } = AssetAssistant.addSelectedToPubspec(pubspec, savedPaths);
-        if (updated !== pubspec) {
-          await fs.promises.writeFile(pubspecPath, updated, 'utf8');
-        }
-      }
-
-      const syncResult = await AssetAssistant.scan(projectPath);
-      this.enrichReport(syncResult, projectPath);
-      const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
-      if (fs.existsSync(constantsPath)) {
-        await AssetAssistant.generateConstants(projectPath, syncResult.files);
-      }
-
-      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: syncResult });
-      const msg = `Imported ${savedPaths.length} asset(s) and synced with pubspec.yaml.`;
-      this.ctx.postStatus(msg, 'success');
-      this.ctx.showSuccessMessage(msg);
+      await this.runExclusive(projectPath, () => this.performImport(projectPath, files));
     } catch (error) {
       this.reportError('Asset import failed', error);
     }
@@ -199,33 +229,53 @@ export class PanelAssetHandler {
       if (!projectPath) return this.postUnavailable();
       if (!assetPaths || assetPaths.length === 0) return;
 
-      const pubspecPath = path.join(projectPath, 'pubspec.yaml');
-      if (!fs.existsSync(pubspecPath)) {
-        throw new Error('pubspec.yaml was not found in project');
-      }
+      await this.runExclusive(projectPath, async () => {
+        const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+        if (!fs.existsSync(pubspecPath)) {
+          throw new Error('pubspec.yaml was not found in project');
+        }
 
-      const pubspec = await fs.promises.readFile(pubspecPath, 'utf8');
-      const { updated, addedImages, addedFonts } = AssetAssistant.addSelectedToPubspec(pubspec, assetPaths);
+        const accepted: string[] = [];
+        const skipped: AssetDeleteSkip[] = [];
+        for (const assetPath of assetPaths) {
+          try {
+            accepted.push(resolveProjectPath(projectPath, assetPath, ['assets']).relative);
+          } catch (error) {
+            skipped.push({ path: String(assetPath), reason: describePathError(error) });
+          }
+        }
+        if (accepted.length === 0) {
+          throw new Error(`No valid asset path was given: ${this.summarizeSkips(skipped)}`);
+        }
 
-      if (updated !== pubspec) {
-        await fs.promises.writeFile(pubspecPath, updated, 'utf8');
-      }
+        const pubspec = await this.readProjectTextFile(pubspecPath);
+        const { updated, addedImages, addedFonts } = AssetAssistant.addSelectedToPubspec(pubspec, accepted);
 
-      const freshReport = await AssetAssistant.scan(projectPath);
-      this.enrichReport(freshReport, projectPath);
+        if (updated !== pubspec) {
+          await this.writeProjectTextFile(pubspecPath, updated);
+        }
 
-      const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
-      if (fs.existsSync(constantsPath)) {
-        await AssetAssistant.generateConstants(projectPath, freshReport.files);
-      }
+        const freshReport = await AssetAssistant.scan(projectPath);
+        this.enrichReport(freshReport, projectPath);
 
-      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: freshReport });
-      const counts: string[] = [];
-      if (addedImages.length > 0) counts.push(`${addedImages.length} asset(s)`);
-      if (addedFonts.length > 0) counts.push(`${addedFonts.length} font(s)`);
-      const msg = `Added ${counts.join(' and ') || '0 assets'} to pubspec.yaml.`;
-      this.ctx.postStatus(msg, 'success');
-      this.ctx.showSuccessMessage(msg);
+        const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
+        if (fs.existsSync(constantsPath)) {
+          await AssetAssistant.generateConstants(projectPath, freshReport.files);
+        }
+
+        this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: freshReport });
+
+        const inserted = addedImages.length + addedFonts.length;
+        const parts: string[] = [];
+        if (addedImages.length > 0) parts.push(`${addedImages.length} asset(s)`);
+        if (addedFonts.length > 0) parts.push(`${addedFonts.length} font(s)`);
+        const skippedNote = skipped.length > 0 ? ` Skipped ${skipped.length}: ${this.summarizeSkips(skipped)}.` : '';
+        const message = inserted === 0
+          ? `Nothing was added to pubspec.yaml; the selected paths were already declared.${skippedNote}`
+          : `Added ${parts.join(' and ')} to pubspec.yaml.${skippedNote}`;
+        this.ctx.postStatus(message, inserted === 0 ? 'warning' : (skipped.length > 0 ? 'warning' : 'success'));
+        this.ctx.showSuccessMessage(message);
+      });
     } catch (error) {
       this.reportError('Failed to add assets to pubspec.yaml', error);
     }
@@ -236,35 +286,65 @@ export class PanelAssetHandler {
       const projectPath = this.getFlutterProjectPath();
       if (!projectPath) return this.postUnavailable();
 
-      const absOriginal = path.resolve(projectPath, originalPath);
-      const absNew = path.resolve(projectPath, newPath);
-      const buffer = Buffer.from(base64, 'base64');
+      await this.runExclusive(projectPath, async () => {
+        const original = await resolveProjectPathReal(projectPath, originalPath, ['assets']);
+        const target = await resolveProjectPathReal(projectPath, newPath, ['assets']);
+        if (path.extname(target.relative).toLowerCase() !== '.webp') {
+          throw new Error('An optimized asset must be written with a .webp extension.');
+        }
 
-      await fs.promises.writeFile(absNew, buffer);
+        // Validate before touching disk: a failed conversion must never cost the
+        // user the original file.
+        const buffer = Buffer.from(base64 || '', 'base64');
+        if (buffer.length === 0) {
+          throw new Error('The optimized image payload was empty, so the original asset was left untouched.');
+        }
+        if (!this.isWebpPayload(buffer)) {
+          throw new Error('The optimized payload is not a WebP image, so the original asset was left untouched.');
+        }
 
-      if (absOriginal !== absNew && fs.existsSync(absOriginal)) {
-        await fs.promises.unlink(absOriginal);
-        const pubspecPath = path.join(projectPath, 'pubspec.yaml');
-        if (fs.existsSync(pubspecPath)) {
-          const pubspec = await fs.promises.readFile(pubspecPath, 'utf8');
-          const updated = AssetAssistant.replaceAssetDeclaration(pubspec, originalPath, newPath);
-          if (updated !== pubspec) {
-            await fs.promises.writeFile(pubspecPath, updated, 'utf8');
+        await fs.promises.mkdir(path.dirname(target.absolute), { recursive: true });
+        const tempPath = `${target.absolute}${TEMP_SUFFIX}`;
+        await fs.promises.writeFile(tempPath, buffer);
+        const written = await fs.promises.stat(tempPath);
+        if (written.size !== buffer.length || written.size === 0) {
+          await fs.promises.unlink(tempPath).catch(() => undefined);
+          throw new Error('The optimized image could not be written completely, so the original asset was left untouched.');
+        }
+        if (target.absolute !== original.absolute && fs.existsSync(target.absolute)) {
+          await backupBeforeWrite(target.absolute);
+        }
+        await fs.promises.rename(tempPath, target.absolute);
+
+        const replacedOriginal = original.absolute !== target.absolute;
+        if (replacedOriginal) {
+          if (fs.existsSync(original.absolute)) {
+            await fs.promises.unlink(original.absolute);
+          }
+          const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+          if (fs.existsSync(pubspecPath)) {
+            const pubspec = await this.readProjectTextFile(pubspecPath);
+            const updated = AssetAssistant.replaceAssetDeclaration(pubspec, original.relative, target.relative);
+            if (updated !== pubspec) {
+              await this.writeProjectTextFile(pubspecPath, updated);
+            }
           }
         }
-      }
 
-      const report = await AssetAssistant.scan(projectPath);
-      this.enrichReport(report, projectPath);
-      const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
-      if (fs.existsSync(constantsPath)) {
-        await AssetAssistant.generateConstants(projectPath, report.files);
-      }
+        const report = await AssetAssistant.scan(projectPath);
+        this.enrichReport(report, projectPath);
+        const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
+        if (fs.existsSync(constantsPath)) {
+          await AssetAssistant.generateConstants(projectPath, report.files);
+        }
 
-      this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
-      const msg = `Optimized ${originalPath} -> ${newPath}`;
-      this.ctx.postStatus(msg, 'success');
-      this.ctx.showSuccessMessage(msg);
+        this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report });
+        const message = replacedOriginal
+          ? `Optimized ${original.relative} -> ${target.relative}. WebP conversion is lossy, and Dart code that still names the old path literally was not rewritten.`
+          : `Optimized ${original.relative} in place. WebP conversion is lossy, and Dart code that still names the old path literally was not rewritten.`;
+        this.ctx.postStatus(message, 'success');
+        this.ctx.showSuccessMessage(message);
+      });
     } catch (error) {
       this.reportError('Failed to save optimized asset', error);
     }
@@ -284,6 +364,133 @@ export class PanelAssetHandler {
       }
     }
     return report;
+  }
+
+  private async performImport(
+    projectPath: string,
+    files: Array<{ name: string; targetDir: string; base64: string }>
+  ): Promise<void> {
+    const skipped: AssetDeleteSkip[] = [];
+    const planned: PlannedImport[] = [];
+    const batchNames = new Map<string, Set<string>>();
+
+    for (const item of files) {
+      const requestedDir = item.targetDir && item.targetDir.replace(/\\/g, '/').startsWith('assets')
+        ? item.targetDir
+        : `assets/${item.targetDir || 'images'}`;
+
+      let directory: { absolute: string; relative: string };
+      try {
+        directory = resolveProjectPath(projectPath, requestedDir, ['assets']);
+      } catch (error) {
+        skipped.push({ path: `${item.targetDir || 'assets'}/${item.name}`, reason: describePathError(error) });
+        continue;
+      }
+
+      // De-duplicate inside the batch only. A name that already exists on disk
+      // is a collision the user has to decide about, never a silent rename or
+      // an overwrite.
+      const taken = batchNames.get(directory.relative) ?? new Set<string>();
+      batchNames.set(directory.relative, taken);
+      const fileName = AssetAssistant.suggestAssetFileName(
+        item.name,
+        taken,
+        path.posix.basename(directory.relative)
+      );
+      taken.add(fileName.toLowerCase());
+      const absolute = path.join(directory.absolute, fileName);
+      const relative = `${directory.relative}/${fileName}`;
+
+      const buffer = Buffer.from(item.base64 || '', 'base64');
+      if (buffer.length === 0) {
+        skipped.push({ path: relative, reason: 'the file was empty' });
+        continue;
+      }
+
+      planned.push({
+        sourceName: item.name,
+        relative,
+        absolute,
+        buffer,
+        existing: await this.pathExists(absolute)
+      });
+    }
+
+    const collisions = planned.filter(item => item.existing).map(item => item.relative);
+    let replaceExisting = false;
+    if (collisions.length > 0) {
+      const shown = collisions.slice(0, 8).map(item => `• ${item}`).join('\n');
+      const more = collisions.length > 8 ? `\n… and ${collisions.length - 8} more` : '';
+      const choice = await vscode.window.showWarningMessage(
+        `${collisions.length} imported file(s) would replace a file that is already in the project:\n${shown}${more}\n\nReplacing keeps a timestamped backup next to the original.`,
+        { modal: true },
+        'Replace',
+        'Skip existing'
+      );
+      if (choice === 'Replace') {
+        replaceExisting = true;
+      } else if (choice !== 'Skip existing') {
+        this.ctx.postStatus('Asset import cancelled; nothing was written.', 'warning');
+        return;
+      }
+    }
+
+    const savedPaths: string[] = [];
+    for (const item of planned) {
+      if (item.existing && !replaceExisting) {
+        skipped.push({ path: item.relative, reason: 'already exists in the project' });
+        continue;
+      }
+      await fs.promises.mkdir(path.dirname(item.absolute), { recursive: true });
+      if (item.existing) {
+        await backupBeforeWrite(item.absolute);
+      }
+      const tempPath = `${item.absolute}${TEMP_SUFFIX}`;
+      try {
+        await fs.promises.writeFile(tempPath, item.buffer);
+        const written = await fs.promises.stat(tempPath);
+        if (written.size !== item.buffer.length || written.size === 0) {
+          throw new Error('the file could not be written completely');
+        }
+        await fs.promises.rename(tempPath, item.absolute);
+        savedPaths.push(item.relative);
+      } catch (error) {
+        await fs.promises.unlink(tempPath).catch(() => undefined);
+        skipped.push({ path: item.relative, reason: describePathError(error) });
+      }
+    }
+
+    const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+    let inserted = 0;
+    if (savedPaths.length > 0 && fs.existsSync(pubspecPath)) {
+      const pubspec = await this.readProjectTextFile(pubspecPath);
+      const { updated, addedImages, addedFonts } = AssetAssistant.addSelectedToPubspec(pubspec, savedPaths);
+      inserted = addedImages.length + addedFonts.length;
+      if (updated !== pubspec) {
+        await this.writeProjectTextFile(pubspecPath, updated);
+      }
+    }
+
+    const syncResult = await AssetAssistant.scan(projectPath);
+    this.enrichReport(syncResult, projectPath);
+    const constantsPath = path.join(projectPath, 'lib', 'core', 'constants', 'app_assets.dart');
+    if (savedPaths.length > 0 && fs.existsSync(constantsPath)) {
+      await AssetAssistant.generateConstants(projectPath, syncResult.files);
+    }
+
+    this.ctx.getPanel()?.webview.postMessage({ command: 'assetAssistantReport', report: syncResult });
+
+    const skippedNote = skipped.length > 0 ? ` Skipped ${skipped.length}: ${this.summarizeSkips(skipped)}` : '';
+    if (savedPaths.length === 0) {
+      const message = `No asset was imported.${skippedNote || ' Nothing was selected.'}`;
+      this.ctx.postStatus(message, 'warning');
+      this.ctx.showErrorMessage(`Air Flutter: ${message}`);
+      return;
+    }
+
+    const message = `Imported ${savedPaths.length} asset(s) and added ${inserted} declaration(s) to pubspec.yaml.${skippedNote}`;
+    this.ctx.postStatus(message, skipped.length > 0 ? 'warning' : 'success');
+    this.ctx.showSuccessMessage(message);
   }
 
   private ensureProjectInLocalResourceRoots(panel: vscode.WebviewPanel, projectPath: string): void {
@@ -306,6 +513,87 @@ export class PanelAssetHandler {
     } catch {
       // Ignore errors if mock or environment does not support updating options
     }
+  }
+
+  private runExclusive<T>(projectPath: string, task: () => Promise<T>): Promise<T> {
+    const key = path.resolve(projectPath);
+    const previous = projectMutationQueues.get(key) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const settled = run.then(() => undefined, () => undefined);
+    projectMutationQueues.set(key, settled);
+    settled.then(() => {
+      if (projectMutationQueues.get(key) === settled) {
+        projectMutationQueues.delete(key);
+      }
+    });
+    return run;
+  }
+
+  /**
+   * Read a project text file from the editor buffer when it is open, so the
+   * edit is applied on top of what the user sees rather than on stale bytes.
+   */
+  private async readProjectTextFile(absolutePath: string): Promise<string> {
+    const open = this.findOpenDocument(absolutePath);
+    if (open) return open.getText();
+    return fs.promises.readFile(absolutePath, 'utf8');
+  }
+
+  /**
+   * Write a project text file through the editor when it is open (a WorkspaceEdit
+   * keeps an unsaved buffer from being silently reverted), otherwise through
+   * vscode.workspace.fs. A timestamped backup is written first either way.
+   */
+  private async writeProjectTextFile(absolutePath: string, content: string): Promise<void> {
+    await backupBeforeWrite(absolutePath);
+    const open = this.findOpenDocument(absolutePath);
+    if (open) {
+      const edit = new vscode.WorkspaceEdit();
+      const end = open.positionAt(open.getText().length);
+      edit.replace(open.uri, new vscode.Range(new vscode.Position(0, 0), end), content);
+      const applied = await vscode.workspace.applyEdit(edit);
+      if (applied) {
+        if (typeof open.save === 'function') await open.save();
+        return;
+      }
+    }
+    if (vscode.workspace?.fs?.writeFile) {
+      await vscode.workspace.fs.writeFile(vscode.Uri.file(absolutePath), Buffer.from(content, 'utf8'));
+      return;
+    }
+    await fs.promises.writeFile(absolutePath, content, 'utf8');
+  }
+
+  private findOpenDocument(absolutePath: string): vscode.TextDocument | undefined {
+    const documents = vscode.workspace?.textDocuments;
+    if (!documents) return undefined;
+    const target = path.resolve(absolutePath);
+    return documents.find(document => {
+      const fsPath = document?.uri?.fsPath;
+      return typeof fsPath === 'string' && path.resolve(fsPath) === target;
+    });
+  }
+
+  private async pathExists(target: string): Promise<boolean> {
+    try {
+      await fs.promises.access(target);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private isWebpPayload(buffer: Buffer): boolean {
+    return buffer.length >= 12
+      && buffer.toString('ascii', 0, 4) === WEBP_MAGIC.riff
+      && buffer.toString('ascii', 8, 12) === WEBP_MAGIC.webp;
+  }
+
+  private summarizeSkips(skipped: AssetDeleteSkip[]): string {
+    if (skipped.length === 0) return '';
+    const shown = skipped.slice(0, 5).map(item => `${item.path} (${item.reason})`);
+    const more = skipped.length > shown.length ? `, +${skipped.length - shown.length} more` : '';
+    return `${shown.join('; ')}${more}`;
   }
 
   private getFlutterProjectPath(): string | undefined {
