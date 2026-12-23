@@ -225,7 +225,12 @@ export class LocalToolchainDetector {
     this.cache = null
   }
 
-  private static resolveFlutterCommand(options: LocalToolchainOptions): {
+  /**
+   * The Flutter executable to invoke: an FVM SDK inside the project, then
+   * `airFlutter.flutterPath`, then `flutter` on PATH. Public because the panel's
+   * build and run commands have to launch the same SDK detection reports on.
+   */
+  public static resolveFlutterCommand(options: LocalToolchainOptions = {}): {
     command: string
     source: FlutterSource
     pinnedVersion?: string

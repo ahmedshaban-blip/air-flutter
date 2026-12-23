@@ -265,14 +265,18 @@ const createFlutterProject = (prefix, kotlin = false) => {
     /Gradle heap must be an integer between 512 and 6144/
   );
 
+  // Turning the CI NDK off puts the build file back exactly as it was. The
+  // fixture never had an `=`, and restoring the backup keeps it that way: the
+  // old code rewrote the line to `ndkVersion = flutter.ndkVersion` instead.
   const ndkDisabled = await WorkflowGenerator.writeWorkflowFiles({
     ...baseOptions(singleProject),
     usePreinstalledNdk: false
   });
   assert.strictEqual(ndkDisabled.androidBuildFilePath, undefined);
-  assert.ok(fs.readFileSync(path.join(singleProject, 'android', 'app', 'build.gradle'), 'utf8').includes(
-    'ndkVersion = flutter.ndkVersion'
-  ));
+  assert.strictEqual(
+    fs.readFileSync(path.join(singleProject, 'android', 'app', 'build.gradle'), 'utf8'),
+    'android {\n    ndkVersion flutter.ndkVersion\n}\n'
+  );
 
   const separateProject = createFlutterProject('air-flutter-workflow-separate-', true);
 
@@ -338,7 +342,8 @@ const createFlutterProject = (prefix, kotlin = false) => {
   assert.ok(webWasmYaml.includes('flutter build web --release --wasm --no-web-resources-cdn --source-maps'));
   yaml.load(webWasmYaml);
 
-  // --base-href is normalised so it always starts and ends with a slash.
+  // --base-href is normalised so it always starts and ends with a slash, and it
+  // reaches the shell as an environment variable rather than as script text.
   const webBaseHrefYaml = WorkflowGenerator.generateWorkflowYaml({
     ...baseOptions(singleProject),
     platform: 'web',
@@ -352,6 +357,7 @@ const createFlutterProject = (prefix, kotlin = false) => {
     webBaseHref: '/repo/'
   });
   assert.ok(webBaseHrefKeptYaml.includes('--base-href "/repo/"'));
+  yaml.load(webBaseHrefKeptYaml);
 
   // Web to GitHub Pages uses the Pages-specific actions and a deploy job.
   const webPagesYaml = WorkflowGenerator.generateWorkflowYaml({
@@ -740,6 +746,144 @@ const createFlutterProject = (prefix, kotlin = false) => {
   assert.ok(workflowModal.includes('.msix package'));
   assert.ok(workflowModal.includes('value="pkg"'));
   assert.ok(workflowModal.includes('Developer ID Installer'));
+
+  // --- The Android build file is only touched by an Android run ----------
+  const androidBlock = `android {
+    namespace = "com.example.pinned"
+    ndkVersion '27.1.12297006'
+
+    defaultConfig {
+        applicationId = "com.example.pinned"
+    }
+}
+`;
+  const makeProjectWithBuildFile = (prefix, buildFileContent) => {
+    const projectPath = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    fs.mkdirSync(path.join(projectPath, 'android', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(projectPath, 'pubspec.yaml'), 'name: workflow_fixture\n');
+    fs.writeFileSync(path.join(projectPath, 'android', 'app', 'build.gradle'), buildFileContent);
+    return projectPath;
+  };
+
+  // A hand-written ndkVersion is backed up before the CI edit and comes back
+  // byte-for-byte when the CI edit is reverted, rather than being replaced with
+  // Flutter's default.
+  const pinnedProject = makeProjectWithBuildFile('air-flutter-workflow-pinned-', androidBlock);
+  const buildGradlePath = path.join(pinnedProject, 'android', 'app', 'build.gradle');
+  const pinnedOriginal = fs.readFileSync(buildGradlePath);
+
+  const pinnedRun = await WorkflowGenerator.writeWorkflowFiles({ ...baseOptions(pinnedProject) });
+  assert.strictEqual(pinnedRun.androidBuildFilePath, buildGradlePath);
+  assert.ok(pinnedRun.androidBuildFileBackupPath, 'the CI edit must leave a backup behind');
+  assert.ok(fs.existsSync(pinnedRun.androidBuildFileBackupPath), 'the backup file exists');
+  assert.ok(
+    fs.readFileSync(pinnedRun.androidBuildFileBackupPath).equals(pinnedOriginal),
+    'the backup holds the original bytes'
+  );
+  assert.ok(
+    fs.readFileSync(path.join(pinnedProject, '.gitignore'), 'utf8').includes('.air-flutter/backups/'),
+    'the backup folder is kept out of the user\'s commits'
+  );
+  const edited = fs.readFileSync(buildGradlePath, 'utf8');
+  // The pinned version survives as the fallback: CI uses the NDK it installs,
+  // a local build keeps the version the project pinned.
+  assert.ok(edited.includes('ndkVersion = System.getenv("CI_NDK_VERSION") ?: \'27.1.12297006\''));
+  assert.ok(edited.includes("'27.1.12297006'"), 'the pinned version is not destroyed');
+  yaml.load(fs.readFileSync(pinnedRun.workflowPath, 'utf8'));
+
+  const revertedRun = await WorkflowGenerator.writeWorkflowFiles({
+    ...baseOptions(pinnedProject),
+    usePreinstalledNdk: false
+  });
+  assert.strictEqual(revertedRun.androidBuildFilePath, undefined);
+  assert.ok(
+    fs.readFileSync(buildGradlePath).equals(pinnedOriginal),
+    'reverting restores the hand-written ndkVersion byte-for-byte'
+  );
+  assert.ok(!fs.existsSync(WorkflowGenerator.getBuildFileBackupPath(pinnedProject, buildGradlePath)), 'the backup is cleaned up after a restore');
+
+  // A web or quality target never writes the Android build file, not even to
+  // undo a previous CI edit: it does not read that file at all.
+  for (const platform of ['web', 'quality', 'linux', 'macos', 'windows']) {
+    const untouchedProject = makeProjectWithBuildFile(`air-flutter-workflow-untouched-${platform}-`, androidBlock);
+    const untouchedPath = path.join(untouchedProject, 'android', 'app', 'build.gradle');
+    // Simulate a previous Android run: the file already carries the CI line.
+    const withCiLine = androidBlock.replace(
+      "ndkVersion '27.1.12297006'",
+      'ndkVersion = System.getenv("CI_NDK_VERSION") ?: flutter.ndkVersion'
+    );
+    fs.writeFileSync(untouchedPath, withCiLine);
+    const before = fs.readFileSync(untouchedPath);
+    const beforeStat = fs.statSync(untouchedPath);
+
+    const written = await WorkflowGenerator.writeWorkflowFiles({
+      ...baseOptions(untouchedProject),
+      platform,
+      windowsPackageFormat: platform === 'windows' ? 'zip' : undefined
+    });
+    assert.strictEqual(written.androidBuildFilePath, undefined, `${platform} reports no Android edit`);
+    assert.ok(fs.readFileSync(untouchedPath).equals(before), `${platform} leaves build.gradle untouched`);
+    assert.strictEqual(fs.statSync(untouchedPath).mtimeMs, beforeStat.mtimeMs, `${platform} does not rewrite build.gradle`);
+    assert.ok(
+      !fs.existsSync(path.join(untouchedProject, '.air-flutter', 'backups')),
+      `${platform} takes no build.gradle backup`
+    );
+  }
+
+  // --- A branch name that would break the workflow is refused ------------
+  for (const branch of ['feature branch', '-release', 'release/../main', 'main//x', 'rel@{1}', 'main;rm -rf /']) {
+    assert.throws(
+      () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), branch }),
+      /branch name/i,
+      `branch ${JSON.stringify(branch)} must be refused`
+    );
+  }
+  // Glob patterns are legitimate triggers and are quoted in the YAML.
+  const globBranchYaml = WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), branch: 'release/*' });
+  assert.ok(globBranchYaml.includes('- "release/*"'), 'a glob branch is quoted, not read as a YAML alias');
+  yaml.load(globBranchYaml);
+  assert.throws(
+    () => WorkflowGenerator.getBranchName(''),
+    /Enter the branch/
+  );
+
+  // A branch is validated before the build file is touched.
+  const branchGuardProject = makeProjectWithBuildFile('air-flutter-workflow-branch-guard-', androidBlock);
+  const branchGuardPath = path.join(branchGuardProject, 'android', 'app', 'build.gradle');
+  const branchGuardBefore = fs.readFileSync(branchGuardPath);
+  await assert.rejects(
+    () => WorkflowGenerator.writeWorkflowFiles({ ...baseOptions(branchGuardProject), branch: 'my branch' }),
+    /branch name/i
+  );
+  assert.ok(fs.readFileSync(branchGuardPath).equals(branchGuardBefore), 'a refused branch writes nothing');
+
+  // --- A web base href never becomes shell text --------------------------
+  for (const baseHref of ['/$(touch pwned)/', '/a"b/', '/a;b/', '/a b/', '/`id`/']) {
+    assert.throws(
+      () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'web', webBaseHref: baseHref }),
+      /base href/i,
+      `base href ${JSON.stringify(baseHref)} must be refused`
+    );
+  }
+  // Path characters a real deploy uses still work.
+  const normalBaseHref = WorkflowGenerator.generateWorkflowYaml({
+    ...baseOptions(singleProject),
+    platform: 'web',
+    webBaseHref: '/team/app_v2/'
+  });
+  assert.ok(normalBaseHref.includes('--base-href "/team/app_v2/"'));
+
+  // --- An unsupported platform is refused, not silently guessed ----------
+  // The modal says iOS is not supported yet, so 'ios' has to fail loudly
+  // instead of falling back to an Android workflow.
+  assert.throws(
+    () => WorkflowGenerator.generateWorkflowYaml({ ...baseOptions(singleProject), platform: 'ios' }),
+    /Platform must be/
+  );
+  assert.throws(
+    () => WorkflowGenerator.getWorkflowFileNames({ ...baseOptions(singleProject), platform: 'ios' }),
+    /Platform must be/
+  );
 
   console.log('Workflow generator tests passed.');
 })().catch(error => {

@@ -56,9 +56,15 @@ import { SigningKeyOptions } from '../../domain/signing-key-generator';
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper';
 import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
-import { runVisibleTask } from '../../infra/vscode/run-visible-task';
+import { runVisibleTask, formatShellCommandLine } from '../../infra/vscode/run-visible-task';
 import { createFlutterRunKeystrokeSender } from '../../domain/flutter-debug-overlays/terminal-keystroke-sender';
 import { selectTargetFromPanelDevices } from '../../domain/device-tools';
+import { LocalToolchainDetector } from '../../domain/local-toolchain';
+import {
+  PANEL_FLUTTER_COMMANDS,
+  PANEL_PALETTE_COMMANDS,
+  normalizeBuildMode
+} from './panelFlutterCommands';
 
 interface Device {
   id: string;
@@ -206,13 +212,6 @@ export class FlutterPanelController extends ADBBaseController {
       .registerCommand('airFlutter.connectWirelessDevice', () => this.withNativeProgress('Connecting wireless device…', () => this.connectWirelessDevice()))
       .registerCommand('airFlutter.showConnectedDevices', () => this.withNativeProgress('Refreshing connected devices…', () => this.showConnectedDevices()))
       .registerCommand('airFlutter.showTroubleshootingGuide', () => this.showTroubleshootingGuide())
-      .registerCommand('airFlutter.runFlutterDoctor', () => this.withNativeProgress('Running Flutter Doctor…', () => this.flutterDoctor()))
-      .registerCommand('airFlutter.getPackages', () => this.withNativeProgress('Getting Flutter packages…', () => this.getPackages()))
-      .registerCommand('airFlutter.upgradePackages', () => this.withNativeProgress('Upgrading Flutter packages…', () => this.upgradePackages()))
-      .registerCommand('airFlutter.cleanProject', () => this.withNativeProgress('Cleaning Flutter project…', () => this.cleanProject()))
-      .registerCommand('airFlutter.runFlutterApp', () => this.withNativeProgress('Running Flutter app…', () => this.runFlutterApp()))
-      .registerCommand('airFlutter.buildAPK', () => this.withNativeProgress('Building APK…', () => this.buildAPK()))
-      .registerCommand('airFlutter.buildAppBundle', () => this.withNativeProgress('Building App Bundle…', () => this.buildAAB()))
       .registerCommand('airFlutter.startScreenMirroring', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting screen mirroring…', () => this.selectDeviceToMirror(preferences)))
       .registerCommand('airFlutter.mirrorWithScreenOff', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting screen mirroring…', () => this.selectDeviceToMirror({ ...preferences, displayOff: true })))
       .registerCommand('airFlutter.mirrorWithKeyboard', (preferences?: MirrorLaunchPreferences) => this.withNativeProgress('Starting keyboard mirroring…', () => this.selectDeviceToMirror({ ...preferences, displayOff: true, hardwareKeyboard: true })))
@@ -269,7 +268,42 @@ export class FlutterPanelController extends ADBBaseController {
         this.currentPanel?.webview.postMessage({ command: 'selectTab', tab: 'ssl-proxy' });
       })
     
+    this.registerPaletteFlutterCommands()
     console.log('✅ FlutterPanelController: Essential commands registered successfully')
+  }
+
+  /**
+   * Registers the palette entries that run a panel Flutter command.
+   *
+   * Each line names the id it dispatches, and that id must exist in
+   * PANEL_FLUTTER_COMMANDS: `airFlutter.buildAppBundle` used to forward
+   * `buildAppBundle` while the dispatcher only knew `buildAAB`, so the palette
+   * command always answered "Unknown command".
+   */
+  private registerPaletteFlutterCommands(): void {
+    const spec = (id: string) => {
+      const found = PANEL_FLUTTER_COMMANDS[id]
+      if (!found) {
+        throw new Error(`Palette command points at an unknown panel command: ${id}`)
+      }
+      return found
+    }
+    this.registerCommand('airFlutter.runFlutterDoctor', () => this.withNativeProgress(spec('runFlutterDoctor').progressTitle, () => this.handleFlutterCommand('runFlutterDoctor')))
+      .registerCommand('airFlutter.getPackages', () => this.withNativeProgress(spec('getPackages').progressTitle, () => this.handleFlutterCommand('getPackages')))
+      .registerCommand('airFlutter.upgradePackages', () => this.withNativeProgress(spec('upgradePackages').progressTitle, () => this.handleFlutterCommand('upgradePackages')))
+      .registerCommand('airFlutter.cleanProject', () => this.withNativeProgress(spec('cleanProject').progressTitle, () => this.handleFlutterCommand('cleanProject')))
+      .registerCommand('airFlutter.runFlutterApp', () => this.withNativeProgress(spec('runApp').progressTitle, () => this.handleFlutterCommand('runApp')))
+      .registerCommand('airFlutter.buildAPK', () => this.withNativeProgress(spec('buildAPK').progressTitle, () => this.handleFlutterCommand('buildAPK')))
+      .registerCommand('airFlutter.buildAppBundle', () => this.withNativeProgress(spec('buildAppBundle').progressTitle, () => this.handleFlutterCommand('buildAppBundle')))
+  }
+
+  /**
+   * Stops work that outlives the panel. Called when the extension deactivates
+   * (window close, extension-host reload), which is the only place a running
+   * build_runner is killed: a panel close leaves it alone.
+   */
+  public shutdownBuildRunner(): void {
+    this.buildRunnerHandler.shutdown();
   }
 
   private withNativeProgress<T>(title: string, task: () => Promise<T>): Thenable<T> {
@@ -361,6 +395,10 @@ export class FlutterPanelController extends ADBBaseController {
                 operation: 'initialLoad',
                 loading: this.initialLoadPending
               });
+              // The webview is running now, so a status message will be received.
+              // The handler is created once with the controller; attaching here,
+              // on every panel, is what keeps the cockpit alive after a close.
+              this.buildRunnerHandler.attach();
               break;
             case 'selectTab':
               if (message.tab) {
@@ -825,7 +863,11 @@ export class FlutterPanelController extends ADBBaseController {
               this.buildRunnerHandler.clearBuildRunnerCache();
               break;
             case 'openBuildRunnerTerminal':
-              await this.buildRunnerHandler.openInTerminal(Boolean(message.watch), message.buildFilter);
+              await this.buildRunnerHandler.openInTerminal(
+                Boolean(message.watch),
+                message.buildFilter,
+                message.deleteConflictingOutputs
+              );
               break;
             case 'saveNativeAppIcons':
               await this.iconSplashHandler.saveNativeIcons(message);
@@ -944,8 +986,17 @@ export class FlutterPanelController extends ADBBaseController {
     this.currentPanel.onDidDispose(() => {
       console.log('🗑️ FlutterPanelController: Panel disposed')
       void this.mockGpsHandler.dispose();
-      this.buildRunnerHandler.dispose();
+      // Closing the panel only stops the forwarding. A build_runner the user
+      // started keeps running, so reopening the panel finds it alive, and the
+      // process is stopped when the extension deactivates instead.
+      this.buildRunnerHandler.detach();
+      const buildRunnerWasRunning = this.buildRunnerHandler.isRunning();
       this.currentPanel = undefined;
+      if (buildRunnerWasRunning) {
+        vscode.window.showInformationMessage(
+          'Build Runner is still running after the panel closed. It stops when you press Stop in the panel or when the extension deactivates.'
+        );
+      }
     });
 
     // Initial state hydration uses the indicator already rendered in the HTML.
@@ -1119,80 +1170,65 @@ export class FlutterPanelController extends ADBBaseController {
     }
   }
 
+  /**
+   * Runs one of the panel's Flutter commands.
+   *
+   * The ids come from PANEL_FLUTTER_COMMANDS, so the palette, the panel buttons
+   * and this dispatcher share one list. The executable honours
+   * `airFlutter.flutterPath` (and an FVM-pinned SDK) and the build commands
+   * honour `airFlutter.defaultBuildMode`; both settings used to be declared and
+   * never read, which made a configured SDK and a chosen mode do nothing.
+   */
   private async handleFlutterCommand(commandId: string) {
     console.log(`⚡ FlutterPanelController: handleFlutterCommand called for command ID: ${commandId}`)
-    
+
+    const spec = PANEL_FLUTTER_COMMANDS[commandId]
+    if (!spec) {
+      console.log(`❌ FlutterPanelController: Unknown command ID: ${commandId}`)
+      this.showErrorMessage(`Unknown command: ${commandId}`)
+      return
+    }
+
     try {
-      let commandToExecute = '';
-      let commandName = '';
-      
-      // Map command IDs to actual commands
-      switch (commandId) {
-        case 'runFlutterDoctor':
-          commandToExecute = 'flutter doctor';
-          commandName = 'Flutter Doctor';
-          break;
-        case 'getPackages':
-          commandToExecute = 'flutter pub get';
-          commandName = 'Get Packages';
-          break;
-        case 'upgradePackages':
-          commandToExecute = 'flutter pub upgrade';
-          commandName = 'Upgrade Packages';
-          break;
-        case 'cleanProject':
-          commandToExecute = 'flutter clean';
-          commandName = 'Clean Project';
-          break;
-        case 'runApp':
-          commandToExecute = 'flutter run';
-          commandName = 'Run Flutter App';
-          break;
-        case 'buildAPK':
-          commandToExecute = 'flutter build apk';
-          commandName = 'Build APK';
-          break;
-        case 'buildAAB':
-          commandToExecute = 'flutter build appbundle';
-          commandName = 'Build AAB';
-          break;
-        case 'installApk':
-          await this.installApkToDevice();
-          return;
-        case 'sendText':
-          await this.sendTextToDevice();
-          return;
-        default:
-          console.log(`❌ FlutterPanelController: Unknown command ID: ${commandId}`)
-          this.showErrorMessage(`Unknown command: ${commandId}`);
-          return;
+      if (spec.kind === 'panel-action') {
+        if (spec.action === 'installApk') {
+          await this.installApkToDevice()
+        } else {
+          await this.sendTextToDevice()
+        }
+        return
       }
 
-      console.log(`🚀 FlutterPanelController: Executing command: ${commandName} (${commandToExecute})`)
-      
+      const projectPath = this.getInitialProjectPath()
+      const executable = this.resolveFlutterExecutable(projectPath)
+      const args = [...spec.args]
+      if (spec.withBuildMode) {
+        args.push(`--${this.getDefaultBuildMode()}`)
+      }
+      const commandLine = `${executable} ${args.join(' ')}`
+
       // First send a message to the webview that we're processing the command
       if (this.currentPanel) {
-        console.log(`📤 FlutterPanelController: Sending processing message to webview`);
         this.currentPanel.webview.postMessage({
           command: 'addStatusMessage',
-          message: `⏳ Processing command: ${commandName}`,
+          message: `⏳ Processing command: ${spec.name}`,
           type: 'info'
         });
       }
-      
+
       // Run as a VS Code task so completion reflects the real process exit,
-      // rather than merely confirming that text was sent to a terminal.
+      // rather than merely confirming that text was sent to a terminal. The
+      // executable and its arguments are passed separately, so VS Code quotes
+      // them for the shell: a configured path with spaces survives intact.
       try {
-        await runVisibleTask(commandName, commandToExecute, this.getInitialProjectPath() || undefined);
-        console.log(`✅ FlutterPanelController: Command completed: ${commandToExecute}`);
-        this.showSuccessMessage(`Completed: ${commandName}`);
-        
-        // Update webview with success message
+        await runVisibleTask(spec.name, formatShellCommandLine(executable, args), projectPath || undefined);
+        console.log(`✅ FlutterPanelController: Command completed: ${commandLine}`);
+        this.showSuccessMessage(`Completed: ${spec.name}`);
+
         if (this.currentPanel) {
-          console.log(`📤 FlutterPanelController: Sending success message to webview`);
           this.currentPanel.webview.postMessage({
             command: 'addStatusMessage',
-            message: `✅ Successfully completed: ${commandName}`,
+            message: `✅ Successfully completed: ${spec.name}`,
             type: 'success'
           });
         }
@@ -1205,10 +1241,9 @@ export class FlutterPanelController extends ADBBaseController {
       console.error(`❌ FlutterPanelController: Failed to execute command ${commandId}:`, error)
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.showErrorMessage(`Failed to execute command: ${errorMessage}`);
-      
+
       // Update webview with error message
       if (this.currentPanel) {
-        console.log(`📤 FlutterPanelController: Sending error message to webview`);
         this.currentPanel.webview.postMessage({
           command: 'addStatusMessage',
           message: `❌ Failed to execute: ${errorMessage}`,
@@ -1216,6 +1251,21 @@ export class FlutterPanelController extends ADBBaseController {
         });
       }
     }
+  }
+
+  /** The Flutter executable to run: `airFlutter.flutterPath`, an FVM SDK, or PATH. */
+  private resolveFlutterExecutable(projectPath?: string): string {
+    const configured = vscode.workspace.getConfiguration('airFlutter').get<string>('flutterPath')
+    const resolved = LocalToolchainDetector.resolveFlutterCommand({
+      projectPath,
+      flutterPath: configured && configured.trim().length > 0 ? configured.trim() : undefined
+    })
+    return resolved.command
+  }
+
+  /** `airFlutter.defaultBuildMode`, clamped to the modes Flutter accepts. */
+  private getDefaultBuildMode(): string {
+    return normalizeBuildMode(vscode.workspace.getConfiguration('airFlutter').get<string>('defaultBuildMode'))
   }
 
   private shouldTrackOperation(command: unknown): command is string {
@@ -2321,91 +2371,21 @@ export class FlutterPanelController extends ADBBaseController {
     vscode.window.showInformationMessage(`Found ${this.connectedDevices.length} connected devices`);
   }
 
-  private async runFlutterApp() {
-    console.log('🚀 FlutterPanelController: runFlutterApp called')
-    await this.handleFlutterCommand('runApp');
-  }
   
-  private async runFlutterAppDirect() {
-    console.log('🚀 FlutterPanelController: runFlutterAppDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Run');
-    terminal.show();
-    terminal.sendText('flutter run');
-  }
 
   // Removed unused methods: buildFlutterApp, hotReload, hotRestart, stopApp
 
-  private async cleanProject() {
-    console.log('🧹 FlutterPanelController: cleanProject called')
-    await this.handleFlutterCommand('cleanProject');
-  }
   
-  private async cleanProjectDirect() {
-    console.log('🧹 FlutterPanelController: cleanProjectDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Clean');
-    terminal.show();
-    terminal.sendText('flutter clean');
-  }
 
-  private async flutterDoctor() {
-    console.log('👨‍⚕️ FlutterPanelController: flutterDoctor called')
-    await this.handleFlutterCommand('runFlutterDoctor');
-  }
   
-  private async flutterDoctorDirect() {
-    console.log('👨‍⚕️ FlutterPanelController: flutterDoctorDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Doctor');
-    terminal.show();
-    terminal.sendText('flutter doctor');
-  }
 
-  private async getPackages() {
-    console.log('📦 FlutterPanelController: getPackages called')
-    await this.handleFlutterCommand('getPackages');
-  }
   
-  private async getPackagesDirect() {
-    console.log('📦 FlutterPanelController: getPackagesDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Packages');
-    terminal.show();
-    terminal.sendText('flutter pub get');
-  }
 
-  private async upgradePackages() {
-    console.log('⬆️ FlutterPanelController: upgradePackages called')
-    await this.handleFlutterCommand('upgradePackages');
-  }
   
-  private async upgradePackagesDirect() {
-    console.log('⬆️ FlutterPanelController: upgradePackagesDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Upgrade Packages');
-    terminal.show();
-    terminal.sendText('flutter pub upgrade');
-  }
 
-  private async buildAPK() {
-    console.log('📱 FlutterPanelController: buildAPK called')
-    await this.handleFlutterCommand('buildAPK');
-  }
   
-  private async buildAPKDirect() {
-    console.log('📱 FlutterPanelController: buildAPKDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Build APK');
-    terminal.show();
-    terminal.sendText('flutter build apk');
-  }
 
-  private async buildAAB() {
-    console.log('📦 FlutterPanelController: buildAAB called')
-    await this.handleFlutterCommand('buildAppBundle');
-  }
   
-  private async buildAABDirect() {
-    console.log('📦 FlutterPanelController: buildAABDirect called')
-    const terminal = vscode.window.createTerminal('Flutter Build AAB');
-    terminal.show();
-    terminal.sendText('flutter build appbundle');
-  }
 
   // Removed unused methods: analyzeProject, formatCode, injectResources, buildIOS, buildWeb, upgradeFlutterSDK
 

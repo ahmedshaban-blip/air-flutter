@@ -1,6 +1,103 @@
 // Workflow Generator Module
 const readWorkflowPlatform = () => document.querySelector('input[name="workflowPlatform"]:checked')?.value || 'android';
 
+/**
+ * The generator refuses an option that belongs to another target, and it is
+ * right to: sending `windowsPackageFormat` with an Android run is a bug in the
+ * caller, not a setting to ignore. So the form sends each target only the keys
+ * that target owns. `WORKFLOW_SHARED_OPTIONS` applies everywhere; the rest are
+ * per target, and `workflowOptionsForPlatform` is the single place the payload
+ * is assembled.
+ */
+const WORKFLOW_SHARED_OPTIONS = [
+    'projectPath',
+    'branch',
+    'workflowFileName',
+    'triggerOnPush',
+    'triggerOnPr',
+    'triggerManual',
+    'platform',
+    'buildMode',
+    'limitGradleMemory',
+    'gradleHeapMb',
+    'gradleMetaspaceMb',
+    'gradleWorkers',
+    'disableGradleParallel',
+    'disableGradleDaemon',
+    'flutterCache',
+    'gradleCacheProvider',
+    'enableCache',
+    'retentionDays',
+    'timeoutMinutes',
+    'flutterVersion'
+];
+
+const WORKFLOW_PLATFORM_OPTIONS = {
+    android: [
+        'buildTarget',
+        'workflowLayout',
+        'javaVersion',
+        'usePreinstalledNdk',
+        'installAndroidTools',
+        'ndkVersion',
+        'cmakeVersion',
+        'enableSigning',
+        'publishToReleases',
+        'releaseNameSource',
+        'releaseCustomName',
+        'releaseVersionSource',
+        'releaseCustomVersion',
+        'releaseNameTemplate',
+        'releaseTagTemplate',
+        'artifactNameTemplate',
+        'latestReleaseTarget'
+    ],
+    web: ['webWasm', 'webSelfHostEngine', 'webSourceMaps', 'webBaseHref', 'webDeployTarget'],
+    windows: ['windowsPackageFormat', 'windowsSign'],
+    macos: ['desktopPackageFormat', 'macosSign', 'macosNotarize'],
+    linux: [],
+    quality: ['qualityEnforceFormat', 'qualityFatalInfos', 'qualityFatalWarnings', 'qualityUploadCoverage']
+};
+
+/** Builds the payload for one target from every value the form collected. */
+function workflowOptionsForPlatform(platform, values) {
+    const keys = WORKFLOW_SHARED_OPTIONS.concat(WORKFLOW_PLATFORM_OPTIONS[platform] || []);
+    const options = {};
+    for (const key of keys) {
+        if (Object.prototype.hasOwnProperty.call(values, key)) {
+            options[key] = values[key];
+        }
+    }
+    return options;
+}
+
+/**
+ * Mirrors the domain's branch check so the form can answer before a round trip.
+ * The domain stays the authority; this only gives the same message earlier.
+ */
+function workflowBranchError(raw) {
+    const branch = (raw || '').trim();
+    if (!branch) return 'Enter the branch that triggers the workflow, for example main.';
+    if (branch.startsWith('-')) return 'The branch name cannot start with a dash.';
+    if (/\s/.test(branch)) return 'The branch name cannot contain spaces.';
+    if (!/^[A-Za-z0-9._\-/*+?!]+$/.test(branch)) {
+        return 'The branch name may only contain letters, numbers, dots, dashes, underscores, slashes and the glob characters * ? + !';
+    }
+    if (branch.includes('..') || branch.includes('//') || branch.includes('@{')) {
+        return 'The branch name contains a sequence git does not allow (.., // or @{).';
+    }
+    if (branch.startsWith('/') || branch.endsWith('/')) return 'The branch name cannot start or end with a slash.';
+    if (branch.endsWith('.') || branch.endsWith('.lock')) return 'The branch name cannot end with a dot or .lock.';
+    return '';
+}
+
+window.AirFlutterWorkflowOptions = {
+    forPlatform: workflowOptionsForPlatform,
+    branchError: workflowBranchError,
+    shared: WORKFLOW_SHARED_OPTIONS,
+    byPlatform: WORKFLOW_PLATFORM_OPTIONS
+};
+
 window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
     initWorkflowModal() {
         const modal = document.getElementById('workflowModal');
@@ -727,6 +824,17 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
             fileNameInput.addEventListener('input', () => showFileNameError(workflowFileNameError(fileNameInput.value)));
         }
 
+        const branchInput = document.getElementById('workflowBranchInput');
+        const branchError = document.getElementById('workflowBranchError');
+        const showBranchError = message => {
+            if (!branchError) return;
+            branchError.textContent = message;
+            branchError.hidden = !message;
+        };
+        if (branchInput) {
+            branchInput.addEventListener('input', () => showBranchError(workflowBranchError(branchInput.value)));
+        }
+
         if (submitBtn) {
             submitBtn.addEventListener('click', () => {
                 const projectPath = document.getElementById('workflowProjectPathInput')?.value?.trim();
@@ -780,6 +888,14 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     this.showToast('Please select a valid project path', 'error');
                     return;
                 }
+
+                const branchProblem = workflowBranchError(branch);
+                if (branchProblem) {
+                    showBranchError(branchProblem);
+                    this.showToast(branchProblem, 'error');
+                    return;
+                }
+                showBranchError('');
 
                 if (!flutterVersion) {
                     this.showToast('Enter a Flutter release version or choose a channel', 'error');
@@ -868,7 +984,8 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                 }
                 showFileNameError('');
 
-                this.sendMessage('generateWorkflow', {
+                // One place decides what this target sends; see workflowOptionsForPlatform.
+                this.sendMessage('generateWorkflow', workflowOptionsForPlatform(platform, {
                     projectPath,
                     branch,
                     workflowFileName: rawFileName || undefined,
@@ -876,13 +993,7 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     triggerOnPr,
                     triggerManual,
                     platform,
-                    buildTarget,
-                    workflowLayout,
                     buildMode,
-                    usePreinstalledNdk,
-                    installAndroidTools,
-                    ndkVersion,
-                    cmakeVersion,
                     limitGradleMemory,
                     gradleHeapMb,
                     gradleMetaspaceMb,
@@ -891,8 +1002,19 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     disableGradleDaemon,
                     flutterCache,
                     gradleCacheProvider,
-                    enableSigning,
                     enableCache: gradleCacheProvider !== 'none',
+                    retentionDays,
+                    timeoutMinutes,
+                    flutterVersion,
+                    javaVersion,
+                    // Android
+                    buildTarget,
+                    workflowLayout,
+                    usePreinstalledNdk,
+                    installAndroidTools,
+                    ndkVersion,
+                    cmakeVersion,
+                    enableSigning,
                     publishToReleases,
                     releaseNameSource: releaseNameSourceValue,
                     releaseCustomName,
@@ -902,25 +1024,25 @@ window.AirFlutterWorkflowModule = class AirFlutterWorkflowModule {
                     releaseTagTemplate,
                     artifactNameTemplate,
                     latestReleaseTarget,
-                    retentionDays,
-                    timeoutMinutes,
-                    flutterVersion,
-                    javaVersion,
+                    // Web
                     webWasm,
                     webSelfHostEngine,
                     webSourceMaps,
                     webBaseHref,
                     webDeployTarget,
-                    desktopPackageFormat,
+                    // Windows
                     windowsPackageFormat,
                     windowsSign,
+                    // macOS
+                    desktopPackageFormat,
                     macosSign,
                     macosNotarize,
+                    // Quality gate
                     qualityEnforceFormat,
                     qualityFatalInfos,
                     qualityFatalWarnings,
                     qualityUploadCoverage
-                });
+                }));
             });
         }
     }

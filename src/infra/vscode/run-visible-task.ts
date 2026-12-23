@@ -44,3 +44,29 @@ async function waitForTask(task: vscode.Task, name: string): Promise<void> {
     )
   })
 }
+
+/** Characters a shell leaves alone, so an argument made of them needs no quotes. */
+const BARE_ARGUMENT = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+function quoteShellArgument(value: string): string {
+  if (BARE_ARGUMENT.test(value)) return value;
+  if (process.platform === 'win32') {
+    // cmd.exe and PowerShell both read a doubled quote inside a quoted argument
+    // as one literal quote.
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Builds the command line for a shell task.
+ *
+ * Only an argument that needs quoting gets it: `flutter build apk --release`
+ * stays readable, while a configured Flutter path with spaces
+ * (`C:\Program Files\flutter\bin\flutter.bat`, an FVM SDK inside a project
+ * path with spaces) is quoted as one word. Quoting is applied per platform, so
+ * the same code is correct under bash and under cmd/PowerShell.
+ */
+export function formatShellCommandLine(executable: string, args: string[] = []): string {
+  return [executable, ...args].map(quoteShellArgument).join(' ');
+}

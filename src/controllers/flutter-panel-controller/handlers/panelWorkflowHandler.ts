@@ -121,8 +121,11 @@ export class PanelWorkflowHandler {
       this.ctx.postStatus('✅ GitHub Actions workflow generated successfully!', 'success');
 
       if (result.androidBuildFilePath) {
+        const backup = result.androidBuildFileBackupPath
+          ? ` The file it replaced is backed up at ${result.androidBuildFileBackupPath}.`
+          : '';
         vscode.window.showInformationMessage(
-          `CI-only Android NDK configured in ${path.basename(result.androidBuildFilePath)}; local builds keep Flutter's default.`
+          `CI-only Android NDK configured in ${path.basename(result.androidBuildFilePath)}; local builds keep Flutter's default.${backup}`
         );
       }
 

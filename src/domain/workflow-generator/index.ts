@@ -95,17 +95,24 @@ export class WorkflowGenerator {
 
   public static generateWorkflowYaml(options: WorkflowOptions): string {
     const platform = this.getPlatform(options)
+    // The branch lands in the YAML trigger list verbatim, so it is validated
+    // before anything is generated: a name with a space or a leading dash would
+    // produce a workflow GitHub refuses to parse.
+    const branch = this.getBranchName(options.branch)
     const releaseConfig = this.getReleaseConfig(options)
     const triggers: string[] = []
+    // Quoted, because a pattern such as `release/*` would otherwise start a
+    // YAML alias. The validator has already removed every character that would
+    // need escaping inside the quotes.
     if (options.triggerOnPush) {
       triggers.push(`  push:
     branches:
-      - ${options.branch}`)
+      - "${branch}"`)
     }
     if (options.triggerOnPr) {
       triggers.push(`  pull_request:
     branches:
-      - ${options.branch}`)
+      - "${branch}"`)
     }
     if (options.triggerManual || triggers.length === 0) {
       triggers.push(this.generateWorkflowDispatchTrigger(releaseConfig))
@@ -467,6 +474,8 @@ ${jobs.join('\n')}`
       if (options.webWasm) flags.push('--wasm')
       if (options.webSelfHostEngine) flags.push('--no-web-resources-cdn')
       if (options.webSourceMaps) flags.push('--source-maps')
+      // Validated to path characters only, so the quoted value cannot close its
+      // quote or start a second command: the value is checked, not escaped.
       const baseHref = this.getWebBaseHref(options)
       if (baseHref) flags.push(`--base-href "${baseHref}"`)
 
@@ -985,12 +994,65 @@ ${coverageStep}`
     return value.charAt(0).toUpperCase() + value.slice(1)
   }
 
-  /** `--base-href` must start and end with a slash, or Flutter exits with a tool error. */
+  /**
+   * `--base-href` must start and end with a slash, or Flutter exits with a tool error.
+   *
+   * The value is written into a `run:` shell block, so it is also held to the
+   * characters a URL path can contain: anything a shell would expand (`$`, a
+   * backtick, a quote, a semicolon, whitespace) is refused rather than escaped,
+   * because escaping shell text correctly across bash and pwsh is where this
+   * kind of injection usually survives.
+   */
   private static getWebBaseHref(options: WorkflowOptions): string {
     const raw = (options.webBaseHref || '').trim()
     if (!raw) return ''
     const withLeading = raw.startsWith('/') ? raw : `/${raw}`
-    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`
+    const normalized = withLeading.endsWith('/') ? withLeading : `${withLeading}/`
+    if (!/^\/[A-Za-z0-9._~\-/]*$/.test(normalized)) {
+      throw new Error(
+        'The web base href may only contain letters, numbers, dots, dashes, underscores, tildes and slashes.'
+      )
+    }
+    return normalized
+  }
+
+  /**
+   * Validates the branch that goes into the workflow triggers.
+   *
+   * The name is emitted as a plain YAML list item, so it has to be a real git
+   * ref: no spaces (a YAML list item with a space still parses, but the branch
+   * will not exist), no leading dash (a YAML sequence indicator), and none of
+   * the sequences git itself refuses.
+   */
+  public static getBranchName(raw?: string): string {
+    const branch = (raw || '').trim()
+    if (!branch) {
+      throw new Error('Enter the branch that triggers the workflow, for example main.')
+    }
+    if (branch.startsWith('-')) {
+      throw new Error('The branch name cannot start with a dash.')
+    }
+    if (/\s/.test(branch)) {
+      throw new Error('The branch name cannot contain spaces.')
+    }
+    // Letters, digits and the ref/glob punctuation GitHub accepts in a branch
+    // filter. Quotes, dollar signs, backticks and semicolons are not here, so a
+    // branch can never turn into shell text or break out of its YAML quotes.
+    if (!/^[A-Za-z0-9._\-/*+?!]+$/.test(branch)) {
+      throw new Error(
+        'The branch name may only contain letters, numbers, dots, dashes, underscores, slashes and the glob characters * ? + !'
+      )
+    }
+    if (branch.includes('..') || branch.includes('//') || branch.includes('@{')) {
+      throw new Error('The branch name contains a sequence git does not allow (.., // or @{).')
+    }
+    if (branch.startsWith('/') || branch.endsWith('/')) {
+      throw new Error('The branch name cannot start or end with a slash.')
+    }
+    if (branch.endsWith('.') || branch.endsWith('.lock')) {
+      throw new Error('The branch name cannot end with a dot or .lock.')
+    }
+    return branch
   }
 
   private static getPlatform(options: WorkflowOptions): WorkflowPlatform {
@@ -1503,7 +1565,75 @@ ${androidProbes}          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnost
     return { usePreinstalledNdk, installAndroidTools, ndkVersion, cmakeVersion }
   }
 
-  private static async configureCiNdkVersion(projectPath: string): Promise<string> {
+  /**
+   * The expression already on the `ndkVersion` line, without the leading `=` or
+   * the space that separates it from the property name. `flutter.ndkVersion`
+   * stays as it is; a pinned version keeps its quotes.
+   */
+  private static ndkFallbackFrom(restOfLine: string): string {
+    const expression = restOfLine.replace(/^\s*=?\s*/, '').trim()
+    return expression.length > 0 ? expression : 'flutter.ndkVersion'
+  }
+
+  /**
+   * Where the pristine copy of an Android build file lives before Air Flutter
+   * rewrites it. One fixed name per file, inside the project's own
+   * `.air-flutter/` folder, so a later run can put the original back exactly.
+   */
+  public static getBuildFileBackupPath(projectPath: string, buildFilePath: string): string {
+    return path.join(projectPath, '.air-flutter', 'backups', `${path.basename(buildFilePath)}.bak`)
+  }
+
+  /**
+   * Copies the build file aside the first time it is about to be edited.
+   *
+   * The copy is raw bytes, not a re-encoded string, so restoring it returns the
+   * file to exactly what the user had, line endings included. An existing backup
+   * is never overwritten: it holds the original, and a second edit would
+   * otherwise save the already-rewritten file over it.
+   */
+  private static async ensureBuildFileBackup(projectPath: string, buildFilePath: string): Promise<string> {
+    const backupPath = this.getBuildFileBackupPath(projectPath, buildFilePath)
+    if (fs.existsSync(backupPath)) return backupPath
+    const original = await fs.promises.readFile(buildFilePath)
+    await fs.promises.mkdir(path.dirname(backupPath), { recursive: true })
+    await fs.promises.writeFile(backupPath, original)
+    this.ensureBackupIgnored(projectPath)
+    return backupPath
+  }
+
+  /** Keeps the backup out of the user's commits, the same way the icon studio does. */
+  private static ensureBackupIgnored(projectPath: string): void {
+    const gitignorePath = path.join(projectPath, '.gitignore')
+    const rule = '.air-flutter/backups/'
+    const content = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : ''
+    const lines = content.split(/\r?\n/).map(line => line.trim())
+    if (lines.includes(rule)) return
+    fs.writeFileSync(gitignorePath, `${content.trimEnd()}${content.trim() ? '\n' : ''}${rule}\n`, 'utf8')
+  }
+
+  /** Reads the file back and fails loudly when the edit did not land. */
+  private static async verifyBuildFileContent(
+    buildFilePath: string,
+    expectation: { includes: string } | { excludes: RegExp },
+    backupPath?: string
+  ): Promise<void> {
+    const written = await fs.promises.readFile(buildFilePath, 'utf8')
+    const landed = 'includes' in expectation
+      ? written.includes(expectation.includes)
+      : !expectation.excludes.test(written)
+    if (landed) return
+    if (backupPath && fs.existsSync(backupPath)) {
+      await fs.promises.copyFile(backupPath, buildFilePath)
+    }
+    throw new Error(
+      `The Android build file could not be updated, so the original was left in place (${path.basename(buildFilePath)}).`
+    )
+  }
+
+  private static async configureCiNdkVersion(
+    projectPath: string
+  ): Promise<{ filePath: string; backupPath: string }> {
     const groovyPath = path.join(projectPath, 'android', 'app', 'build.gradle')
     const kotlinPath = path.join(projectPath, 'android', 'app', 'build.gradle.kts')
     const buildFilePath = fs.existsSync(kotlinPath) ? kotlinPath : groovyPath
@@ -1514,11 +1644,19 @@ ${androidProbes}          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnost
 
     const originalContent = await fs.promises.readFile(buildFilePath, 'utf8')
     const newline = originalContent.includes('\r\n') ? '\r\n' : '\n'
-    const ndkDeclaration = 'ndkVersion = System.getenv("CI_NDK_VERSION") ?: flutter.ndkVersion'
-    const existingNdkPattern = /^(\s*)ndkVersion\b[^\r\n]*$/m
+    const existingNdkPattern = /^(\s*)ndkVersion\b([^\r\n]*)$/m
+    const existingNdk = existingNdkPattern.exec(originalContent)
+    // The version the project already builds with becomes the fallback, so CI
+    // uses the NDK it installs while a local build keeps the pinned version.
+    // Replacing the line outright is what destroyed a hand-written ndkVersion.
+    const fallback = existingNdk ? this.ndkFallbackFrom(existingNdk[2]) : 'flutter.ndkVersion'
+    const ndkDeclaration = `ndkVersion = System.getenv("CI_NDK_VERSION") ?: ${fallback}`
     let updatedContent: string
 
-    if (existingNdkPattern.test(originalContent)) {
+    if (existingNdk && /System\.getenv\(["']CI_NDK_VERSION["']\)/.test(existingNdk[2])) {
+      // Already configured by an earlier run: leave the line exactly as it is.
+      updatedContent = originalContent
+    } else if (existingNdk) {
       updatedContent = originalContent.replace(existingNdkPattern, (_match, indent: string) => `${indent}${ndkDeclaration}`)
     } else {
       const androidBlockPattern = /^(\s*)android\s*\{\s*$/m
@@ -1531,24 +1669,55 @@ ${androidProbes}          } | tee "$RUNNER_TEMP/air-flutter-logs/runner-diagnost
       updatedContent = `${originalContent.slice(0, insertionPoint)}${newline}${indentation}${ndkDeclaration}${originalContent.slice(insertionPoint)}`
     }
 
-    if (updatedContent !== originalContent) {
-      await fs.promises.writeFile(buildFilePath, updatedContent, 'utf8')
+    if (updatedContent === originalContent) {
+      // Already configured by an earlier run. Keep whatever backup exists (or
+      // take one now, from the still-original file) so a revert stays possible.
+      const backupPath = await this.ensureBuildFileBackup(projectPath, buildFilePath)
+      return { filePath: buildFilePath, backupPath }
     }
-    return buildFilePath
+
+    const backupPath = await this.ensureBuildFileBackup(projectPath, buildFilePath)
+    await fs.promises.writeFile(buildFilePath, updatedContent, 'utf8')
+    await this.verifyBuildFileContent(buildFilePath, { includes: ndkDeclaration }, backupPath)
+    return { filePath: buildFilePath, backupPath }
   }
 
-  private static async removeCiNdkVersion(projectPath: string): Promise<void> {
+  /**
+   * Puts the Android build file back the way it was.
+   *
+   * When a backup exists it is restored byte-for-byte, which also brings back a
+   * hand-written `ndkVersion` value the CI edit had replaced. Without a backup
+   * (a project configured before backups existed) the CI declaration is narrowed
+   * to Flutter's default instead.
+   */
+  private static async removeCiNdkVersion(projectPath: string): Promise<string | undefined> {
     const groovyPath = path.join(projectPath, 'android', 'app', 'build.gradle')
     const kotlinPath = path.join(projectPath, 'android', 'app', 'build.gradle.kts')
     const buildFilePath = fs.existsSync(kotlinPath) ? kotlinPath : groovyPath
-    if (!fs.existsSync(buildFilePath)) return
+    if (!fs.existsSync(buildFilePath)) return undefined
+
+    const backupPath = this.getBuildFileBackupPath(projectPath, buildFilePath)
+    if (fs.existsSync(backupPath)) {
+      const original = await fs.promises.readFile(backupPath)
+      await fs.promises.writeFile(buildFilePath, original)
+      const restored = await fs.promises.readFile(buildFilePath)
+      if (!restored.equals(original)) {
+        throw new Error(
+          `Could not restore ${path.basename(buildFilePath)} from its backup at ${backupPath}.`
+        )
+      }
+      await fs.promises.unlink(backupPath)
+      return backupPath
+    }
 
     const originalContent = await fs.promises.readFile(buildFilePath, 'utf8')
     const ciNdkDeclaration = /ndkVersion\s*=\s*System\.getenv\(["']CI_NDK_VERSION["']\)\s*\?:\s*flutter\.ndkVersion/
     const updatedContent = originalContent.replace(ciNdkDeclaration, 'ndkVersion = flutter.ndkVersion')
     if (updatedContent !== originalContent) {
       await fs.promises.writeFile(buildFilePath, updatedContent, 'utf8')
+      await this.verifyBuildFileContent(buildFilePath, { excludes: ciNdkDeclaration })
     }
+    return undefined
   }
 
   private static getIntegerOption(
@@ -1654,6 +1823,7 @@ android {
     workflowPaths: string[]
     secretsGuidePath?: string
     androidBuildFilePath?: string
+    androidBuildFileBackupPath?: string
   }> {
     const validation = this.validateProject(options.projectPath)
     if (!validation.valid) {
@@ -1667,64 +1837,109 @@ android {
     if (!nameCheck.ok) {
       throw new Error(nameCheck.error)
     }
+    // The branch and the base href are validated here too, so a rejected value
+    // stops the run before android/app/build.gradle has been rewritten.
+    this.getBranchName(options.branch)
+    if (platform === 'web') {
+      this.getWebBaseHref(options)
+    }
     const androidTools = platform === 'android'
       ? this.getAndroidToolsConfig(options)
       : { usePreinstalledNdk: false, installAndroidTools: false, ndkVersion: undefined, cmakeVersion: undefined }
     const usesCiNdk = androidTools.usePreinstalledNdk || androidTools.installAndroidTools
-    const androidBuildFilePath = usesCiNdk
-      ? await this.configureCiNdkVersion(options.projectPath)
-      : undefined
-    if (!usesCiNdk) {
-      await this.removeCiNdkVersion(options.projectPath)
-    }
-    const workflowsDir = path.join(options.projectPath, '.github', 'workflows')
-    await fs.promises.mkdir(workflowsDir, { recursive: true })
 
+    // Everything that can be rejected is built in memory first. A request that
+    // fails validation must not leave a workflow file, a secrets guide or an
+    // edited build.gradle behind.
     const workflowFiles = this.getWorkflowFileNames(options).map(fileName => ({
       fileName,
       buildTarget: platform === 'android' && options.buildTarget === 'both' && options.workflowLayout === 'separate'
         ? (fileName === 'build_apk.yml' ? 'universal_apk' as const : 'appbundle' as const)
         : options.buildTarget
     }))
+    const generatedWorkflows = workflowFiles.map(workflowFile => ({
+      fileName: workflowFile.fileName,
+      content: this.generateWorkflowYaml({ ...options, buildTarget: workflowFile.buildTarget })
+    }))
+    const secretsGuide = options.enableSigning && platform === 'android' ? this.generateSecretsGuide() : undefined
+    const writesInno = platform === 'windows' && (options.windowsPackageFormat === 'inno' || options.windowsPackageFormat === 'all')
 
+    const workflowsDir = path.join(options.projectPath, '.github', 'workflows')
     const workflowPaths: string[] = []
-    for (const workflowFile of workflowFiles) {
-      const workflowPath = path.join(workflowsDir, workflowFile.fileName)
-      const yamlContent = this.generateWorkflowYaml({
-        ...options,
-        buildTarget: workflowFile.buildTarget
-      })
-      await fs.promises.writeFile(workflowPath, yamlContent, 'utf8')
-      workflowPaths.push(workflowPath)
-    }
 
-    let secretsGuidePath: string | undefined
-    if (options.enableSigning && platform === 'android') {
-      const githubDir = path.join(options.projectPath, '.github')
-      secretsGuidePath = path.join(githubDir, 'SECRETS_SETUP.md')
-      const guideContent = this.generateSecretsGuide()
-      await fs.promises.writeFile(secretsGuidePath, guideContent, 'utf8')
-    }
+    // Only an Android target owns android/app/build.gradle. A web, desktop or
+    // quality run used to rewrite it anyway (undoing a previous CI setting) and
+    // could destroy a hand-written ndkVersion for a build that never reads it.
+    let androidBuildFilePath: string | undefined
+    let androidBuildFileBackupPath: string | undefined
+    const backupPathForBuildFile = platform === 'android' && usesCiNdk
+      ? this.getBuildFileBackupPath(options.projectPath, this.findAndroidBuildFile(options.projectPath) ?? '')
+      : undefined
+    const backupExistedBefore = backupPathForBuildFile ? fs.existsSync(backupPathForBuildFile) : false
 
-    // An Inno Setup build needs its helper script and script template on disk.
-    if (platform === 'windows' && (options.windowsPackageFormat === 'inno' || options.windowsPackageFormat === 'all')) {
-      const helperDir = path.join(options.projectPath, '.air-flutter')
-      const installerDir = path.join(options.projectPath, 'windows', 'installer')
-      await fs.promises.mkdir(helperDir, { recursive: true })
-      await fs.promises.mkdir(installerDir, { recursive: true })
-      await fs.promises.writeFile(
-        path.join(helperDir, 'inno-helpers.ps1'),
-        this.generateInnoHelperScript(),
-        'utf8'
-      )
-      await fs.promises.writeFile(
-        path.join(installerDir, 'air-flutter.iss'),
-        this.generateInnoScript(),
-        'utf8'
-      )
-    }
+    try {
+      if (platform === 'android') {
+        if (usesCiNdk) {
+          const configured = await this.configureCiNdkVersion(options.projectPath)
+          androidBuildFilePath = configured.filePath
+          androidBuildFileBackupPath = configured.backupPath
+        } else {
+          await this.removeCiNdkVersion(options.projectPath)
+        }
+      }
 
-    return { workflowPath: workflowPaths[0], workflowPaths, secretsGuidePath, androidBuildFilePath }
+      await fs.promises.mkdir(workflowsDir, { recursive: true })
+      for (const generated of generatedWorkflows) {
+        const workflowPath = path.join(workflowsDir, generated.fileName)
+        await fs.promises.writeFile(workflowPath, generated.content, 'utf8')
+        workflowPaths.push(workflowPath)
+      }
+
+      let secretsGuidePath: string | undefined
+      if (secretsGuide) {
+        secretsGuidePath = path.join(options.projectPath, '.github', 'SECRETS_SETUP.md')
+        await fs.promises.writeFile(secretsGuidePath, secretsGuide, 'utf8')
+      }
+
+      // An Inno Setup build needs its helper script and script template on disk.
+      if (writesInno) {
+        const helperDir = path.join(options.projectPath, '.air-flutter')
+        const installerDir = path.join(options.projectPath, 'windows', 'installer')
+        await fs.promises.mkdir(helperDir, { recursive: true })
+        await fs.promises.mkdir(installerDir, { recursive: true })
+        await fs.promises.writeFile(
+          path.join(helperDir, 'inno-helpers.ps1'),
+          this.generateInnoHelperScript(),
+          'utf8'
+        )
+        await fs.promises.writeFile(
+          path.join(installerDir, 'air-flutter.iss'),
+          this.generateInnoScript(),
+          'utf8'
+        )
+      }
+
+      return { workflowPath: workflowPaths[0], workflowPaths, secretsGuidePath, androidBuildFilePath, androidBuildFileBackupPath }
+    } catch (error) {
+      // A write that failed after the Gradle edit puts the build file back, so a
+      // failed run leaves the project exactly as it found it.
+      if (androidBuildFileBackupPath && fs.existsSync(androidBuildFileBackupPath)) {
+        await fs.promises.copyFile(androidBuildFileBackupPath, androidBuildFilePath as string)
+        if (!backupExistedBefore) {
+          await fs.promises.unlink(androidBuildFileBackupPath)
+        }
+      }
+      throw error
+    }
+  }
+
+  /** The Groovy or Kotlin DSL app build file this project uses, if either exists. */
+  private static findAndroidBuildFile(projectPath: string): string | undefined {
+    const groovyPath = path.join(projectPath, 'android', 'app', 'build.gradle')
+    const kotlinPath = path.join(projectPath, 'android', 'app', 'build.gradle.kts')
+    if (fs.existsSync(kotlinPath)) return kotlinPath
+    if (fs.existsSync(groovyPath)) return groovyPath
+    return undefined
   }
 
   /**
@@ -1763,7 +1978,10 @@ android {
 
   /** File names the generator writes for the given options (one file, or two when split). */
   public static getWorkflowFileNames(options: WorkflowOptions): string[] {
-    const platform = options.platform || 'android'
+    // Validated here as well, because this is the call that decides which files
+    // a run would touch: an unsupported platform must fail before the panel asks
+    // the user to replace anything.
+    const platform = this.getPlatform(options)
     const custom = this.normalizeWorkflowFileName(options.workflowFileName)
     if (!custom.ok) {
       throw new Error(custom.error)

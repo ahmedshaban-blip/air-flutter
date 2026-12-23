@@ -548,4 +548,134 @@ assert.strictEqual(
     'picking a file still imports its settings'
 );
 
+// --- One payload per platform, accepted by the real generator ------------
+// The headline defect: the form sent windowsPackageFormat for every platform,
+// and the generator refuses that for a non-Windows target, so Generate failed
+// everywhere except Windows. These assertions run the payload the form actually
+// sends through the real generator, once per target.
+const { WorkflowGenerator } = require('../out/domain/workflow-generator');
+
+const selectBuildMode = value => {
+    const radio = window.document.querySelector(`input[name="workflowBuildMode"][value="${value}"]`);
+    radio.checked = true;
+    change(radio);
+};
+
+const submitFor = platform => {
+    selectPlatform(platform);
+    selectBuildMode('release');
+    byId('workflowProjectPathInput').value = 'C:\\fixture';
+    byId('workflowBranchInput').value = 'main';
+    // An earlier test typed a file name; a named file would hide the default
+    // file the platform is supposed to write.
+    byId('workflowFileNameInput').value = '';
+    // One Android target and one file, so the expected file name is the plain
+    // default; the split layout is exercised separately below.
+    const singleTarget = window.document.querySelector('input[name="workflowBuildTarget"][value="universal_apk"]');
+    singleTarget.checked = true;
+    change(singleTarget);
+    const singleLayout = window.document.querySelector('input[name="workflowLayout"][value="single"]');
+    singleLayout.checked = true;
+    change(singleLayout);
+    byId('generateWorkflowSubmitBtn').disabled = false;
+    byId('generateWorkflowSubmitBtn').click();
+    return messages.filter(message => message.command === 'generateWorkflow').at(-1).payload;
+};
+
+const platformExpectations = {
+    android: 'flutter build apk --release',
+    web: 'flutter build web --release',
+    windows: 'flutter build windows --release',
+    macos: 'flutter build macos --release',
+    linux: 'flutter build linux --release',
+    quality: 'flutter analyze'
+};
+
+const optionOwner = {};
+for (const [owner, keys] of Object.entries(window.AirFlutterWorkflowOptions.byPlatform)) {
+    for (const key of keys) optionOwner[key] = owner;
+}
+for (const key of window.AirFlutterWorkflowOptions.shared) optionOwner[key] = 'shared';
+
+for (const [platform, expectedCommand] of Object.entries(platformExpectations)) {
+    const payload = submitFor(platform);
+    assert.strictEqual(payload.platform, platform);
+
+    // No option that belongs to another target is on the wire.
+    for (const key of Object.keys(payload)) {
+        const owner = optionOwner[key];
+        assert.ok(owner, `${platform} payload has an unexpected key: ${key}`);
+        assert.ok(
+            owner === 'shared' || owner === platform,
+            `${platform} payload must not carry ${key} (owned by ${owner})`
+        );
+    }
+    // And the generator accepts it, which is what used to fail.
+    const generated = WorkflowGenerator.generateWorkflowYaml(payload);
+    assert.ok(generated.includes(expectedCommand), `${platform} workflow contains ${expectedCommand}`);
+    yamlForWorkflow(generated);
+    assert.deepStrictEqual(
+        WorkflowGenerator.getWorkflowFileNames(payload),
+        [expectedFileFor(platform)],
+        `${platform} writes its own file`
+    );
+}
+
+function yamlForWorkflow(text) {
+    // The generator's output must stay parseable YAML.
+    require('js-yaml').load(text);
+}
+
+function expectedFileFor(platform) {
+    return {
+        android: 'build_apk.yml',
+        web: 'build_web.yml',
+        windows: 'build_windows.yml',
+        macos: 'build_macos.yml',
+        linux: 'build_linux.yml',
+        quality: 'quality.yml'
+    }[platform];
+}
+
+// Android with both targets and a separate layout: two files, and the payload
+// still carries only Android options.
+selectPlatform('android');
+const bothRadio = window.document.querySelector('input[name="workflowBuildTarget"][value="both"]');
+bothRadio.checked = true;
+change(bothRadio);
+const separateRadio = window.document.querySelector('input[name="workflowLayout"][value="separate"]');
+separateRadio.checked = true;
+change(separateRadio);
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const bothPayload = messages.filter(message => message.command === 'generateWorkflow').at(-1).payload;
+assert.strictEqual(bothPayload.buildTarget, 'both');
+assert.strictEqual(bothPayload.workflowLayout, 'separate');
+assert.strictEqual(bothPayload.windowsPackageFormat, undefined, 'an Android payload carries no Windows option');
+assert.strictEqual(bothPayload.desktopPackageFormat, undefined, 'an Android payload carries no macOS option');
+assert.deepStrictEqual(WorkflowGenerator.getWorkflowFileNames(bothPayload), ['build_apk.yml', 'build_android.yml']);
+
+// A branch the workflow cannot use is caught in the form, before any round trip.
+const beforeBranchReject = messages.filter(message => message.command === 'generateWorkflow').length;
+byId('workflowBranchInput').value = 'feature branch';
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+assert.strictEqual(
+    messages.filter(message => message.command === 'generateWorkflow').length,
+    beforeBranchReject,
+    'an invalid branch sends nothing'
+);
+assert.match(toasts.at(-1).message, /branch name cannot contain spaces/i);
+assert.strictEqual(byId('workflowBranchError').hidden, false);
+byId('workflowBranchInput').dispatchEvent(new window.Event('input', { bubbles: true }));
+assert.match(byId('workflowBranchError').textContent, /cannot contain spaces/i);
+byId('workflowBranchInput').value = 'release/*';
+byId('workflowBranchInput').dispatchEvent(new window.Event('input', { bubbles: true }));
+assert.strictEqual(byId('workflowBranchError').hidden, true, 'a glob branch is accepted');
+byId('generateWorkflowSubmitBtn').disabled = false;
+byId('generateWorkflowSubmitBtn').click();
+const globPayload = messages.filter(message => message.command === 'generateWorkflow').at(-1).payload;
+assert.strictEqual(globPayload.branch, 'release/*');
+assert.ok(WorkflowGenerator.generateWorkflowYaml(globPayload).includes('- "release/*"'));
+
 console.log('Workflow troubleshooting DOM tests passed.');

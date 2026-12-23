@@ -92,3 +92,15 @@
     word-break: break-all;
 }
 
+
+/* A run that exited non-zero: the badge names the failure instead of reading IDLE. */
+.status-badge.is-error {
+    background: color-mix(in srgb, var(--err) 16%, transparent);
+    border-color: var(--err);
+    color: var(--err);
+}
+
+/* stderr chunks are wrapped in this span, so they read differently from stdout. */
+.br-log-error {
+    color: var(--err);
+}

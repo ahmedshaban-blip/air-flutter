@@ -282,8 +282,20 @@ export class WorkflowImporter {
         settings.webWasm = /flutter build web[^\n]*--wasm\b/.test(content)
         settings.webSelfHostEngine = /flutter build web[^\n]*--no-web-resources-cdn\b/.test(content)
         settings.webSourceMaps = /flutter build web[^\n]*--source-maps\b/.test(content)
+        // A generated workflow passes the value through an environment variable,
+        // so the flag itself only names it. Read the env entry when the flag
+        // references one, and fall back to a literal value for hand-written files.
         const baseHref = /--base-href\s+"?([^"\s]+)"?/.exec(content)
-        if (baseHref) settings.webBaseHref = baseHref[1]
+        if (baseHref) {
+          const raw = baseHref[1]
+          const envName = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(raw)
+          if (envName) {
+            const envValue = new RegExp(`^\\s*${envName[1]}:\\s*'?([^'\\n]+)'?\\s*$`, 'm').exec(content)
+            if (envValue) settings.webBaseHref = envValue[1].trim()
+          } else {
+            settings.webBaseHref = raw
+          }
+        }
         settings.webDeployTarget = content.includes('actions/deploy-pages') ? 'pages' : 'artifact'
       } else if (platform === 'windows') {
         settings.windowsSign = content.includes('Import-PfxCertificate')

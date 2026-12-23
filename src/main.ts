@@ -24,6 +24,10 @@ import { LocalhostBridge } from './domain/localhost-bridge'
 import * as os from 'os'
 
 let activeLocalhostBridge: LocalhostBridge | undefined
+// A build_runner the user started outlives the panel on purpose, so deactivation
+// is the one place that stops it: an extension-host reload used to orphan the
+// dart process because only the localhost bridge was shut down here.
+let activeBuildRunnerShutdown: (() => void) | undefined
 
 // your extension is activated the very first time the command is executed
 export async function activate(context: vscode.ExtensionContext) {
@@ -67,6 +71,10 @@ export async function activate(context: vscode.ExtensionContext) {
 
         const flutterPanelController = new FlutterPanelController(context, deviceManager, localhostBridge)
         await flutterPanelController.onInit()
+        activeBuildRunnerShutdown = () => flutterPanelController.shutdownBuildRunner()
+        context.subscriptions.push({
+            dispose: () => { void flutterPanelController.shutdownBuildRunner() }
+        })
         console.log('✅ Flutter Panel Controller initialized')
         
         // 2. Sidebar launcher view (webview, styled in the same identity)
@@ -242,6 +250,8 @@ function setupFlutterProjectWatcher(context: vscode.ExtensionContext) {
 
 // this method is called when your extension is deactivated
 export async function deactivate() {
+  activeBuildRunnerShutdown?.()
+  activeBuildRunnerShutdown = undefined
   await activeLocalhostBridge?.shutdown()
   activeLocalhostBridge = undefined
   console.log('🔌 Air Flutter Extension Deactivated')

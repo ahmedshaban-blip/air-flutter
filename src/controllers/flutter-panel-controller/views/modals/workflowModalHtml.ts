@@ -42,6 +42,8 @@ export function getWorkflowModalHtml(): string {
                     <div class="modal-field">
                         <label>Target Branch</label>
                         <input type="text" id="workflowBranchInput" value="main" placeholder="e.g. main, master, release/*" />
+                        <span class="field-error" id="workflowBranchError" role="alert" hidden></span>
+                        <span class="field-desc">The branch, or a glob such as release/*, that starts this workflow. Letters, numbers, dots, dashes, underscores, slashes and * ? + ! are allowed.</span>
                     </div>
 
                     <div class="modal-field">
