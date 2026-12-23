@@ -156,9 +156,32 @@ export class PanelPubHealthHandler {
         message: `Updating ${packages.length} package(s) in pubspec.yaml…`
       });
 
-      await this.service.updatePackages(projectPath, packages);
-      this.ctx.showSuccessMessage(`Updated ${packages.length} package(s) successfully!`);
-      this.ctx.postStatus(`Updated: ${packages.map(p => p.name).join(', ')}`, 'success');
+      const result = await this.service.updatePackages(projectPath, packages);
+
+      if (result.updated.length > 0) {
+        const summary = result.updated
+          .map(p => `${p.name} ${p.from} → ${p.to} (locked ${p.lockedFrom} → ${p.lockedTo})`)
+          .join(', ');
+        this.ctx.showSuccessMessage(`Updated ${result.updated.length} package(s): ${summary}`);
+        this.ctx.postStatus(`Updated: ${result.updated.map(p => p.name).join(', ')}`, 'success');
+      }
+
+      const problems = [
+        ...result.unchanged.map(p => `${p.name}: ${p.reason}`),
+        ...result.refused.map(p => `${p.name}: ${p.reason}`)
+      ];
+
+      if (result.updated.length === 0) {
+        const detail = problems.length > 0 ? problems.join('\n') : result.output || 'Nothing changed.';
+        this.ctx.showErrorMessage(`No package was updated. ${detail}`);
+        panel?.webview.postMessage({
+          command: 'pubHealthState',
+          status: 'error',
+          error: `No package was updated.\n\n${detail}`
+        });
+      } else if (problems.length > 0) {
+        vscode.window.showWarningMessage(`Some packages were not updated:\n${problems.join('\n')}`);
+      }
 
       await this.checkHealth(projectPath);
     } catch (error) {
@@ -172,7 +195,11 @@ export class PanelPubHealthHandler {
     }
   }
 
-  public async upgradeTransitivePackage(packageName: string): Promise<void> {
+  public async upgradeTransitivePackage(
+    packageName: string,
+    targetVersion?: string,
+    confirmOverride?: boolean
+  ): Promise<void> {
     const panel = this.ctx.getPanel();
     const projectPath = this.activeProjectPath || this.resolveProjectPath();
 
@@ -185,12 +212,30 @@ export class PanelPubHealthHandler {
       panel?.webview.postMessage({
         command: 'pubHealthState',
         status: 'loading',
-        message: `Upgrading transitive package "${packageName}"…`
+        message: `Moving transitive package "${packageName}"…`
       });
 
-      await this.service.upgradeTransitivePackage(projectPath, packageName);
-      this.ctx.showSuccessMessage(`Upgraded "${packageName}" successfully.`);
-      this.ctx.postStatus(`Upgraded ${packageName}`, 'success');
+      const result = await this.service.upgradeTransitivePackage(projectPath, packageName, {
+        targetVersion,
+        confirmOverride
+      });
+
+      if (result.success) {
+        this.ctx.showSuccessMessage(
+          `Pinned "${packageName}" to ${result.lockedFrom} → ${result.lockedTo} through dependency_overrides.`
+        );
+        this.ctx.postStatus(`Pinned ${packageName} to ${result.lockedTo}`, 'success');
+      } else {
+        const headline = result.refused
+          ? `"${packageName}" was not changed.`
+          : `"${packageName}" could not be moved.`;
+        this.ctx.showErrorMessage(`${headline} ${result.output}`);
+        panel?.webview.postMessage({
+          command: 'pubHealthState',
+          status: 'error',
+          error: `${headline}\n\n${result.output}`
+        });
+      }
 
       await this.checkHealth(projectPath);
     } catch (error) {
@@ -199,7 +244,7 @@ export class PanelPubHealthHandler {
       panel?.webview.postMessage({
         command: 'pubHealthState',
         status: 'error',
-        error: `Failed to upgrade ${packageName}: ${msg}`
+        error: `Failed to move ${packageName}: ${msg}`
       });
     }
   }

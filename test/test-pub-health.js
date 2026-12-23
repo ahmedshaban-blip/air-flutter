@@ -146,29 +146,55 @@ const { PubHealthService } = require('../out/domain/pub-health');
   assert.strictEqual(summaryTransitive.packages[0].name, 'test_api');
   assert.deepStrictEqual(summaryTransitive.packages[0].parentPackages, ['mockito']);
 
-  // Test updatePackages and upgradeTransitivePackage
+  // updatePackages edits the version constraint in place and only reports what moved
   const updateCmds = [];
   const testTmp = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'flutter-test-update-'));
-  fs.writeFileSync(pathMod.join(testTmp, 'pubspec.yaml'), 'name: fixture\n');
+  fs.writeFileSync(pathMod.join(testTmp, 'pubspec.yaml'), [
+    'name: fixture',
+    'dependencies:',
+    '  dio: ^5.4.0',
+    'dev_dependencies:',
+    '  flutter_lints: ^5.0.0',
+    ''
+  ].join('\n'));
+  fs.writeFileSync(
+    pathMod.join(testTmp, 'pubspec.lock'),
+    'packages:\n  dio:\n    version: "5.4.0"\n  flutter_lints:\n    version: "5.0.0"\n'
+  );
 
   try {
     const updateService = new PubHealthService(async (exe, args, cwd) => {
       updateCmds.push({ exe, args, cwd });
-      return { stdout: 'Package updated', stderr: '' };
+      if (args[0] === 'pub' && args[1] === 'get') {
+        const current = fs.readFileSync(pathMod.join(testTmp, 'pubspec.yaml'), 'utf8');
+        const dio = current.includes('dio: ^5.9.0') ? '5.9.0' : '5.4.0';
+        const lints = current.includes('flutter_lints: ^6.0.0') ? '6.0.0' : '5.0.0';
+        fs.writeFileSync(
+          pathMod.join(testTmp, 'pubspec.lock'),
+          `packages:\n  dio:\n    version: "${dio}"\n  flutter_lints:\n    version: "${lints}"\n`
+        );
+      }
+      return { stdout: 'Resolving dependencies...', stderr: '', exitCode: 0 };
     });
 
-    await updateService.updatePackages(testTmp, [
+    const result = await updateService.updatePackages(testTmp, [
       { name: 'dio', version: '5.9.0', isDev: false },
       { name: 'flutter_lints', version: '6.0.0', isDev: true }
     ]);
 
-    assert.strictEqual(updateCmds.length, 2);
-    assert.deepStrictEqual(updateCmds[0].args, ['pub', 'add', 'dio:^5.9.0']);
-    assert.deepStrictEqual(updateCmds[1].args, ['pub', 'add', '--dev', 'flutter_lints:^6.0.0']);
+    assert.strictEqual(result.success, true);
+    assert.deepStrictEqual(result.updated.map(p => p.name).sort(), ['dio', 'flutter_lints']);
+    assert.ok(updateCmds.length > 0 && updateCmds.every(c => c.args[1] === 'get'), 'only pub get runs, never pub add');
 
-    await updateService.upgradeTransitivePackage(testTmp, 'test_api');
-    assert.strictEqual(updateCmds.length, 3);
-    assert.deepStrictEqual(updateCmds[2].args, ['pub', 'upgrade', 'test_api']);
+    const written = fs.readFileSync(pathMod.join(testTmp, 'pubspec.yaml'), 'utf8');
+    assert.ok(written.includes('dio: ^5.9.0'), 'the hosted constraint is raised in place');
+    assert.ok(written.includes('flutter_lints: ^6.0.0'));
+
+    // A transitive package cannot be moved by `pub upgrade <name>`
+    const refusal = await updateService.upgradeTransitivePackage(testTmp, 'test_api');
+    assert.strictEqual(refusal.success, false);
+    assert.strictEqual(refusal.refused, true);
+    assert.ok(!updateCmds.some(c => c.args[1] === 'upgrade'), 'never runs pub upgrade <transitive>');
   } finally {
     fs.rmSync(testTmp, { recursive: true, force: true });
   }

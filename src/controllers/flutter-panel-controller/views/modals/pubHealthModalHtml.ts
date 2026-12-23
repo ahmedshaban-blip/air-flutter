@@ -45,7 +45,7 @@ export function getPubHealthModalHtml(): string {
                     <i class="fas fa-circle-info"></i>
                     <div>
                         <strong>Transitive Dependencies:</strong>
-                        These are sub-dependencies pulled in by your direct packages. They are not defined directly in <code>pubspec.yaml</code>. The parent packages that depend on them are shown below (e.g. <code>via supabase_flutter</code>). Upgrading transitive dependencies via CLI might cause version conflicts.
+                        These are sub-dependencies pulled in by your direct packages. They are not defined directly in <code>pubspec.yaml</code>. The parent packages that depend on them are shown below (e.g. <code>via supabase_flutter</code>). <code>flutter pub upgrade &lt;name&gt;</code> cannot move one of these, so Pin Override writes a <code>dependency_overrides</code> entry instead, after you confirm it.
                     </div>
                 </div>
 

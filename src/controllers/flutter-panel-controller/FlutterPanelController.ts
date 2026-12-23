@@ -831,7 +831,11 @@ export class FlutterPanelController extends ADBBaseController {
               await this.pubHealthHandler.updatePackages(message.packages);
               break;
             case 'upgradeTransitivePubPackage':
-              await this.pubHealthHandler.upgradeTransitivePackage(message.packageName);
+              await this.pubHealthHandler.upgradeTransitivePackage(
+                message.packageName,
+                typeof message.version === 'string' ? message.version : undefined,
+                message.confirmedOverride === true
+              );
               break;
             case 'disconnectDevice':
               console.log('❌ FlutterPanelController: Disconnecting device...')

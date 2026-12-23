@@ -1,6 +1,16 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  applyTextEdits,
+  assertValidPackageName,
+  assertValidVersion,
+  parseLockVersions,
+  planConstraintUpdates,
+  withDependencyOverride
+} from './pubspecEditor';
+
+export * from './pubspecEditor';
 
 export interface PubPackageVersion {
   version: string;
@@ -20,6 +30,7 @@ export interface PubHealthItem {
   kind: 'direct' | 'dev' | 'transitive';
   currentVersion: string;
   upgradableVersion: string;
+  resolvableVersion: string;
   latestVersion: string;
   status: 'up_to_date' | 'upgradable' | 'major_update';
   parentPackages?: string[];
@@ -55,32 +66,108 @@ export class PubspecSyntaxError extends Error {
   }
 }
 
-export class PubHealthService {
-  constructor(
-    private readonly runProcess: (
-      executable: string,
-      args: string[],
-      cwd: string,
-      timeout?: number
-    ) => Promise<{ stdout: string; stderr: string; errorMessage?: string }> = PubHealthService.executeProcess
-  ) {}
+export interface PubProcessResult {
+  stdout: string;
+  stderr: string;
+  errorMessage?: string;
+  /** The process exit code. 0 means success; anything else means pub failed. */
+  exitCode?: number | null;
+}
 
+export type PubProcessRunner = (
+  executable: string,
+  args: string[],
+  cwd: string,
+  timeout?: number
+) => Promise<PubProcessResult>;
+
+export interface PubUpdateRequest {
+  name: string;
+  version: string;
+  isDev?: boolean;
+}
+
+export interface PubUpdateResult {
+  success: boolean;
+  output: string;
+  /** Packages whose constraint was rewritten and whose lock entry moved. */
+  updated: Array<{ name: string; from: string; to: string; lockedFrom: string; lockedTo: string }>;
+  /** Packages whose constraint was rewritten but whose resolved version did not move. */
+  unchanged: Array<{ name: string; reason: string }>;
+  /** Packages that were not touched, and why. */
+  refused: Array<{ name: string; reason: string }>;
+}
+
+export interface TransitiveUpgradeOptions {
+  /** The version to pin through dependency_overrides. Required to act at all. */
+  targetVersion?: string;
+  /** The user must have confirmed the override explicitly; nothing happens without it. */
+  confirmOverride?: boolean;
+}
+
+export interface TransitiveUpgradeResult {
+  success: boolean;
+  refused: boolean;
+  output: string;
+  lockedFrom?: string;
+  lockedTo?: string;
+}
+
+export class PubHealthService {
+  constructor(private readonly runProcess: PubProcessRunner = PubHealthService.executeProcess) {}
+
+  /**
+   * Runs pub without a shell. Arguments are passed as a vector, so nothing a
+   * webview sends can become a second command.
+   */
   public static async executeProcess(
     executable: string,
     args: string[],
     cwd: string,
     timeout = 35000
-  ): Promise<{ stdout: string; stderr: string; errorMessage?: string }> {
-    const fullCmd = `${executable} ${args.join(' ')}`;
+  ): Promise<PubProcessResult> {
     return new Promise(resolve => {
-      exec(fullCmd, { cwd, timeout, windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
-        resolve({
-          stdout: stdout || '',
-          stderr: stderr || '',
-          errorMessage: error ? error.message : undefined
-        });
-      });
+      execFile(
+        executable,
+        args,
+        { cwd, timeout, windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
+        (error, stdout, stderr) => {
+          const exitCode = error
+            ? typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
+              ? ((error as unknown as { code: number }).code)
+              : 1
+            : 0;
+          resolve({
+            stdout: stdout || '',
+            stderr: stderr || '',
+            errorMessage: error ? error.message : undefined,
+            exitCode
+          });
+        }
+      );
     });
+  }
+
+  /**
+   * pub writes failures to stdout as often as to stderr, so the exit code is
+   * the only reliable signal. Output alone is never treated as success.
+   */
+  public static isFailure(res: PubProcessResult): boolean {
+    if (typeof res.exitCode === 'number') return res.exitCode !== 0;
+    if (res.exitCode === null) return true;
+    return Boolean(res.errorMessage);
+  }
+
+  /** pub's own words about a failure, with the shell-level noise dropped. */
+  public static describeFailure(res: PubProcessResult): string {
+    const fromStreams = [res.stderr, res.stdout]
+      .map(stream => (stream || '').trim())
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    if (fromStreams) return fromStreams;
+    if (res.errorMessage) return res.errorMessage;
+    return `pub exited with code ${String(res.exitCode)} and said nothing.`;
   }
 
   public async checkHealth(projectPath: string): Promise<PubHealthSummary> {
@@ -90,8 +177,8 @@ export class PubHealthService {
     }
 
     const res = await this.runProcess('flutter', ['pub', 'outdated', '--json'], projectPath, 45000);
-    if (!res.stdout && (res.errorMessage || res.stderr)) {
-      const fullError = `${res.stderr || ''}\n${res.errorMessage || ''}`.trim();
+    if (PubHealthService.isFailure(res)) {
+      const fullError = PubHealthService.describeFailure(res);
       const diagnostics = PubHealthService.parsePubspecError(fullError, projectPath);
       if (diagnostics) {
         throw new PubspecSyntaxError(
@@ -99,13 +186,13 @@ export class PubHealthService {
           diagnostics
         );
       }
-      throw new Error(`flutter pub outdated failed: ${res.errorMessage || res.stderr}`);
+      throw new Error(`flutter pub outdated failed: ${fullError}`);
     }
 
     let parentMap: Map<string, string[]> | undefined;
     try {
       const depsRes = await this.runProcess('flutter', ['pub', 'deps', '--json'], projectPath, 25000);
-      if (depsRes.stdout) {
+      if (!PubHealthService.isFailure(depsRes) && depsRes.stdout) {
         parentMap = PubHealthService.parsePubDepsJson(depsRes.stdout);
       }
     } catch {
@@ -115,60 +202,190 @@ export class PubHealthService {
     return PubHealthService.parsePubOutdatedJson(res.stdout, parentMap);
   }
 
+  /**
+   * Raises the version constraint of the named packages in place.
+   *
+   * Nothing is added, no path/git/sdk dependency is rewritten into a hosted
+   * one, and success is only reported for a package whose pubspec.lock entry
+   * actually moved.
+   */
   public async updatePackages(
     projectPath: string,
-    packagesToUpdate: Array<{ name: string; version: string; isDev?: boolean }>
-  ): Promise<{ success: boolean; output: string }> {
+    packagesToUpdate: PubUpdateRequest[]
+  ): Promise<PubUpdateResult> {
     if (!projectPath || !fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
       throw new Error('Invalid project path: missing pubspec.yaml');
     }
     if (!packagesToUpdate || packagesToUpdate.length === 0) {
-      return { success: true, output: 'No packages selected for update.' };
+      return { success: false, output: 'No packages selected for update.', updated: [], unchanged: [], refused: [] };
     }
 
-    const directPkgs = packagesToUpdate.filter(p => !p.isDev);
-    const devPkgs = packagesToUpdate.filter(p => p.isDev);
+    const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+    const lockPath = path.join(projectPath, 'pubspec.lock');
+    const original = fs.readFileSync(pubspecPath, 'utf8');
+    const lockBefore = fs.existsSync(lockPath)
+      ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
+      : new Map<string, string>();
+
+    const direct = packagesToUpdate.filter(p => !p.isDev);
+    const dev = packagesToUpdate.filter(p => p.isDev);
+    const refused: Array<{ name: string; reason: string }> = [];
+    const updated: PubUpdateResult['updated'] = [];
+    const unchanged: Array<{ name: string; reason: string }> = [];
     const outputs: string[] = [];
 
-    if (directPkgs.length > 0) {
-      const args = ['pub', 'add', ...directPkgs.map(p => `${p.name}:^${p.version.replace(/^\^/, '')}`)];
-      const res = await this.runProcess('flutter', args, projectPath, 60000);
-      outputs.push(res.stdout || res.stderr || res.errorMessage || '');
-      if (res.errorMessage && !res.stdout) {
-        throw new Error(`Failed to update dependencies: ${res.errorMessage || res.stderr}`);
-      }
+    const directPlan = planConstraintUpdates(original, direct);
+    const devPlan = planConstraintUpdates(original, dev);
+    refused.push(...directPlan.refused, ...devPlan.refused);
+
+    const planned = [...directPlan.updated, ...devPlan.updated];
+    if (planned.length === 0) {
+      return {
+        success: false,
+        output: refused.map(entry => `${entry.name}: ${entry.reason}`).join('\n'),
+        updated: [],
+        unchanged: [],
+        refused
+      };
     }
 
-    if (devPkgs.length > 0) {
-      const args = ['pub', 'add', '--dev', ...devPkgs.map(p => `${p.name}:^${p.version.replace(/^\^/, '')}`)];
-      const res = await this.runProcess('flutter', args, projectPath, 60000);
-      outputs.push(res.stdout || res.stderr || res.errorMessage || '');
-      if (res.errorMessage && !res.stdout) {
-        throw new Error(`Failed to update dev_dependencies: ${res.errorMessage || res.stderr}`);
+    let current = original;
+    try {
+      if (directPlan.edits.length > 0) {
+        current = applyTextEdits(original, directPlan.edits);
+        fs.writeFileSync(pubspecPath, current, 'utf8');
+        outputs.push(await this.resolve(projectPath));
       }
+      if (devPlan.edits.length > 0) {
+        current = applyTextEdits(current, devPlan.edits);
+        fs.writeFileSync(pubspecPath, current, 'utf8');
+        outputs.push(await this.resolve(projectPath));
+      }
+    } catch (error) {
+      fs.writeFileSync(pubspecPath, original, 'utf8');
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `${reason}\n\npubspec.yaml was restored to its previous contents; no dependency was changed.`
+      );
+    }
+
+    const lockAfter = fs.existsSync(lockPath)
+      ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
+      : new Map<string, string>();
+
+    for (const change of planned) {
+      const lockedFrom = lockBefore.get(change.name) || 'not locked';
+      const lockedTo = lockAfter.get(change.name) || 'not locked';
+      if (lockBefore.size > 0 && lockAfter.size > 0 && lockedFrom === lockedTo) {
+        unchanged.push({
+          name: change.name,
+          reason: `the constraint is now ${change.to}, but pubspec.lock still resolves ${change.name} to ${lockedTo}.`
+        });
+        continue;
+      }
+      updated.push({ ...change, lockedFrom, lockedTo });
     }
 
     return {
-      success: true,
-      output: outputs.join('\n')
+      success: updated.length > 0,
+      output: outputs.join('\n').trim(),
+      updated,
+      unchanged,
+      refused
     };
   }
 
+  /**
+   * Moves a transitive dependency.
+   *
+   * `flutter pub upgrade <name>` cannot do this: pub only upgrades what the
+   * pubspec allows, and a transitive package has no constraint here. The two
+   * honest routes are raising the parent's constraint (which this tool cannot
+   * pick for you) or a dependency_override, which is only written after an
+   * explicit confirmation and is only reported once pubspec.lock moved.
+   */
   public async upgradeTransitivePackage(
     projectPath: string,
-    packageName: string
-  ): Promise<{ success: boolean; output: string }> {
+    packageName: string,
+    options: TransitiveUpgradeOptions = {}
+  ): Promise<TransitiveUpgradeResult> {
     if (!projectPath || !fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
       throw new Error('Invalid project path: missing pubspec.yaml');
     }
-    const res = await this.runProcess('flutter', ['pub', 'upgrade', packageName], projectPath, 60000);
-    if (res.errorMessage && !res.stdout) {
-      throw new Error(`Failed to upgrade ${packageName}: ${res.errorMessage || res.stderr}`);
+    const name = assertValidPackageName(packageName);
+
+    if (!options.confirmOverride || !options.targetVersion) {
+      return {
+        success: false,
+        refused: true,
+        output:
+          `"${name}" is a transitive dependency, so "flutter pub upgrade ${name}" cannot move it: pub only upgrades versions the pubspec allows, and a transitive package has no constraint of its own.\n\n` +
+          `To move it, either raise the constraint of the package that depends on it, or write a dependency_override that pins "${name}" and confirm that override explicitly.`
+      };
     }
-    return {
-      success: true,
-      output: res.stdout || res.stderr || ''
-    };
+
+    const version = assertValidVersion(options.targetVersion, name);
+    const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+    const lockPath = path.join(projectPath, 'pubspec.lock');
+    const original = fs.readFileSync(pubspecPath, 'utf8');
+    const lockBefore = fs.existsSync(lockPath)
+      ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
+      : new Map<string, string>();
+    const lockedFrom = lockBefore.get(name) || 'not locked';
+
+    let next: string;
+    try {
+      next = withDependencyOverride(original, name, version);
+    } catch (error) {
+      return {
+        success: false,
+        refused: true,
+        output: error instanceof Error ? error.message : String(error),
+        lockedFrom
+      };
+    }
+
+    fs.writeFileSync(pubspecPath, next, 'utf8');
+    try {
+      const resolved = await this.resolve(projectPath);
+      const lockAfter = fs.existsSync(lockPath)
+        ? parseLockVersions(fs.readFileSync(lockPath, 'utf8'))
+        : new Map<string, string>();
+      const lockedTo = lockAfter.get(name) || 'not locked';
+
+      if (lockBefore.size > 0 && lockedTo === lockedFrom) {
+        fs.writeFileSync(pubspecPath, original, 'utf8');
+        return {
+          success: false,
+          refused: false,
+          output:
+            `The dependency_override was written, but pubspec.lock still resolves ${name} to ${lockedTo}, so nothing changed.\n\n` +
+            `pubspec.yaml was restored.\n\n${resolved}`,
+          lockedFrom,
+          lockedTo
+        };
+      }
+
+      return {
+        success: true,
+        refused: false,
+        output: `Pinned ${name} to ^${version} through dependency_overrides.\n\n${resolved}`,
+        lockedFrom,
+        lockedTo
+      };
+    } catch (error) {
+      fs.writeFileSync(pubspecPath, original, 'utf8');
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`${reason}\n\npubspec.yaml was restored; the dependency_override was removed.`);
+    }
+  }
+
+  private async resolve(projectPath: string): Promise<string> {
+    const res = await this.runProcess('flutter', ['pub', 'get'], projectPath, 90000);
+    if (PubHealthService.isFailure(res)) {
+      throw new Error(`flutter pub get failed: ${PubHealthService.describeFailure(res)}`);
+    }
+    return (res.stdout || res.stderr || '').trim();
   }
 
   public static extractPubspecSnippet(filePath?: string, errorLine?: number): string | undefined {
@@ -245,16 +462,9 @@ export class PubHealthService {
     const parentMap = new Map<string, string[]>();
     if (!raw) return parentMap;
 
-    let parsed: { packages?: Array<{ name: string; kind?: string; dependencies?: string[] }> } = {};
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      const jsonStart = raw.indexOf('{');
-      const jsonEnd = raw.lastIndexOf('}');
-      if (jsonStart !== -1 && jsonEnd > jsonStart) {
-        parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1));
-      }
-    }
+    const parsed = PubHealthService.extractJson(raw) as {
+      packages?: Array<{ name: string; kind?: string; dependencies?: string[] }>;
+    };
 
     const packages = Array.isArray(parsed.packages) ? parsed.packages : [];
     for (const pkg of packages) {
@@ -278,21 +488,17 @@ export class PubHealthService {
     return parentMap;
   }
 
+  /**
+   * Reads `pub outdated --json`.
+   *
+   * Throws when there is no JSON to read: an empty summary would otherwise
+   * present an unreadable result as "0 packages, everything up to date".
+   */
   public static parsePubOutdatedJson(
     raw: string,
     parentMap?: Map<string, string[]> | Record<string, string[]>
   ): PubHealthSummary {
-    let parsed: { packages?: RawPubPackage[] } = {};
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      // Find JSON block if there's leading noise
-      const jsonStart = raw.indexOf('{');
-      const jsonEnd = raw.lastIndexOf('}');
-      if (jsonStart !== -1 && jsonEnd > jsonStart) {
-        parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1));
-      }
-    }
+    const parsed = PubHealthService.extractJson(raw) as { packages?: RawPubPackage[] };
 
     const rawPackages = Array.isArray(parsed.packages) ? parsed.packages : [];
     const packages: PubHealthItem[] = [];
@@ -304,6 +510,7 @@ export class PubHealthService {
     for (const pkg of rawPackages) {
       const current = pkg.current?.version || 'none';
       const upgradable = pkg.upgradable?.version || current;
+      const resolvable = pkg.resolvable?.version || upgradable;
       const latest = pkg.latest?.version || upgradable;
 
       let status: PubHealthItem['status'] = 'up_to_date';
@@ -333,6 +540,7 @@ export class PubHealthService {
         kind: pkg.kind || 'direct',
         currentVersion: current,
         upgradableVersion: upgradable,
+        resolvableVersion: resolvable,
         latestVersion: latest,
         status,
         parentPackages
@@ -348,5 +556,25 @@ export class PubHealthService {
       checkedAt: new Date().toISOString()
     };
   }
-}
 
+  private static extractJson(raw: string): Record<string, unknown> {
+    const text = (raw || '').trim();
+    if (!text) {
+      throw new Error('flutter pub produced no output, so the dependency report could not be read.');
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      const start = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        try {
+          return JSON.parse(text.slice(start, end + 1));
+        } catch {
+          // fall through to the error below
+        }
+      }
+      throw new Error(`flutter pub did not return JSON: ${text.slice(0, 400)}`);
+    }
+  }
+}

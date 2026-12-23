@@ -247,7 +247,7 @@ window.AirFlutterPubHealthModule = class AirFlutterPubHealthModule {
             let actionHtml = '';
             if (pkg.kind === 'transitive') {
                 if (pkg.status !== 'up_to_date') {
-                    actionHtml = `<button class="btn btn-sm btn-quiet pub-btn-action-transitive" data-pkg="${pkg.name}" type="button" title="Upgrade via flutter pub upgrade ${pkg.name}"><i class="fas fa-terminal"></i> Upgrade CLI</button>`;
+                    actionHtml = `<button class="btn btn-sm btn-quiet pub-btn-action-transitive" data-pkg="${pkg.name}" type="button" title="Pin ${pkg.name} with a dependency_overrides entry"><i class="fas fa-thumbtack"></i> Pin Override</button>`;
                 } else {
                     actionHtml = `<span class="pub-no-action"><i class="fas fa-check"></i> Latest</span>`;
                 }
@@ -320,16 +320,21 @@ window.AirFlutterPubHealthModule = class AirFlutterPubHealthModule {
                 );
             });
 
-            // Attach transitive CLI upgrade handler
+            // Attach transitive override handler
             const transBtn = tr.querySelector('.pub-btn-action-transitive');
             transBtn?.addEventListener('click', () => {
                 const parents = pkg.parentPackages?.length ? pkg.parentPackages.join(', ') : 'parent dependencies';
+                const targetVersion = pkg.resolvableVersion || pkg.latestVersion;
                 this.showConfirmModal(
-                    'Transitive Package Upgrade Warning',
-                    `"${pkg.name}" is a transitive dependency used by: ${parents}. Upgrading it directly via "flutter pub upgrade" might create version incompatibilities with its parent packages.`,
-                    [{ name: pkg.name, current: pkg.currentVersion, target: pkg.upgradableVersion || pkg.latestVersion, isTransitive: true }],
+                    'Pin a Transitive Dependency',
+                    `"${pkg.name}" is a transitive dependency used by: ${parents}. "flutter pub upgrade ${pkg.name}" cannot move it, because pub only upgrades versions the pubspec allows and this package has no constraint of its own. Confirming writes a dependency_overrides entry pinning "${pkg.name}" to ^${targetVersion} in pubspec.yaml, then runs flutter pub get. Remove that entry when the parent package allows the newer version.`,
+                    [{ name: pkg.name, current: pkg.currentVersion, target: targetVersion, isTransitive: true }],
                     () => {
-                        this.sendMessage('upgradeTransitivePubPackage', { packageName: pkg.name });
+                        this.sendMessage('upgradeTransitivePubPackage', {
+                            packageName: pkg.name,
+                            version: targetVersion,
+                            confirmedOverride: true
+                        });
                     }
                 );
             });
