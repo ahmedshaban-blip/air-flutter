@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { FlavorManager } from '../../../domain/flavor-manager';
+import { buildFlavorCommand, FlavorManager, FlavorSetupResult, formatBatchSummary, runBatchFlavors } from '../../../domain/flavor-manager';
 import { WorkflowGenerator } from '../../../domain/workflow-generator';
 import { PanelHandlerContext } from './panelCompatHandler';
 import { runVisibleTask } from '../../../infra/vscode/run-visible-task';
@@ -68,8 +68,13 @@ export class PanelFlavorHandler {
     try {
       this.ctx.postStatus('🪄 Setting up Flutter flavors...', 'info');
       const result = await FlavorManager.setupFlavors(targetPath, flavors || ['dev', 'staging', 'prod']);
-      this.ctx.postStatus(`✅ Flavors configured! Created ${result.createdFiles.length} entrypoints.`, 'success');
-      vscode.window.showInformationMessage(`✅ Flavors configured successfully! (${result.createdFiles.join(', ')})`);
+      const summary = describeSetup(result);
+      this.ctx.postStatus(summary.text, summary.type);
+      if (summary.type === 'success') {
+        vscode.window.showInformationMessage(summary.text);
+      } else {
+        vscode.window.showWarningMessage(summary.text);
+      }
       await this.handleDetectFlavors(targetPath);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -79,31 +84,35 @@ export class PanelFlavorHandler {
   }
 
   public async handleRunFlavor(projectPath?: string, flavor?: string, target?: string): Promise<void> {
-    if (!flavor) {
-      this.ctx.showErrorMessage('No flavor selected to run.');
+    const targetPath = projectPath || this.ctx.getInitialProjectPath();
+    let command: string;
+    try {
+      command = buildFlavorCommand('run', flavor ?? '', target);
+    } catch (error) {
+      this.ctx.showErrorMessage(error instanceof Error ? error.message : String(error));
       return;
     }
-    const targetPath = projectPath || this.ctx.getInitialProjectPath();
-    const targetArg = target ? ` -t ${target}` : '';
-    this.ctx.postStatus(`▶️ Running flavor "${flavor}" in terminal...`, 'info');
-    try {
-      await runVisibleTask(`Run ${flavor}`, `flutter run --flavor ${flavor}${targetArg}`, targetPath);
-      this.ctx.postStatus(`✅ Flavor "${flavor}" finished.`, 'success');
-    } catch (error) {
-      this.reportTaskError(`Running flavor "${flavor}" failed`, error);
-    }
+    this.ctx.postStatus(`▶️ Starting "${command}" in the terminal. The app keeps running until you stop it there.`, 'info');
+    // `flutter run` only exits when the app stops, so its completion says
+    // nothing about whether the app launched. Report the end, never a launch.
+    void runVisibleTask(`Run ${flavor}`, command, targetPath).then(
+      () => this.ctx.postStatus(`ℹ️ Flutter run for "${flavor}" ended.`, 'info'),
+      error => this.reportTaskError(`Running flavor "${flavor}" failed`, error)
+    );
   }
 
   public async handleBuildFlavorApk(projectPath?: string, flavor?: string, target?: string): Promise<void> {
-    if (!flavor) {
-      this.ctx.showErrorMessage('No flavor selected to build.');
+    const targetPath = projectPath || this.ctx.getInitialProjectPath();
+    let command: string;
+    try {
+      command = buildFlavorCommand('buildApk', flavor ?? '', target);
+    } catch (error) {
+      this.ctx.showErrorMessage(error instanceof Error ? error.message : String(error));
       return;
     }
-    const targetPath = projectPath || this.ctx.getInitialProjectPath();
-    const targetArg = target ? ` -t ${target}` : '';
-    this.ctx.postStatus(`🚀 Building APK for flavor "${flavor}" in terminal...`, 'info');
+    this.ctx.postStatus(`🚀 Building ${command}`, 'info');
     try {
-      await runVisibleTask(`Build APK - ${flavor}`, `flutter build apk --flavor ${flavor}${targetArg}`, targetPath);
+      await runVisibleTask(`Build APK - ${flavor}`, command, targetPath);
       this.ctx.postStatus(`✅ APK build for "${flavor}" completed.`, 'success');
       await this.handleDetectFlavors(targetPath);
     } catch (error) {
@@ -117,16 +126,39 @@ export class PanelFlavorHandler {
       return;
     }
     const targetPath = projectPath || this.ctx.getInitialProjectPath();
+    const entrypoints = await this.entrypointsByFlavor(targetPath);
     this.ctx.postStatus(`🚀 Batch building ${flavors.length} flavors in terminal...`, 'info');
-    try {
-      for (const flavor of flavors) {
-        await runVisibleTask(`Build APK - ${flavor}`, `flutter build apk --flavor ${flavor}`, targetPath);
+
+    const result = await runBatchFlavors(flavors, async flavor => {
+      const command = buildFlavorCommand('buildApk', flavor, entrypoints.get(flavor));
+      try {
+        await runVisibleTask(`Build APK - ${flavor}`, command, targetPath);
+        this.ctx.postStatus(`✅ "${flavor}" built.`, 'success');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.ctx.postStatus(`❌ "${flavor}" failed: ${message}`, 'error');
+        throw error;
       }
-      this.ctx.postStatus(`✅ Built ${flavors.length} flavor APKs.`, 'success');
+    });
+
+    const summary = formatBatchSummary(flavors.length, result);
+    this.ctx.postStatus(result.failed.length > 0 ? `⚠️ ${summary}` : `✅ ${summary}`, result.failed.length > 0 ? 'error' : 'success');
+    if (result.failed.length > 0) {
+      this.ctx.showErrorMessage(summary);
+    } else {
       await this.handleDetectFlavors(targetPath);
-    } catch (error) {
-      this.reportTaskError('Batch flavor build failed', error);
     }
+  }
+
+  private async entrypointsByFlavor(projectPath: string | undefined): Promise<Map<string, string | undefined>> {
+    const entrypoints = new Map<string, string | undefined>();
+    try {
+      const detected = await FlavorManager.detectFlavors(projectPath || '');
+      for (const flavor of detected.flavors) entrypoints.set(flavor.name, flavor.entrypoint);
+    } catch {
+      // Detection is an optimisation here: without it the builds simply skip -t.
+    }
+    return entrypoints;
   }
 
   private reportTaskError(prefix: string, error: unknown): void {
@@ -134,4 +166,25 @@ export class PanelFlavorHandler {
     this.ctx.showErrorMessage(`${prefix}: ${message}`);
     this.ctx.postStatus(`❌ ${prefix}: ${message}`, 'error');
   }
+}
+
+function describeSetup(result: FlavorSetupResult): { text: string; type: 'success' | 'warning' } {
+  const parts: string[] = [];
+  if (result.gradleModified) {
+    parts.push(`${result.addedFlavors.join(', ')} added inside the android { } block`);
+  } else {
+    parts.push('the Gradle file was left untouched');
+  }
+  if (result.createdFiles.length > 0) {
+    parts.push(`entrypoints created: ${result.createdFiles.join(', ')}`);
+  }
+  if (result.skippedEntrypoints.length > 0) {
+    const skipped = result.skippedEntrypoints.map(entry => entry.flavor).join(', ');
+    parts.push(`no entrypoint for ${skipped} because ${result.skippedEntrypoints[0].reason}`);
+  }
+  parts.push(...result.warnings);
+
+  const text = `Flavors setup: ${parts.join('; ')}.`;
+  const warning = !result.gradleModified || result.skippedEntrypoints.length > 0 || result.warnings.length > 0;
+  return { text, type: warning ? 'warning' : 'success' };
 }

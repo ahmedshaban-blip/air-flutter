@@ -117,10 +117,15 @@ window.AirFlutterFlavorsModule = class AirFlutterFlavorsModule {
             container.innerHTML = '';
             emptyState.hidden = false;
             actionsRow.hidden = true;
+            const emptyText = emptyState.querySelector('p');
+            if (emptyText) {
+                emptyText.textContent = data?.error || 'This project does not have productFlavors defined in android/app/build.gradle.';
+            }
             const setupBtn = document.getElementById('setupFlavorsBtn');
             if (setupBtn) {
                 setupBtn.disabled = false;
                 setupBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Setup Flavors (dev, staging, prod)';
+                setupBtn.hidden = Boolean(data?.dynamic);
             }
         } else {
             emptyState.hidden = true;
@@ -132,7 +137,7 @@ window.AirFlutterFlavorsModule = class AirFlutterFlavorsModule {
                         <input type="radio" name="selectedFlavorRadio" value="${this.escapeHtml(flavor.name)}" data-entrypoint="${this.escapeHtml(flavor.entrypoint || '')}" ${index === 0 ? 'checked' : ''} />
                         <span class="flavor-item-name">${this.escapeHtml(flavor.name)}</span>
                     </div>
-                    <span class="flavor-item-entry">${this.escapeHtml(flavor.entrypoint || 'lib/main.dart')}</span>
+                    <span class="flavor-item-entry">${this.escapeHtml(flavor.entrypoint || 'no entrypoint found - builds without -t')}</span>
                 </label>
             `).join('');
 
