@@ -7,20 +7,65 @@ import {
   DetectedCommentedCodeBlock
 } from '../../../domain/code-cleanup-assistant';
 import { PanelHandlerContext } from './panelCompatHandler';
+import { SerialQueue } from '../../../infra/serial-queue';
+
+/**
+ * How long a removal waits before the report is rebuilt. The analyzer is the
+ * slow half of a scan, so a burst of removals pays for it once.
+ */
+const REFRESH_AFTER_EDIT_MS = 600;
+const SCAN_LANE = 'code-cleanup-scan';
 
 export class PanelCodeCleanupHandler {
+  private readonly scans = new SerialQueue();
+  private pendingRefresh?: ReturnType<typeof setTimeout>;
+
   constructor(private readonly ctx: PanelHandlerContext) {}
 
   public async scan(): Promise<void> {
+    // A manual scan supersedes a scheduled refresh: one run, not two.
+    this.cancelPendingRefresh();
+    // Repeated clicks used to start concurrent `dart analyze` runs whose reports
+    // could land in either order, leaving the older one on screen. Every run now
+    // queues in one lane, so a later click starts after the run in flight and
+    // its report is the one that lands last.
     try {
       const projectPath = this.requireProjectPath();
-      this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupLoading', loading: true });
-      const report = await CodeCleanupAssistant.scan(projectPath, this.openDocumentOverrides(projectPath));
+      this.postCleanupLoading(true);
+      const report = await this.runScan(projectPath);
       this.ctx.getPanel()?.webview.postMessage({ command: 'codeCleanupReport', report });
       this.ctx.postStatus(`Code cleanup scan found ${this.totalFindings(report)} item(s) to review.`, 'info');
     } catch (error) {
       this.reportError('Code cleanup scan failed', error);
     }
+  }
+
+  /**
+   * The one place a scan starts. Every run goes through the same lane, so a
+   * delete's fresh safety scan waits for a scan already running instead of
+   * competing with it.
+   */
+  private runScan(projectPath: string): Promise<CodeCleanupReport> {
+    return this.scans.run(SCAN_LANE, () =>
+      CodeCleanupAssistant.scan(projectPath, this.openDocumentOverrides(projectPath))
+    );
+  }
+
+  private scheduleRefreshAfterEdit(): void {
+    this.cancelPendingRefresh();
+    const timer = setTimeout(() => {
+      this.pendingRefresh = undefined;
+      void this.scan();
+    }, REFRESH_AFTER_EDIT_MS);
+    // Do not hold the extension host open for a refresh.
+    if (typeof timer.unref === 'function') timer.unref();
+    this.pendingRefresh = timer;
+  }
+
+  private cancelPendingRefresh(): void {
+    if (!this.pendingRefresh) return;
+    clearTimeout(this.pendingRefresh);
+    this.pendingRefresh = undefined;
   }
 
   public async openTarget(
@@ -70,7 +115,7 @@ export class PanelCodeCleanupHandler {
       const msg = `Removed commented-out code block (${block.lineCount} line${block.lineCount === 1 ? '' : 's'}) in ${relativeFile}. Press Ctrl+Z to undo.`;
       this.ctx.postStatus(msg, 'success');
       this.ctx.showSuccessMessage(msg);
-      await this.scan();
+      this.scheduleRefreshAfterEdit();
     } catch (error) {
       this.reportError('Could not remove commented-out code block', error);
     }
@@ -115,7 +160,7 @@ export class PanelCodeCleanupHandler {
       const msg = `Uncommented ${block.lineCount} line${block.lineCount === 1 ? '' : 's'} in ${relativeFile}. Press Ctrl+Z to undo.`;
       this.ctx.postStatus(msg, 'success');
       this.ctx.showSuccessMessage(msg);
-      await this.scan();
+      this.scheduleRefreshAfterEdit();
     } catch (error) {
       this.reportError('Could not uncomment code block', error);
     }
@@ -182,7 +227,7 @@ export class PanelCodeCleanupHandler {
       const msg = `Removed ${blocks.length} commented-out code block(s) (${totalLines} lines cleaned across ${fileCount} file(s)).`;
       this.ctx.postStatus(msg, 'success');
       this.ctx.showSuccessMessage(msg);
-      await this.scan();
+      this.scheduleRefreshAfterEdit();
     } catch (error) {
       this.reportError('Bulk commented-code cleanup failed', error);
     }
@@ -289,13 +334,13 @@ export class PanelCodeCleanupHandler {
       // does not delay the confirmation dialog. Keeps the reachability safety gate.
       this.postCleanupLoading(true);
       const projectPath = this.requireProjectPath();
-      const freshReport = await CodeCleanupAssistant.scan(projectPath, this.openDocumentOverrides(projectPath));
+      const freshReport = await this.runScan(projectPath);
       const approved = freshReport.unusedFiles.some(file => file.file === relativeFile && file.safeToDelete);
       if (!approved) throw new Error('This file is now reachable or no longer qualifies for safe deletion.');
 
       await this.deleteToTrash(absoluteFile);
       this.ctx.postStatus(`Moved unused Dart file to the trash: ${relativeFile}`, 'success');
-      await this.scan();
+      this.scheduleRefreshAfterEdit();
     } catch (error) {
       this.postCleanupLoading(false);
       this.reportError('Could not delete Dart file', error);
@@ -326,6 +371,7 @@ export class PanelCodeCleanupHandler {
         await this.freshDeletableDartFiles(projectPath)
       );
       if (deletable.length === 0) {
+        this.postCleanupLoading(false);
         this.ctx.postStatus('No safely deletable unused Dart files remain. Nothing deleted.', 'info');
         return;
       }
@@ -355,7 +401,7 @@ export class PanelCodeCleanupHandler {
         : `Moved ${deleted.length} of ${deletable.length} unused Dart file(s) to the trash: ${deleted.join(', ')}. Failed ${failed.length}: ${failed.join('; ')}`;
       this.ctx.postStatus(message, failed.length === 0 ? 'success' : 'warning');
       this.ctx.showSuccessMessage(message);
-      await this.scan();
+      this.scheduleRefreshAfterEdit();
     } catch (error) {
       this.postCleanupLoading(false);
       this.reportError('Could not delete unused Dart files', error);
@@ -367,7 +413,7 @@ export class PanelCodeCleanupHandler {
   }
 
   private async freshDeletableDartFiles(projectPath: string): Promise<string[]> {
-    const report = await CodeCleanupAssistant.scan(projectPath, this.openDocumentOverrides(projectPath));
+    const report = await this.runScan(projectPath);
     return report.unusedFiles.filter(file => file.safeToDelete).map(file => file.file);
   }
 

@@ -52,25 +52,34 @@
             const findings = report.findings || [];
             const unusedFiles = report.unusedFiles || [];
             const unusedPackages = report.unusedPackages || [];
-            const commentedFindings = findings.filter(finding => finding.kind === 'commented-code');
-            const commentedCount = commentedFindings.length;
+            const ofKind = kind => findings.filter(finding => finding.kind === kind);
+            const deadCode = ofKind('dead-code');
+            const unusedDeclarations = ofKind('unused-declaration');
+            const ignoredResults = ofKind('ignored-result');
+            const commentedFindings = ofKind('commented-code');
             const commentedLineCount = commentedFindings.reduce((sum, f) => sum + (f.lineCount || 1), 0);
-            const analyzerCount = findings.length - commentedCount;
+            const knownKinds = ['dead-code', 'unused-declaration', 'ignored-result', 'commented-code'];
+            const otherFindings = findings.filter(finding => !knownKinds.includes(finding.kind));
+            // Only a file the scan judged safe may be offered for deletion.
+            const deletableFiles = unusedFiles.filter(file => file.safeToDelete);
+
             summary.innerHTML = `
                 <span><strong>${unusedFiles.length}</strong> unused files</span>
-                <span><strong>${analyzerCount}</strong> code findings</span>
-                <span><strong>${commentedCount}</strong> commented blocks (${commentedLineCount} lines)</span>
+                <span><strong>${deadCode.length}</strong> dead code</span>
+                <span><strong>${unusedDeclarations.length}</strong> unused declarations</span>
+                <span><strong>${ignoredResults.length}</strong> ignored results</span>
+                <span><strong>${commentedFindings.length}</strong> commented blocks (${commentedLineCount} lines)</span>
                 <span><strong>${unusedPackages.length}</strong> packages to review</span>`;
             status.textContent = report.analyzerError
                 ? `Static checks completed, but Dart Analyzer reported: ${report.analyzerError}`
                 : 'Code cleanup scan complete. Review findings before changing code.';
 
-            const bulkCommentedAction = commentedCount > 0
-                ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-commented" type="button">Remove All (${commentedCount})</button>`
+            const bulkCommentedAction = commentedFindings.length > 0
+                ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-commented" type="button">Remove All (${commentedFindings.length})</button>`
                 : '';
 
-            const bulkFilesAction = unusedFiles.length > 0
-                ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-files" type="button">Remove All (${unusedFiles.length})</button>`
+            const bulkFilesAction = deletableFiles.length > 0
+                ? `<button class="btn btn-danger cleanup-bulk-btn" data-cleanup-action="remove-all-files" type="button">Remove All (${deletableFiles.length})</button>`
                 : '';
 
             const packagesBanner = unusedPackages.length > 0
@@ -82,12 +91,34 @@
                 </div>`
                 : '';
 
+            const filesBanner = unusedFiles.length > 0
+                ? `<div class="cleanup-advisory-callout">
+                    <span class="cleanup-callout-icon">🗑️</span>
+                    <div class="cleanup-callout-text">Files here are not reachable from any <code>lib/**</code> file that declares <code>main()</code>. Deleting moves them to the OS trash, so they can be restored. Re-scan before deleting if the code changed.</div>
+                </div>`
+                : '';
+
+            const analyzerBanner = `<div class="cleanup-advisory-callout">
+                    <span class="cleanup-callout-icon">🔎</span>
+                    <div class="cleanup-callout-text">Dart Analyzer findings have no automatic fix here: open the target and change the code yourself. Air Flutter never deletes a declaration on the analyzer's word alone.</div>
+                </div>`;
+
+            const ignoredResultBanner = `<div class="cleanup-advisory-callout">
+                    <span class="cleanup-callout-icon">⚠️</span>
+                    <div class="cleanup-callout-text">These calls still run: only their return value is ignored. Keep the call; use the value, or silence the warning with <code>unawaited(...)</code> or <code>// ignore: unused_result</code>.</div>
+                </div>`;
+
             const groups = [
-                this.cleanupGroup('Unused Dart files', unusedFiles.map(file => this.unusedFileRow(file)), bulkFilesAction),
-                this.cleanupGroup('Dead code & unused declarations', findings.filter(finding => finding.kind !== 'commented-code').map(finding => this.findingRow(finding))),
+                this.cleanupGroup('Unused Dart files', unusedFiles.map(file => this.unusedFileRow(file)), bulkFilesAction, filesBanner),
+                this.cleanupGroup('Dead code', deadCode.map(finding => this.findingRow(finding)), '', analyzerBanner),
+                this.cleanupGroup('Unused declarations', unusedDeclarations.map(finding => this.findingRow(finding, this.declarationHint(finding))), '', analyzerBanner),
+                this.cleanupGroup('Ignored return values (the call still runs)', ignoredResults.map(finding => this.findingRow(finding)), '', ignoredResultBanner),
                 this.cleanupGroup('Commented-out code', commentedFindings.map(finding => this.commentedCodeRow(finding)), bulkCommentedAction),
                 this.cleanupGroup('Unused packages (review)', unusedPackages.map(pkg => this.packageRow(pkg)), '', packagesBanner)
             ];
+            if (otherFindings.length) {
+                groups.push(this.cleanupGroup('Other analyzer findings', otherFindings.map(finding => this.findingRow(finding)), ''));
+            }
             results.innerHTML = groups.join('');
         }
 
@@ -98,24 +129,33 @@
                         <span>${this.escapeHtml(title)} <em>${rows.length}</em></span>
                         ${headerAction}
                     </h3>
-                    ${bannerHtml}
+                    ${rows.length ? bannerHtml : ''}
                     <div>${rows.length ? rows.join('') : '<p class="cleanup-empty">No findings</p>'}</div>
                 </section>`;
         }
 
         unusedFileRow(file) {
+            const del = file.safeToDelete
+                ? `<button class="btn btn-danger cleanup-delete" data-cleanup-action="delete-file" data-file="${this.escapeHtml(file.file)}">Delete</button>`
+                : '';
             return this.cleanupRow(
                 file.file,
                 file.reason,
-                `<button class="btn btn-quiet cleanup-open" data-cleanup-action="open" data-file="${this.escapeHtml(file.file)}">Open</button>
-                 <button class="btn btn-danger cleanup-delete" data-cleanup-action="delete-file" data-file="${this.escapeHtml(file.file)}">Delete</button>`
+                `<button class="btn btn-quiet cleanup-open" data-cleanup-action="open" data-file="${this.escapeHtml(file.file)}">Open</button>${del}`
             );
         }
 
-        findingRow(finding) {
+        /** Text-search findings are a guess; say so instead of implying the analyzer proved it. */
+        declarationHint(finding) {
+            return finding.code === 'possibly_unused_public_function'
+                ? 'Text search only: no reference to this name appears anywhere in the project. Public API used by another package, a test, or a generated file still counts as used.'
+                : '';
+        }
+
+        findingRow(finding, hint = '') {
             return this.cleanupRow(
                 `${finding.file}:${finding.line}`,
-                finding.message,
+                hint ? `${finding.message} ${hint}` : finding.message,
                 `<button class="btn btn-quiet cleanup-open" data-cleanup-action="open" data-file="${this.escapeHtml(finding.file)}" data-line="${finding.line}" data-column="${finding.column}">Open target</button>`
             );
         }
