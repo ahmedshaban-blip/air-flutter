@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import {
   StorageInspectorService,
   StorageInspectorMode,
+  SharedPrefType,
   KNOWN_STORAGE_PRESETS
 } from '../../../domain/storage-inspector';
 import { AppStateWiper } from '../../../domain/app-state-wiper';
@@ -71,6 +72,20 @@ export class PanelStorageInspectorHandler {
       return;
     }
 
+    // Validate before the loading state: an unusable package id is one answer,
+    // not a loading state followed by an error.
+    try {
+      StorageInspectorService.validatePackageId(packageId);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      panel.webview.postMessage({
+        command: 'storageInspectorState',
+        status: 'error',
+        error: msg
+      });
+      return;
+    }
+
     try {
       panel.webview.postMessage({
         command: 'storageInspectorState',
@@ -85,6 +100,9 @@ export class PanelStorageInspectorHandler {
         status: 'success',
         result
       });
+      if (result.truncated) {
+        this.ctx.postStatus('The listing hit its entry cap and was cut short; narrow it with a preset.', 'info');
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       panel.webview.postMessage({
@@ -138,7 +156,7 @@ export class PanelStorageInspectorHandler {
     fileName: string,
     key: string,
     value: string,
-    type: 'string' | 'int' | 'long' | 'float' | 'boolean'
+    type: SharedPrefType
   ): Promise<void> {
     const panel = this.ctx.getPanel();
     const targetSerial = this.resolveSerial(serial);
@@ -148,8 +166,8 @@ export class PanelStorageInspectorHandler {
     }
 
     try {
-      await this.service.setSharedPreference(targetSerial, packageId, fileName, key, value, type);
-      this.ctx.showSuccessMessage(`Saved "${key}" in ${fileName}`);
+      const { backupPath } = await this.service.setSharedPreference(targetSerial, packageId, fileName, key, value, type);
+      this.ctx.showSuccessMessage(`Saved "${key}" in ${fileName} (backup: ${backupPath.split('/').pop()})`);
       await this.readSharedPreferences(targetSerial, packageId, fileName);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -176,8 +194,8 @@ export class PanelStorageInspectorHandler {
     }
 
     try {
-      await this.service.deleteSharedPreference(targetSerial, packageId, fileName, key);
-      this.ctx.showSuccessMessage(`Deleted "${key}" from ${fileName}`);
+      const { backupPath } = await this.service.deleteSharedPreference(targetSerial, packageId, fileName, key);
+      this.ctx.showSuccessMessage(`Deleted "${key}" from ${fileName} (backup: ${backupPath.split('/').pop()})`);
       await this.readSharedPreferences(targetSerial, packageId, fileName);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);

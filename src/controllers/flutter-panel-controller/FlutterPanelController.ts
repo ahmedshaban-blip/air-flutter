@@ -807,7 +807,7 @@ export class FlutterPanelController extends ADBBaseController {
               await this.apkSizeHandler.openModal();
               break;
             case 'analyzeApkSize':
-              this.apkSizeHandler.analyze(message.apkPath);
+              await this.apkSizeHandler.analyze(message.apkPath);
               break;
             case 'pickAndAnalyzeApk':
               await this.apkSizeHandler.pickAndAnalyze();

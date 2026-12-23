@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { JSDOM } = require('jsdom');
+const STUB_SCRIPT = '<script>window.acquireVsCodeApi = function () { return { postMessage: function (m) { if (window.__post) window.__post(m); }, getState: function(){return {};}, setState: function(){} }; };</script>';
 
 const repoRoot = process.cwd();
 const outDir = path.join(repoRoot, 'out');
@@ -33,7 +34,9 @@ html = html.replace(/<link[^>]*rel="stylesheet"[^>]*>/g, '');
 let posted = [];
 const postedFn = (m) => posted.push(m);
 // acquireVsCodeApi must exist before the inline script runs (as in VS Code).
-html = html.replace('<script>', '<script>window.acquireVsCodeApi = function () { return { postMessage: function (m) { if (window.__post) window.__post(m); }, getState: function(){return {};}, setState: function(){} }; };</script><script>');
+// The panel's inline scripts are nonced now, so the stub goes in before the
+// first script of the document rather than into a literal '<script>' string.
+html = html.replace('<head>', '<head>' + STUB_SCRIPT);
 html = html.replace('</head>', '<script>window.__postLog = [];</script></head>');
 
 const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://localhost/' });
