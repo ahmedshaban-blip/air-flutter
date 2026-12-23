@@ -30,8 +30,12 @@ const panelHtmlSource = fs.readFileSync(
 const packageJson = require(path.join(repoRoot, 'package.json'));
 
 // --- The panel's own buttons --------------------------------------------
+// The panel dispatches from data-air-action/data-air-arg since the CSP change;
+// the inline onclick form is still accepted so a half-migrated panel cannot slip
+// through with no ids found at all.
 const panelCommandIds = new Set(
-  [...panelHtmlSource.matchAll(/executeFlutterCommand\('([^']+)'\)/g)].map(match => match[1])
+  [...panelHtmlSource.matchAll(/executeFlutterCommand\('([^']+)'\)|data-air-action="executeFlutterCommand"\s+data-air-arg="([^"]+)"/g)]
+    .map(match => match[1] || match[2])
 );
 assert.ok(panelCommandIds.size >= 9, 'the panel still has its Flutter command buttons');
 for (const commandId of panelCommandIds) {

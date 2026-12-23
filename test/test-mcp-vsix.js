@@ -91,7 +91,10 @@ try {
   ok('flavors delegates too (pre-existing bug fixed)', /delegate\('openFlavorsModal'/.test(panelHtml));
   ok(
     'MCP button addresses the window bridge explicitly',
+    // Since the CSP change the button carries data-air-action instead of an inline
+    // onclick; both are the same promise, that the click reaches the bridge.
     panelHtml.includes('onclick=\"window.airFlutter.openMcpHubModal()\"')
+      || /data-air-action="openMcpHubModal"/.test(panelHtml)
   );
 
   // The bridge must be defined synchronously, not deferred to DOMContentLoaded.

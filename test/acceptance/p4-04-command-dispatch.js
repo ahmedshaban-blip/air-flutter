@@ -48,8 +48,11 @@ function webviewCommandIds() {
   roots.forEach(collect);
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
-    for (const match of text.matchAll(/executeFlutterCommand\('([^']+)'\)/g)) {
-      if (match[1] !== '${commandId}') ids.add(match[1]);
+    // Two shapes, one contract: the inline onclick form the panel used before the
+    // CSP change, and the delegated data-air-action/data-air-arg form it uses now.
+    for (const match of text.matchAll(/executeFlutterCommand\('([^']+)'\)|data-air-action="executeFlutterCommand"\s+data-air-arg="([^"]+)"/g)) {
+      const id = match[1] || match[2];
+      if (id !== '${commandId}') ids.add(id);
     }
   }
   // The palette command airFlutter.buildAppBundle forwards this id.
