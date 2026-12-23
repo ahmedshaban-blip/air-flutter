@@ -190,6 +190,15 @@ try {
     console.log('✅ LocalizationStudioService tests passed.');
 
     // 1.4 SslDoctorService tests
+    // The doctor now refuses to report success when the config is not linked
+    // into a real manifest, so the fixture needs the Android app folder the way
+    // a real Flutter project has it.
+    const androidMain = path.join(tmpDir, 'android', 'app', 'src', 'main');
+    fs.mkdirSync(androidMain, { recursive: true });
+    fs.writeFileSync(
+        path.join(androidMain, 'AndroidManifest.xml'),
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="test_app"></application>\n</manifest>\n'
+    );
     const sslService = new SslDoctorService();
     const initialSslStatus = sslService.getStatus(tmpDir);
     assert.strictEqual(initialSslStatus.hasXmlConfig, false, 'Initial xml config should not exist');
