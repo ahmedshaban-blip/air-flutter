@@ -1,4 +1,13 @@
+/**
+ * The sizes the Windows .ico carries, matching WINDOWS_ICO_SIZES in the domain.
+ * The writer tolerates a missing size; the panel still renders every one, so each
+ * entry is the studio's own artwork at that size rather than a resample.
+ */
+const WINDOWS_ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+
+
 window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
+
     /**
      * The scale each platform renders at when it follows All, relative to All's
      * own value. Desktop icons are drawn full-bleed with no mask or safe-zone
@@ -5611,7 +5620,7 @@ window.AirFlutterIconSplashModule = class AirFlutterIconSplashModule {
 
     /** Windows .ico images: one baked PNG per size Windows chooses from. */
     generateWindowsIcons() {
-        return [16, 24, 32, 48, 64, 128, 256].map(size => ({
+        return WINDOWS_ICON_SIZES.map(size => ({
             size,
             base64Png: this.bakePlatformIcon(size, 'windows', 'foreground', this.resolveIconTransform('windows'))
         }));

@@ -325,6 +325,8 @@ export function linuxIconFileName(appName: string): string {
 
 /** Writes the four platform file sets. Every path is project-relative. */
 export class NativeDesktopIconWriter {
+  /** Warnings from the last write, so a caller can surface a partial .ico. */
+  public lastWarnings: string[] = [];
   /** `windows/runner/resources/app_icon.ico`, multi-size. */
   public writeWindows(projectRoot: string, icons: SizedPng[]): string[] {
     const resources = path.join(projectRoot, ...WINDOWS_RESOURCES_DIR.split('/'));
@@ -336,14 +338,17 @@ export class NativeDesktopIconWriter {
       assertSquarePng(icon.base64Png, icon.size, `Windows ${icon.size} px icon`);
       return { size: icon.size, png: pngBuffer(icon.base64Png) };
     });
+    // A missing size is a warning, never a failure: an .ico with the sizes that
+    // did arrive is always better than no icon at all, and the size list may grow
+    // without every caller having to produce the new entry.
     const missing = WINDOWS_ICO_SIZES.filter(size => !icons.some(icon => icon.size === size));
-    if (missing.length) {
-      throw new Error(`Windows icon export is missing ${missing.join(', ')} px images.`);
-    }
     const ico = buildIco(entries);
     const destination = path.join(projectRoot, ...WINDOWS_ICON_PATH.split('/'));
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, ico);
+    this.lastWarnings = missing.length
+      ? [`The Windows .ico was written with ${entries.length} images; ${missing.join(', ')} px were not supplied.`]
+      : [];
     return [WINDOWS_ICON_PATH];
   }
 

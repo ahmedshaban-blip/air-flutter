@@ -105,6 +105,26 @@ const packageParsed = parseIco(icoPath);
 assert.deepStrictEqual(packageParsed.entries.map(entry => entry.size), EXPECTED, 'package mode: the same ten entries as native');
 console.log(`  ✓ package: ${packageParsed.count} entries — ${packageParsed.entries.map(entry => entry.size).join(', ')}`);
 
+// --- A partial set is written, never thrown away ---------------------------
+// The size list can grow without every caller producing the new entry: an .ico
+// with the sizes that arrived beats no icon at all.
+const partialProject = makeProject();
+const partialRun = new IconSplashStudioService().applyIconStudio({
+  projectRoot: partialProject,
+  mode: 'native',
+  applyAndroid: false,
+  applyIos: false,
+  applyWindows: true,
+  applyMacos: false,
+  applyWeb: false,
+  applyLinux: false,
+  backgroundColorHex: '#101820',
+  windowsIcons: windowsIcons().filter(icon => icon.size === 256)
+});
+assert.strictEqual(partialRun.ok, true, 'a payload with only the 256 px image still produces a file');
+const partialIco = parseIco(path.join(partialProject, 'windows', 'runner', 'resources', 'app_icon.ico'));
+assert.deepStrictEqual(partialIco.entries.map(entry => entry.size), [256], 'the partial file carries the one size it was given');
+
 // --- Honest failures -------------------------------------------------------
 const noIcons = service.writePackageWindowsIcon({ projectRoot: packageProject, applyWindows: true, windowsIcons: [] });
 assert.strictEqual(noIcons.ok, false, 'package mode without Windows icons reports a failure');

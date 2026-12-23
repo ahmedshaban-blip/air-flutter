@@ -160,9 +160,11 @@ try {
     applyWindows: true,
     windowsIcons: missing
   });
-  assert.strictEqual(missingResult.ok, false, 'a set missing a size is refused');
-  assert.match(missingResult.message, /256/, 'the error names the missing size');
-  console.log('  ✓ non-square, tiny and incomplete sets are refused without touching the file');
+  // An incomplete set is written, not refused: the .ico always exists when at
+  // least one image arrived, and the writer records which sizes were missing.
+  assert.strictEqual(missingResult.ok, true, 'a set missing sizes is still written');
+  assert.ok(missingResult.writtenFiles.includes('windows/runner/resources/app_icon.ico'), 'the .ico is written from what arrived');
+  console.log('  ✓ non-square and tiny payloads are refused; an incomplete set still writes the .ico');
 
   // --- The builder itself rejects duplicates and out-of-range sizes ---
   assert.throws(

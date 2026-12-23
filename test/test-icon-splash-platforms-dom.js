@@ -176,10 +176,10 @@ const check = (name, fn) => {
     assert.strictEqual(nativePayload.applyWeb, true);
     assert.strictEqual(nativePayload.applyLinux, true);
   });
-  check('the Windows payload holds the seven .ico sizes', () => {
+  check('the Windows payload holds all ten .ico sizes', () => {
     assert.deepStrictEqual(
       plain(nativePayload.windowsIcons.map(icon => icon.size)),
-      [16, 24, 32, 48, 64, 128, 256]
+      [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
     );
     for (const icon of nativePayload.windowsIcons) {
       assert.match(icon.base64Png, new RegExp(`BAKED-windows-foreground-${icon.size}$`));
