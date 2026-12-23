@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import { backupBeforeWriteSync } from '../../infra/fs-backup';
 
 export interface ArbKeyEntry {
@@ -20,52 +19,30 @@ export interface LocalizationMatrix {
   totalKeys: number;
   totalMissing: number;
   hasL10nYaml: boolean;
-  /** Files that could not be read or parsed, and why. Never dropped silently. */
-  warnings: string[];
-}
-
-export interface SaveKeyResult {
-  ok: boolean;
-  message: string;
-  /** Locales whose value was blank, so nothing was written for them. */
-  skippedLocales?: string[];
-  /** ARB files that could not be parsed and were therefore left untouched. */
-  unreadableFiles?: string[];
-}
-
-/** A translation counts as missing when it is absent or blank. */
-export function isMissingTranslation(value: unknown): boolean {
-  return value === undefined || value === null || String(value).trim() === '';
 }
 
 export class LocalizationStudioService {
-  public getArbDir(projectRoot: string): {
-    arbDir: string;
-    templateArbFile: string;
-    hasL10nYaml: boolean;
-    warnings: string[];
-  } {
+  public getArbDir(projectRoot: string): { arbDir: string; templateArbFile: string; hasL10nYaml: boolean } {
     const l10nYamlPath = path.join(projectRoot, 'l10n.yaml');
     let arbDir = path.join(projectRoot, 'lib', 'l10n');
     let templateArbFile = 'app_en.arb';
     let hasL10nYaml = false;
-    const warnings: string[] = [];
 
     if (fs.existsSync(l10nYamlPath)) {
       hasL10nYaml = true;
       try {
         const content = fs.readFileSync(l10nYamlPath, 'utf8');
-        const settings = this.parseL10nYaml(content);
-        if (settings.arbDir) {
-          arbDir = path.isAbsolute(settings.arbDir) ? settings.arbDir : path.join(projectRoot, settings.arbDir);
+        const arbDirMatch = content.match(/arb-dir:\s*([^\r\n#]+)/);
+        if (arbDirMatch && arbDirMatch[1]) {
+          arbDir = path.isAbsolute(arbDirMatch[1].trim())
+            ? arbDirMatch[1].trim()
+            : path.join(projectRoot, arbDirMatch[1].trim());
         }
-        if (settings.templateArbFile) {
-          templateArbFile = settings.templateArbFile;
+        const templateMatch = content.match(/template-arb-file:\s*([^\r\n#]+)/);
+        if (templateMatch && templateMatch[1]) {
+          templateArbFile = templateMatch[1].trim();
         }
-        warnings.push(...settings.warnings);
-      } catch (err: any) {
-        warnings.push(`l10n.yaml could not be read (${err?.message || err}); using the default lib/l10n.`);
-      }
+      } catch {}
     } else {
       // Fallback search
       const fallbackL10n = path.join(projectRoot, 'lib', 'l10n');
@@ -77,68 +54,11 @@ export class LocalizationStudioService {
       }
     }
 
-    return { arbDir, templateArbFile, hasL10nYaml, warnings };
-  }
-
-  /**
-   * Read `l10n.yaml` as YAML.
-   *
-   * The previous version matched `arb-dir:` anywhere in the text, so a
-   * commented-out line, a nested key or a mention inside another value all
-   * silently redirected the whole studio to the wrong directory.
-   */
-  public parseL10nYaml(content: string): {
-    arbDir?: string;
-    templateArbFile?: string;
-    warnings: string[];
-  } {
-    const warnings: string[] = [];
-    const result: { arbDir?: string; templateArbFile?: string; warnings: string[] } = { warnings };
-
-    let parsed: unknown;
-    try {
-      parsed = yaml.load(content);
-    } catch (err: any) {
-      warnings.push(`l10n.yaml is not valid YAML (${err?.message || err}); falling back to line-by-line keys.`);
-      return { ...this.parseL10nYamlFallback(content), warnings };
-    }
-
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const record = parsed as Record<string, unknown>;
-      const arbDir = record['arb-dir'];
-      const template = record['template-arb-file'];
-      if (typeof arbDir === 'string' && arbDir.trim()) result.arbDir = arbDir.trim();
-      if (typeof template === 'string' && template.trim()) result.templateArbFile = template.trim();
-      if (arbDir !== undefined && typeof arbDir !== 'string') {
-        warnings.push('l10n.yaml has an arb-dir that is not a path; using the default lib/l10n.');
-      }
-      return result;
-    }
-
-    return { ...this.parseL10nYamlFallback(content), warnings };
-  }
-
-  /** Anchored, comment-aware fallback for a file that is not valid YAML. */
-  private parseL10nYamlFallback(content: string): { arbDir?: string; templateArbFile?: string } {
-    const result: { arbDir?: string; templateArbFile?: string } = {};
-    const readKey = (key: string): string | undefined => {
-      const match = new RegExp(`^${key}:[ \\t]*("[^"]*"|'[^']*'|[^#\\r\\n]*)[ \\t]*(?:#.*)?$`, 'm').exec(content);
-      if (!match || !match[1]) return undefined;
-      const value = match[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-      // A value that still looks like an opening collection is the reason the
-      // YAML failed to parse; do not turn it into a path.
-      if (!value || /^[[{]/.test(value)) return undefined;
-      return value;
-    };
-    const arbDir = readKey('arb-dir');
-    const template = readKey('template-arb-file');
-    if (arbDir) result.arbDir = arbDir;
-    if (template) result.templateArbFile = template;
-    return result;
+    return { arbDir, templateArbFile, hasL10nYaml };
   }
 
   public getMatrix(projectRoot: string): LocalizationMatrix {
-    const { arbDir, templateArbFile, hasL10nYaml, warnings } = this.getArbDir(projectRoot);
+    const { arbDir, templateArbFile, hasL10nYaml } = this.getArbDir(projectRoot);
 
     if (!fs.existsSync(arbDir)) {
       return {
@@ -150,8 +70,7 @@ export class LocalizationStudioService {
         entries: [],
         totalKeys: 0,
         totalMissing: 0,
-        hasL10nYaml,
-        warnings
+        hasL10nYaml
       };
     }
 
@@ -163,19 +82,13 @@ export class LocalizationStudioService {
       try {
         const raw = fs.readFileSync(filePath, 'utf8');
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          warnings.push(`${file} does not contain a JSON object, so it was left out of the matrix.`);
-          continue;
-        }
         let localeCode = parsed['@@locale'];
         if (!localeCode) {
           const m = file.match(/_([a-zA-Z0-9_-]+)\.arb$/);
           localeCode = m ? m[1] : file.replace('.arb', '');
         }
         localesMap[localeCode] = { filePath, data: parsed };
-      } catch (err: any) {
-        warnings.push(`${file} could not be parsed as JSON (${err?.message || err}), so it was left out of the matrix.`);
-      }
+      } catch {}
     }
 
     const locales = Object.keys(localesMap).sort();
@@ -202,7 +115,7 @@ export class LocalizationStudioService {
 
       for (const locale of locales) {
         const d = localesMap[locale].data;
-        if (!isMissingTranslation(d[key])) {
+        if (d[key] !== undefined && d[key] !== null) {
           translations[locale] = String(d[key]);
         } else {
           missingInLocales.push(locale);
@@ -230,126 +143,52 @@ export class LocalizationStudioService {
       entries,
       totalKeys: entries.length,
       totalMissing,
-      hasL10nYaml,
-      warnings
+      hasL10nYaml
     };
   }
 
-  /**
-   * Save one key across the ARB files that actually have a value for it.
-   *
-   * A blank value used to be written as `""`, which the matrix then counted as
-   * translated: the key disappeared from the missing list while the app still
-   * had no translation. Blank values are now skipped and reported.
-   */
   public saveKey(
     projectRoot: string,
     key: string,
     translations: Record<string, string>,
     metadataDescription?: string
-  ): SaveKeyResult {
-    const { arbDir, templateArbFile, warnings } = this.getArbDir(projectRoot);
+  ): { ok: boolean; message: string } {
+    const { arbDir } = this.getArbDir(projectRoot);
     if (!fs.existsSync(arbDir)) {
       return { ok: false, message: 'ARB directory does not exist' };
     }
 
-    const trimmedKey = String(key ?? '').trim();
-    if (!trimmedKey) {
-      return { ok: false, message: 'A key identifier is required.' };
-    }
-
-    const provided: Record<string, string> = {};
-    const skippedLocales: string[] = [];
-    for (const [locale, value] of Object.entries(translations || {})) {
-      const text = String(value ?? '');
-      if (text.trim() === '') {
-        skippedLocales.push(locale);
-      } else {
-        provided[locale] = text;
-      }
-    }
-
-    if (Object.keys(provided).length === 0) {
-      return {
-        ok: false,
-        message: `No translation was provided for "${trimmedKey}", so nothing was written.`,
-        skippedLocales
-      };
-    }
-
-    const unreadableFiles: string[] = [];
-    const writtenLocales: string[] = [];
-
     try {
       const files = fs.readdirSync(arbDir).filter(f => f.endsWith('.arb'));
-      const parsedFiles: { file: string; filePath: string; localeCode: string; data: Record<string, any> }[] = [];
-
       for (const file of files) {
         const filePath = path.join(arbDir, file);
         let raw = '{}';
         try {
           raw = fs.readFileSync(filePath, 'utf8');
-        } catch (err: any) {
-          unreadableFiles.push(`${file} (${err?.message || err})`);
-          continue;
-        }
-        let data: Record<string, any>;
-        try {
-          data = JSON.parse(raw);
-        } catch (err: any) {
-          unreadableFiles.push(`${file} (${err?.message || err})`);
-          continue;
-        }
-        if (!data || typeof data !== 'object' || Array.isArray(data)) {
-          unreadableFiles.push(`${file} (not a JSON object)`);
-          continue;
-        }
+        } catch {}
+        const data = JSON.parse(raw);
         let localeCode = data['@@locale'];
         if (!localeCode) {
           const m = file.match(/_([a-zA-Z0-9_-]+)\.arb$/);
           localeCode = m ? m[1] : file.replace('.arb', '');
         }
-        parsedFiles.push({ file, filePath, localeCode, data });
+
+        if (translations[localeCode] !== undefined) {
+          data[key] = translations[localeCode];
+        }
+
+        if (metadataDescription && file.includes('en')) {
+          data[`@${key}`] = { description: metadataDescription };
+        }
+
+        backupBeforeWriteSync(filePath);
+        fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
       }
 
-      for (const entry of parsedFiles) {
-        if (provided[entry.localeCode] === undefined) continue;
-        entry.data[trimmedKey] = provided[entry.localeCode];
-        writtenLocales.push(entry.localeCode);
-      }
-
-      const templateEntry = parsedFiles.find(entry => templateArbFile.includes(`_${entry.localeCode}.arb`));
-      if (metadataDescription && metadataDescription.trim() && templateEntry) {
-        templateEntry.data[`@${trimmedKey}`] = { description: metadataDescription.trim() };
-      }
-
-      for (const entry of parsedFiles) {
-        if (provided[entry.localeCode] === undefined && !(metadataDescription && entry === templateEntry)) continue;
-        backupBeforeWriteSync(entry.filePath);
-        fs.writeFileSync(entry.filePath, JSON.stringify(entry.data, null, 2), 'utf8');
-      }
+      return { ok: true, message: `Saved key "${key}" across ARB files.` };
     } catch (err: any) {
-      return { ok: false, message: err.message, skippedLocales, unreadableFiles };
+      return { ok: false, message: err.message };
     }
-
-    const notes: string[] = [];
-    if (skippedLocales.length > 0) {
-      notes.push(`left blank (not written): ${skippedLocales.join(', ')}`);
-    }
-    if (unreadableFiles.length > 0) {
-      notes.push(`could not parse: ${unreadableFiles.join(', ')}`);
-    }
-    if (warnings.length > 0) {
-      notes.push(...warnings);
-    }
-
-    const base = `Saved "${trimmedKey}" for ${writtenLocales.join(', ') || 'no locale'}.`;
-    return {
-      ok: writtenLocales.length > 0 || notes.length === 0,
-      message: notes.length ? `${base} ${notes.join('; ')}.` : base,
-      skippedLocales,
-      unreadableFiles
-    };
   }
 
   public initWorkspace(projectRoot: string): { ok: boolean; message: string } {

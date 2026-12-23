@@ -136,12 +136,12 @@ setTimeout(() => {
   console.log('\n[3] The button expression resolves and delegates');
   const btn = window.document.querySelector('button[data-command="mcpHubModal"]');
   ok('button exists in the DOM', Boolean(btn));
-  // The panel runs under a Content-Security-Policy that forbids inline event
-  // handlers, so the button names its bridge method in a data attribute and
-  // one delegated listener resolves it.
-  const action = btn ? btn.getAttribute('data-air-action') : '';
-  ok('button names its bridge action', action === 'openMcpHubModal', action);
-  ok('button carries no inline handler', btn ? btn.getAttribute('onclick') === null : false);
+  const onclick = btn ? btn.getAttribute('onclick') : '';
+  ok(
+    'button onclick explicitly calls window.airFlutter.openMcpHubModal()',
+    onclick === 'window.airFlutter.openMcpHubModal()',
+    onclick
+  );
 
   if (!window.airFlutter) {
     console.error('\nCannot continue: no airFlutter bridge.');
@@ -162,8 +162,7 @@ setTimeout(() => {
   };
 
   try {
-    // This is the call the delegated listener makes for that attribute.
-    window.airFlutterRunAction('openMcpHubModal');
+    clickByExpression(onclick);
     ok('click produced no exception', errors.length === 0, errors.join('; '));
   } catch (e) {
     ok('click produced no exception', false, e.message);

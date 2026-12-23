@@ -43,8 +43,6 @@ export function getLocalizationViewHtml(): string {
                 </div>
             </div>
 
-            <div class="loc-warnings" id="locWarnings" role="status" aria-live="polite" hidden></div>
-
             <div class="ff-section loc-table-section">
                 <div class="loc-table-container" id="locTableContainer">
                     <p class="empty"><i class="fas fa-language"></i><span>Open this tab to scan ARB localization files.</span></p>

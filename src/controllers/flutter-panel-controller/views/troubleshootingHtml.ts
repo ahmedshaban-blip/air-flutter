@@ -1,16 +1,11 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { buildContentSecurityPolicy, contentSecurityPolicyMeta, createNonce } from './webviewCsp';
 
 /**
  * HTML Template for Device Setup & Troubleshooting Guide
  */
 export function getTroubleshootingContent(context: vscode.ExtensionContext, panel: vscode.WebviewPanel): string {
-  // Same policy as the main panel: this is a separate webview, so it needs its
-  // own nonce and its own meta tag.
-  const nonce = createNonce();
-  const csp = buildContentSecurityPolicy({ cspSource: panel.webview.cspSource, nonce });
   const mediaPath = path.join(context.extensionPath, 'media');
   const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
   const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
@@ -28,9 +23,8 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        ${contentSecurityPolicyMeta(csp)}
         <title>Air Flutter - Device Setup Guide</title>
-        <script nonce="${nonce}">
+        <script>
             (function () {
                 try {
                     if (localStorage.getItem('airFlutterDarkMode') === 'true') {
@@ -55,14 +49,16 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
         <link rel="preload" as="style" href="${themeUri}">
         <link href="${themeUri}" rel="stylesheet">
         <link href="${componentsUri}" rel="stylesheet">
-        <!-- Plain stylesheet links: the media="print" onload swap they used
-             before was an inline event handler, which the Content-Security-Policy
-             blocks. -->
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" media="print" onload="this.media='all'">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+        <noscript>
+            <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+            <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+            <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+        </noscript>
     </head>
     <body>
         <div class="ff-shell guide">
@@ -279,16 +275,16 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
 
             <!-- Action Buttons -->
             <div class="action-buttons">
-                <button class="btn btn-primary" data-air-action="testConnection">
+                <button class="btn btn-primary" onclick="testConnection()">
                     <i class="fas fa-wifi"></i> Test wireless connection
                 </button>
-                <button class="btn btn-quiet" data-air-action="backToPanel">
+                <button class="btn btn-quiet" onclick="backToPanel()">
                     <i class="fas fa-arrow-left"></i> Back to panel
                 </button>
             </div>
         </div>
 
-        <script nonce="${nonce}">
+        <script>
             const vscode = acquireVsCodeApi();
 
             function testConnection() {
@@ -313,20 +309,6 @@ export function getTroubleshootingContent(context: vscode.ExtensionContext, pane
                 }
             }
             
-            // Inline event handlers are forbidden by the policy, so the two
-            // buttons name their action and this listener resolves it.
-            document.addEventListener('click', event => {
-                const target = event.target;
-                const el = target && target.closest ? target.closest('[data-air-action]') : null;
-                if (!el) {
-                    return;
-                }
-                const action = el.getAttribute('data-air-action');
-                if (typeof window[action] === 'function') {
-                    window[action]();
-                }
-            });
-
             // Load dark mode preference and setup toggle
             window.addEventListener('DOMContentLoaded', () => {
                 const isDarkMode = localStorage.getItem('airFlutterDarkMode') === 'true';

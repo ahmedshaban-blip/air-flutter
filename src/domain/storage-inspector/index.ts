@@ -1,12 +1,5 @@
 import { execFile } from 'child_process';
-import {
-  SharedPrefItem,
-  SharedPrefsParseError,
-  SharedPrefType,
-  applyPrefEdit,
-  buildSharedPrefsXml,
-  parseSharedPrefsXml
-} from './sharedPrefsXml';
+import * as path from 'path';
 
 export type StorageInspectorMode = 'auto' | 'presets';
 
@@ -49,7 +42,11 @@ export interface StorageFileEntry {
   sizeBytes: number;
 }
 
-export type { SharedPrefItem, SharedPrefType };
+export interface SharedPrefItem {
+  key: string;
+  value: string;
+  type: 'string' | 'int' | 'long' | 'float' | 'boolean' | 'set';
+}
 
 export interface SqliteQueryResult {
   columns: string[];
@@ -63,125 +60,32 @@ export interface StorageInspectionResult {
   packageId: string;
   files: StorageFileEntry[];
   selectedPresets?: string[];
-  /** True when the listing hit the entry or size cap and was cut short. */
-  truncated?: boolean;
 }
-
-export interface ProcessResult {
-  stdout: string;
-  stderr: string;
-  errorMessage?: string;
-  code?: number | null;
-}
-
-export type ProcessRunner = (
-  executable: string,
-  args: string[],
-  timeout?: number,
-  stdin?: string
-) => Promise<ProcessResult>;
-
-/** A package id, as Android accepts it: dot-separated Java-ish identifiers. */
-const PACKAGE_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/;
-
-/** A SharedPreferences file name, with no path separators and no shell metacharacters. */
-const PREFS_FILE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.xml$/;
-
-/** A SQLite database file name. */
-const DATABASE_FILE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
-
-export const MAX_LISTED_ENTRIES = 2000;
-export const MAX_LISTING_BYTES = 4 * 1024 * 1024;
-const MAX_PROCESS_OUTPUT_BYTES = 8 * 1024 * 1024;
-
-/** Messages adb prints when `run-as` itself failed, rather than the command it wrapped. */
-const RUN_AS_FAILURE_PATTERN =
-  /(^|\n)\s*run-as:|is not debuggable|Unknown package|package .* (?:does not exist|not found)|Permission denied|Operation not permitted|No such file or directory/i;
 
 export class StorageInspectorService {
   constructor(
     private readonly getADBExecutable: () => Promise<string>,
-    private readonly runProcess: ProcessRunner = StorageInspectorService.executeProcess
+    private readonly runProcess: (
+      executable: string,
+      args: string[],
+      timeout?: number
+    ) => Promise<{ stdout: string; stderr: string; errorMessage?: string }> = StorageInspectorService.executeProcess
   ) {}
 
   public static async executeProcess(
     executable: string,
     args: string[],
-    timeout = 15000,
-    stdin?: string
-  ): Promise<ProcessResult> {
+    timeout = 15000
+  ): Promise<{ stdout: string; stderr: string; errorMessage?: string }> {
     return new Promise(resolve => {
-      const child = execFile(
-        executable,
-        args,
-        { timeout, windowsHide: true, maxBuffer: MAX_PROCESS_OUTPUT_BYTES },
-        (error, stdout, stderr) => {
-          resolve({
-            stdout: stdout || '',
-            stderr: stderr || '',
-            errorMessage: error ? error.message : undefined,
-            code: typeof (error as any)?.code === 'number' ? (error as any).code : error ? null : 0
-          });
-        }
-      );
-      if (stdin !== undefined && child.stdin) {
-        child.stdin.on('error', () => {
-          /* the exit status carries the failure; a closed stdin is not a new one */
+      execFile(executable, args, { timeout, windowsHide: true }, (error, stdout, stderr) => {
+        resolve({
+          stdout: stdout || '',
+          stderr: stderr || '',
+          errorMessage: error ? error.message : undefined
         });
-        child.stdin.end(stdin);
-      }
+      });
     });
-  }
-
-  public static validatePackageId(packageId: string): string {
-    const clean = String(packageId ?? '').trim();
-    if (!clean) {
-      throw new Error('A package id is required, for example com.example.app.');
-    }
-    if (clean.length > 200 || !PACKAGE_ID_PATTERN.test(clean)) {
-      throw new Error(`"${clean}" is not a valid Android package id.`);
-    }
-    return clean;
-  }
-
-  public static validatePrefsFileName(fileName: string): string {
-    const clean = String(fileName ?? '').trim();
-    if (!PREFS_FILE_PATTERN.test(clean)) {
-      throw new Error(`"${clean}" is not a valid SharedPreferences file name.`);
-    }
-    return clean;
-  }
-
-  public static validateDatabaseFileName(dbName: string): string {
-    const clean = String(dbName ?? '').trim();
-    if (!DATABASE_FILE_PATTERN.test(clean)) {
-      throw new Error(`"${clean}" is not a valid database file name.`);
-    }
-    return clean;
-  }
-
-  /**
-   * `adb shell` exits 0 even when the command inside it failed, so a run-as
-   * failure has to be read off stderr. Treating it as success is what made the
-   * inspector show an empty, healthy-looking tree for a non-debuggable app.
-   */
-  public static assertRunAsSucceeded(res: ProcessResult, action: string): void {
-    const stderr = (res.stderr || '').trim();
-    const deviceMessage = stderr || (res.errorMessage || '').trim();
-    if (res.errorMessage) {
-      throw new Error(`${action} failed: ${deviceMessage || res.errorMessage}`);
-    }
-    if (typeof res.code === 'number' && res.code !== 0) {
-      throw new Error(`${action} failed: ${deviceMessage || `exit code ${res.code}`}`);
-    }
-    if (stderr && RUN_AS_FAILURE_PATTERN.test(stderr)) {
-      throw new Error(`${action} failed: ${stderr.split(/\r?\n/).filter(Boolean).join(' ')}`);
-    }
-  }
-
-  private async runAs(serial: string, packageId: string, args: string[], timeout: number, stdin?: string): Promise<ProcessResult> {
-    const adb = await this.getADBExecutable();
-    return this.runProcess(adb, ['-s', serial, 'shell', 'run-as', packageId, ...args], timeout, stdin);
   }
 
   public async listStorageFiles(
@@ -190,22 +94,16 @@ export class StorageInspectorService {
     mode: StorageInspectorMode = 'auto',
     selectedPresetIds: string[] = []
   ): Promise<StorageInspectionResult> {
-    const cleanPkg = StorageInspectorService.validatePackageId(packageId);
-    const root = `/data/data/${cleanPkg}`;
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
 
-    const res = await this.runAs(serial, cleanPkg, ['ls', '-laR', root], 15000);
-    StorageInspectorService.assertRunAsSucceeded(res, `Listing ${root}`);
+    // Use run-as to query files inside package directory
+    const shellCmd = `cd /data/data/${cleanPkg} 2>/dev/null && ls -laR 2>/dev/null`;
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', shellCmd], 15000);
 
-    const raw = res.stdout || '';
-    if (raw.length > MAX_LISTING_BYTES) {
-      throw new Error(
-        `${root} listed more than ${Math.round(MAX_LISTING_BYTES / (1024 * 1024))} MB of entries; narrow the inspection with a preset.`
-      );
-    }
+    const files = StorageInspectorService.parseLsOutput(res.stdout);
 
-    const parsed = StorageInspectorService.parseLsOutputDetailed(raw, root, MAX_LISTED_ENTRIES);
-    const files = parsed.files;
-
+    // If presets mode, filter files based on chosen presets
     let filteredFiles = files;
     if (mode === 'presets' && selectedPresetIds.length > 0) {
       const allowedCategories = new Set<string>();
@@ -220,45 +118,21 @@ export class StorageInspectorService {
       mode,
       packageId: cleanPkg,
       files: filteredFiles,
-      selectedPresets: selectedPresetIds,
-      truncated: parsed.truncated
+      selectedPresets: selectedPresetIds
     };
   }
 
-  /** Parse `ls -laR` output into file entries. */
-  public static parseLsOutput(raw: string, rootPath?: string, maxEntries = MAX_LISTED_ENTRIES): StorageFileEntry[] {
-    return StorageInspectorService.parseLsOutputDetailed(raw, rootPath, maxEntries).files;
-  }
-
-  /**
-   * Parse `ls -laR` output, bounded: the walk stops at `maxEntries` instead of
-   * looping over whatever the device printed.
-   */
-  public static parseLsOutputDetailed(
-    raw: string,
-    rootPath?: string,
-    maxEntries = MAX_LISTED_ENTRIES
-  ): { files: StorageFileEntry[]; truncated: boolean } {
+  public static parseLsOutput(raw: string): StorageFileEntry[] {
     const lines = raw.split(/\r?\n/);
     const results: StorageFileEntry[] = [];
     let currentDir = '';
-    let truncated = false;
 
     for (const line of lines) {
-      if (results.length >= maxEntries) {
-        truncated = true;
-        break;
-      }
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('total ')) continue;
 
       if (trimmed.endsWith(':')) {
         currentDir = trimmed.slice(0, -1).replace(/^\.\/?/, '');
-        if (rootPath) {
-          const normalizedRoot = rootPath.replace(/\/+$/, '');
-          if (currentDir === normalizedRoot) currentDir = '';
-          else if (currentDir.startsWith(`${normalizedRoot}/`)) currentDir = currentDir.slice(normalizedRoot.length + 1);
-        }
         continue;
       }
 
@@ -291,7 +165,7 @@ export class StorageInspectorService {
       }
     }
 
-    return { files: results, truncated };
+    return results;
   }
 
   public static detectCategory(relativePath: string): 'shared_prefs' | 'sqlite' | 'hive_isar' | 'other' {
@@ -308,112 +182,45 @@ export class StorageInspectorService {
     return 'other';
   }
 
-  private prefsPath(packageId: string, fileName: string): string {
-    return `/data/data/${packageId}/shared_prefs/${fileName}`;
-  }
-
-  private async readFile(serial: string, packageId: string, filePath: string, timeout = 10000): Promise<string> {
-    const res = await this.runAs(serial, packageId, ['cat', filePath], timeout);
-    StorageInspectorService.assertRunAsSucceeded(res, `Reading ${filePath}`);
-    return res.stdout || '';
-  }
-
   public async readSharedPreferences(
     serial: string,
     packageId: string,
     fileName: string
   ): Promise<SharedPrefItem[]> {
-    const cleanPkg = StorageInspectorService.validatePackageId(packageId);
-    const cleanFile = StorageInspectorService.validatePrefsFileName(fileName);
-    const xml = await this.readFile(serial, cleanPkg, this.prefsPath(cleanPkg, cleanFile));
-    return StorageInspectorService.parseSharedPrefsXml(xml);
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
+    const cleanFile = fileName.replace(/[^a-zA-Z0-9_.-]/g, '');
+    const cmd = `cat "/data/data/${cleanPkg}/shared_prefs/${cleanFile}" 2>/dev/null`;
+
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', cmd], 10000);
+    if (!res.stdout && res.stderr) {
+      throw new Error(`Failed to read shared_prefs: ${res.stderr}`);
+    }
+
+    return StorageInspectorService.parseSharedPrefsXml(res.stdout);
   }
 
   public static parseSharedPrefsXml(xml: string): SharedPrefItem[] {
-    return parseSharedPrefsXml(xml);
-  }
+    const items: SharedPrefItem[] = [];
+    if (!xml) return items;
 
-  public static buildSharedPrefsXml(items: SharedPrefItem[]): string {
-    return buildSharedPrefsXml(items);
-  }
+    // Pattern match <string name="...">...</string>, <int name="..." value="..."/>, etc.
+    const tagRegex = /<(string|int|long|float|boolean)\s+name="([^"]+)"(?:\s+value="([^"]*)")?(?:>([^<]*)<\/\1>|\s*\/>)/g;
+    let match: RegExpExecArray | null;
 
-  /**
-   * Copy the file on the device before touching it. The copy is the only undo a
-   * user has for an edit made from the inspector, so a failure to make one
-   * stops the edit instead of proceeding without it.
-   */
-  private async backupPrefsFile(serial: string, packageId: string, fileName: string): Promise<string> {
-    const source = this.prefsPath(packageId, fileName);
-    const stamp = new Date()
-      .toISOString()
-      .replace(/[:.]/g, '-')
-      .replace('T', '_')
-      .slice(0, 19);
-    const backup = `${source}.airflutter-backup-${stamp}`;
-    const res = await this.runAs(serial, packageId, ['cp', source, backup], 10000);
-    StorageInspectorService.assertRunAsSucceeded(res, `Backing up ${fileName}`);
-    if ((res.stderr || '').trim()) {
-      throw new Error(`Backing up ${fileName} failed: ${(res.stderr || '').trim()}`);
-    }
-    return backup;
-  }
+    while ((match = tagRegex.exec(xml)) !== null) {
+      const type = match[1] as SharedPrefItem['type'];
+      const key = match[2];
+      const value = type === 'string' ? (match[4] ?? '') : (match[3] ?? '');
 
-  /**
-   * Write through a temporary file and verify it before replacing the original,
-   * so a transport that swallows stdin can never truncate a real prefs file.
-   */
-  private async writePrefsFile(serial: string, packageId: string, fileName: string, xml: string): Promise<void> {
-    const target = this.prefsPath(packageId, fileName);
-    const temp = `${target}.airflutter-new`;
-    const write = await this.runAs(
-      serial,
-      packageId,
-      ['sh', '-c', 'cat > "$1"', 'air-flutter-write', temp],
-      15000,
-      xml
-    );
-    StorageInspectorService.assertRunAsSucceeded(write, `Writing ${fileName}`);
-    if ((write.stderr || '').trim()) {
-      throw new Error(`Writing ${fileName} failed: ${(write.stderr || '').trim()}`);
+      items.push({
+        key,
+        value,
+        type
+      });
     }
 
-    const written = await this.readFile(serial, packageId, temp, 10000);
-    if (written !== xml) {
-      throw new Error(
-        `Writing ${fileName} did not land intact (${written.length} of ${xml.length} bytes); the original file was left untouched.`
-      );
-    }
-
-    const move = await this.runAs(serial, packageId, ['mv', temp, target], 10000);
-    StorageInspectorService.assertRunAsSucceeded(move, `Replacing ${fileName}`);
-    if ((move.stderr || '').trim()) {
-      throw new Error(`Replacing ${fileName} failed: ${(move.stderr || '').trim()}`);
-    }
-  }
-
-  /**
-   * Read, edit one element, write back. Every key the parser did not model,
-   * including `<set>` keys, is carried through byte for byte.
-   */
-  private async editPrefsFile(
-    serial: string,
-    packageId: string,
-    fileName: string,
-    edit: { key: string; value?: string; type?: SharedPrefType; delete?: boolean }
-  ): Promise<{ backupPath: string }> {
-    const cleanPkg = StorageInspectorService.validatePackageId(packageId);
-    const cleanFile = StorageInspectorService.validatePrefsFileName(fileName);
-    const xml = await this.readFile(serial, cleanPkg, this.prefsPath(cleanPkg, cleanFile));
-    if (!xml.trim()) {
-      throw new SharedPrefsParseError(
-        `${cleanFile} is empty or unreadable, so nothing was written.`
-      );
-    }
-
-    const next = applyPrefEdit(xml, edit);
-    const backupPath = await this.backupPrefsFile(serial, cleanPkg, cleanFile);
-    await this.writePrefsFile(serial, cleanPkg, cleanFile, next);
-    return { backupPath };
+    return items;
   }
 
   public async setSharedPreference(
@@ -422,9 +229,28 @@ export class StorageInspectorService {
     fileName: string,
     key: string,
     value: string,
-    type: SharedPrefType
-  ): Promise<{ backupPath: string }> {
-    return this.editPrefsFile(serial, packageId, fileName, { key, value, type });
+    type: 'string' | 'int' | 'long' | 'float' | 'boolean'
+  ): Promise<void> {
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
+    const cleanFile = fileName.replace(/[^a-zA-Z0-9_.-]/g, '');
+
+    // First read existing items
+    const items = await this.readSharedPreferences(serial, cleanPkg, cleanFile);
+    const existingIndex = items.findIndex(it => it.key === key);
+    if (existingIndex >= 0) {
+      items[existingIndex] = { key, value, type };
+    } else {
+      items.push({ key, value, type });
+    }
+
+    const xml = StorageInspectorService.buildSharedPrefsXml(items);
+    // Write back via temporary file in run-as
+    const writeCmd = `cat << 'EOF' > "/data/data/${cleanPkg}/shared_prefs/${cleanFile}"\n${xml}\nEOF`;
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', writeCmd], 10000);
+    if (res.errorMessage) {
+      throw new Error(`Failed to write SharedPreferences: ${res.errorMessage}`);
+    }
   }
 
   public async deleteSharedPreference(
@@ -432,18 +258,48 @@ export class StorageInspectorService {
     packageId: string,
     fileName: string,
     key: string
-  ): Promise<{ backupPath: string }> {
-    return this.editPrefsFile(serial, packageId, fileName, { key, delete: true });
+  ): Promise<void> {
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
+    const cleanFile = fileName.replace(/[^a-zA-Z0-9_.-]/g, '');
+
+    const items = await this.readSharedPreferences(serial, cleanPkg, cleanFile);
+    const filtered = items.filter(it => it.key !== key);
+    const xml = StorageInspectorService.buildSharedPrefsXml(filtered);
+
+    const writeCmd = `cat << 'EOF' > "/data/data/${cleanPkg}/shared_prefs/${cleanFile}"\n${xml}\nEOF`;
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', writeCmd], 10000);
+    if (res.errorMessage) {
+      throw new Error(`Failed to delete SharedPreferences key: ${res.errorMessage}`);
+    }
   }
 
-  public async listSqliteTables(serial: string, packageId: string, dbName: string): Promise<string[]> {
-    const cleanPkg = StorageInspectorService.validatePackageId(packageId);
-    const cleanDb = StorageInspectorService.validateDatabaseFileName(dbName);
-    const dbPath = `/data/data/${cleanPkg}/databases/${cleanDb}`;
+  public static buildSharedPrefsXml(items: SharedPrefItem[]): string {
+    const lines = ['<?xml version=\'1.0\' encoding=\'utf-8\' standalone=\'yes\' ?>', '<map>'];
+    for (const item of items) {
+      const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      if (item.type === 'string') {
+        lines.push(`    <string name="${escape(item.key)}">${escape(item.value)}</string>`);
+      } else {
+        lines.push(`    <${item.type} name="${escape(item.key)}" value="${escape(item.value)}" />`);
+      }
+    }
+    lines.push('</map>');
+    return lines.join('\n');
+  }
 
-    const res = await this.runAs(serial, cleanPkg, ['sqlite3', dbPath, '.tables'], 10000);
-    StorageInspectorService.assertRunAsSucceeded(res, `Listing tables in ${cleanDb}`);
-    const tables = (res.stdout || '').split(/\s+/).map(t => t.trim()).filter(Boolean);
+  public async listSqliteTables(
+    serial: string,
+    packageId: string,
+    dbName: string
+  ): Promise<string[]> {
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
+    const cleanDb = dbName.replace(/[^a-zA-Z0-9_.-]/g, '');
+    const cmd = `sqlite3 "/data/data/${cleanPkg}/databases/${cleanDb}" ".tables" 2>/dev/null`;
+
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', cmd], 10000);
+    const tables = res.stdout.split(/\s+/).map(t => t.trim()).filter(Boolean);
     return tables.filter(t => !t.startsWith('android_metadata') && !t.startsWith('sqlite_sequence'));
   }
 
@@ -453,18 +309,14 @@ export class StorageInspectorService {
     dbName: string,
     query: string
   ): Promise<SqliteQueryResult> {
-    const cleanPkg = StorageInspectorService.validatePackageId(packageId);
-    const cleanDb = StorageInspectorService.validateDatabaseFileName(dbName);
-    const dbPath = `/data/data/${cleanPkg}/databases/${cleanDb}`;
-    const sanitizedQuery = String(query ?? '').trim().replace(/;+$/, '');
-    if (!sanitizedQuery) {
-      throw new Error('A SQL query is required.');
-    }
+    const adb = await this.getADBExecutable();
+    const cleanPkg = packageId.trim();
+    const cleanDb = dbName.replace(/[^a-zA-Z0-9_.-]/g, '');
+    // Sanitize query to avoid destructive commands in read mode
+    const sanitizedQuery = query.trim().replace(/;+$/, '');
+    const cmd = `sqlite3 -header -line "/data/data/${cleanPkg}/databases/${cleanDb}" "${sanitizedQuery.replace(/"/g, '\\"')};" 2>/dev/null`;
 
-    // The query goes to sqlite3 as its own argument: no shell, so nothing in it
-    // can be interpreted by one.
-    const res = await this.runAs(serial, cleanPkg, ['sqlite3', '-header', '-line', dbPath, `${sanitizedQuery};`], 15000);
-    StorageInspectorService.assertRunAsSucceeded(res, `Querying ${cleanDb}`);
+    const res = await this.runProcess(adb, ['-s', serial, 'shell', 'run-as', cleanPkg, 'sh', '-c', cmd], 15000);
     return StorageInspectorService.parseSqliteLineOutput(res.stdout);
   }
 
@@ -500,5 +352,3 @@ export class StorageInspectorService {
     };
   }
 }
-
-export { SharedPrefsParseError, applyPrefEdit, buildSharedPrefsXml, parseSharedPrefsXml };

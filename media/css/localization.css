@@ -135,27 +135,3 @@
     font-size: 12px;
 }
 
-
-/* Files that could not be parsed, and blank values that were not written. */
-.loc-warnings {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    margin: 0 0 12px;
-    padding: 10px 14px;
-    border: 1px solid var(--warning-border, rgba(214, 158, 46, 0.45));
-    border-radius: 8px;
-    background: var(--warning-surface, rgba(214, 158, 46, 0.08));
-    color: var(--ink, #1b1b1b);
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.loc-warnings p {
-    margin: 0;
-}
-
-.loc-warnings i {
-    color: var(--warning-icon, #d69e2e);
-    margin-top: 2px;
-}

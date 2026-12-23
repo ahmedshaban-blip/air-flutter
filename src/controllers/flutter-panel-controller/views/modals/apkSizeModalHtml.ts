@@ -57,10 +57,6 @@ export function getApkSizeModalHtml(): string {
                             <span class="apk-metric-label">Uncompressed</span>
                             <strong id="apkReportUncompressedSize">&mdash;</strong>
                         </div>
-                        <div>
-                            <span class="apk-metric-label">Format</span>
-                            <strong id="apkReportLayout">&mdash;</strong>
-                        </div>
                     </div>
 
                     <!-- Category Breakdown Progress Bar -->

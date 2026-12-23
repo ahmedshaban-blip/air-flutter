@@ -31,7 +31,7 @@ assert.strictEqual(
 const panelHtmlPath = path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'panelHtml.ts');
 const panelHtmlContent = fs.readFileSync(panelHtmlPath, 'utf8');
 
-const headPreRenderCheck = /<head>[\s\S]*?<script[^>]*>[\s\S]*?localStorage\.getItem\(['"]airFlutterDarkMode['"]\)[\s\S]*?document\.documentElement\.classList\.add\(['"]dark-mode['"]\)[\s\S]*?<\/script>/i.test(panelHtmlContent);
+const headPreRenderCheck = /<head>[\s\S]*?<script>[\s\S]*?localStorage\.getItem\(['"]airFlutterDarkMode['"]\)[\s\S]*?document\.documentElement\.classList\.add\(['"]dark-mode['"]\)[\s\S]*?<\/script>/i.test(panelHtmlContent);
 assert.strictEqual(
   headPreRenderCheck,
   true,
@@ -42,7 +42,7 @@ assert.strictEqual(
 const troubleHtmlPath = path.join(__dirname, '..', 'src', 'controllers', 'flutter-panel-controller', 'views', 'troubleshootingHtml.ts');
 const troubleHtmlContent = fs.readFileSync(troubleHtmlPath, 'utf8');
 
-const troublePreRenderCheck = /<head>[\s\S]*?<script[^>]*>[\s\S]*?localStorage\.getItem\(['"]airFlutterDarkMode['"]\)[\s\S]*?document\.documentElement\.classList\.add\(['"]dark-mode['"]\)[\s\S]*?<\/script>/i.test(troubleHtmlContent);
+const troublePreRenderCheck = /<head>[\s\S]*?<script>[\s\S]*?localStorage\.getItem\(['"]airFlutterDarkMode['"]\)[\s\S]*?document\.documentElement\.classList\.add\(['"]dark-mode['"]\)[\s\S]*?<\/script>/i.test(troubleHtmlContent);
 assert.strictEqual(
   troublePreRenderCheck,
   true,

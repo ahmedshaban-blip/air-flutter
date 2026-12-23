@@ -194,20 +194,13 @@ window.AirFlutterStorageInspectorModule = class AirFlutterStorageInspectorModule
                 : file.category === 'sqlite' ? 'fa-database'
                 : 'fa-file';
 
-            // A file name comes from the device, so it is written as text: a
-            // prefs file named like markup must never run as markup here.
-            const iconEl = document.createElement('i');
-            iconEl.className = `fas ${icon}`;
-            const info = document.createElement('div');
-            info.className = 'storage-file-info';
-            const nameEl = document.createElement('strong');
-            nameEl.textContent = file.name;
-            const metaEl = document.createElement('small');
-            metaEl.textContent = `${file.relativePath} (${(file.sizeBytes / 1024).toFixed(1)} KB)`;
-            info.appendChild(nameEl);
-            info.appendChild(metaEl);
-            btn.appendChild(iconEl);
-            btn.appendChild(info);
+            btn.innerHTML = `
+                <i class="fas ${icon}"></i>
+                <div class="storage-file-info">
+                    <strong>${file.name}</strong>
+                    <small>${file.relativePath} (${(file.sizeBytes / 1024).toFixed(1)} KB)</small>
+                </div>
+            `;
             btn.addEventListener('click', () => {
                 listEl.querySelectorAll('.storage-file-item').forEach(b => b.classList.remove('is-active'));
                 btn.classList.add('is-active');
