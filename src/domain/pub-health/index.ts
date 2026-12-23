@@ -2,6 +2,11 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  FLUTTER_NOT_FOUND_MESSAGE,
+  buildFlutterInvocation,
+  resolveFlutterExecutable
+} from './flutterExecutable';
+import {
   applyTextEdits,
   assertValidPackageName,
   findDependencyEntry,
@@ -118,20 +123,36 @@ export class PubHealthService {
   constructor(private readonly runProcess: PubProcessRunner = PubHealthService.executeProcess) {}
 
   /**
-   * Runs pub without a shell. Arguments are passed as a vector, so nothing a
-   * webview sends can become a second command.
+   * Runs pub. Arguments are passed as a vector, so nothing a webview sends can
+   * become a second command, and only the Windows `.bat` shim goes through
+   * cmd.exe, because Windows cannot launch a shim any other way.
+   *
+   * `configuredFlutterPath` is `airFlutter.flutterPath`; when it is absent the
+   * SDK is looked up on PATH with the platform's own extensions, so a bare
+   * `flutter` never reaches execFile on Windows, where it would be ENOENT.
    */
   public static async executeProcess(
     executable: string,
     args: string[],
     cwd: string,
-    timeout = 35000
+    timeout = 35000,
+    configuredFlutterPath?: string
   ): Promise<PubProcessResult> {
+    const invocation = PubHealthService.flutterInvocation(executable, args, configuredFlutterPath);
+    if (!invocation) {
+      return { stdout: '', stderr: '', errorMessage: FLUTTER_NOT_FOUND_MESSAGE, exitCode: 1 };
+    }
     return new Promise(resolve => {
       execFile(
-        executable,
-        args,
-        { cwd, timeout, windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
+        invocation.command,
+        invocation.args,
+        {
+          cwd,
+          timeout,
+          windowsHide: true,
+          maxBuffer: 10 * 1024 * 1024,
+          windowsVerbatimArguments: invocation.windowsVerbatimArguments
+        },
         (error, stdout, stderr) => {
           const exitCode = error
             ? typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
@@ -147,6 +168,24 @@ export class PubHealthService {
         }
       );
     });
+  }
+
+  /**
+   * What to launch for a given executable name, or undefined when the Flutter
+   * SDK cannot be found at all. Any other executable is passed through as it
+   * is, so a caller that already resolved a path keeps full control.
+   */
+  private static flutterInvocation(
+    executable: string,
+    args: string[],
+    configuredFlutterPath?: string
+  ): { command: string; args: string[]; windowsVerbatimArguments: boolean } | undefined {
+    if (executable !== 'flutter') {
+      return { command: executable, args: [...args], windowsVerbatimArguments: false };
+    }
+    const resolved = resolveFlutterExecutable(configuredFlutterPath);
+    if (!resolved) return undefined;
+    return buildFlutterInvocation(resolved, args);
   }
 
   /**
@@ -187,6 +226,9 @@ export class PubHealthService {
           `Syntax error in pubspec.yaml: ${diagnostics.detail}`,
           diagnostics
         );
+      }
+      if (res.errorMessage === FLUTTER_NOT_FOUND_MESSAGE) {
+        throw new Error(FLUTTER_NOT_FOUND_MESSAGE);
       }
       throw new Error(`flutter pub outdated failed: ${fullError}`);
     }

@@ -5,8 +5,17 @@ import { PubHealthService, PubspecSyntaxError, PubspecDiagnostics } from '../../
 import { PanelDeviceContext } from './panelNetworkHandler';
 
 export class PanelPubHealthHandler {
-  private readonly service = new PubHealthService();
+  // `airFlutter.flutterPath` is resolved on every run, so a path the user sets
+  // (or fixes) takes effect without reopening the panel.
+  private readonly service = new PubHealthService((executable, args, cwd, timeout) =>
+    PubHealthService.executeProcess(executable, args, cwd, timeout, this.configuredFlutterPath()));
   private activeProjectPath?: string;
+
+  /** The Flutter SDK the rest of the panel already runs, when the user set one. */
+  private configuredFlutterPath(): string | undefined {
+    const configured = vscode.workspace.getConfiguration('airFlutter').get<string>('flutterPath');
+    return configured && configured.trim().length > 0 ? configured.trim() : undefined;
+  }
 
   constructor(private readonly ctx: PanelDeviceContext) {}
 
