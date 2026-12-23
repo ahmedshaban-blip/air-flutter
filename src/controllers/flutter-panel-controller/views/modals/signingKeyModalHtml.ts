@@ -120,6 +120,21 @@ export function getSigningKeyModalHtml(): string {
                     <div id="signingKeyResultView" class="signing-key-result" hidden>
                         <div class="signing-key-success-mark"><i class="fas fa-check"></i></div>
                         <div class="signing-key-result-title"><h3>Signing key created</h3><p id="signingKeyResultPath"></p></div>
+                        <p class="signing-key-setup-line" id="signingKeySetupSummary"></p>
+                        <div class="signing-key-password-recall" id="signingKeyPasswordRecall" hidden>
+                            <div class="signing-key-section-head">
+                                <h3>Save these passwords now</h3>
+                                <span>Shown until you clear them</span>
+                            </div>
+                            <p>The key cannot be recovered without them. Put both in your password manager, then press the button below.</p>
+                            <dl>
+                                <dt>Keystore password</dt>
+                                <dd><code id="signingKeyStorePasswordEcho"></code></dd>
+                                <dt>Key password</dt>
+                                <dd><code id="signingKeyAliasPasswordEcho"></code></dd>
+                            </dl>
+                            <button class="btn btn-quiet" id="clearSigningPasswordsBtn" type="button"><i class="fas fa-check"></i> I saved them, clear the passwords</button>
+                        </div>
                         <div class="signing-key-result-actions">
                             <button class="btn btn-primary" id="copySigningGuideBtn" type="button"><i class="fas fa-copy"></i> Copy complete guide</button>
                             <button class="btn btn-quiet" id="createAnotherSigningKeyBtn" type="button">Create another</button>
