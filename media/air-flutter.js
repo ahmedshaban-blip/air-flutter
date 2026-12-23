@@ -854,6 +854,11 @@ class AirFlutterWebview {
                 case 'appStateStatus':
                     this.handleAppStateStatus(message);
                     break;
+                case 'appStatePackageDetected':
+                    // Read from the project on panel open: no status line, because
+                    // nothing was chosen and nothing changed.
+                    this.renderAppStatePackage(message.packageId);
+                    break;
                 case 'appStatePackageSelected':
                     this.renderAppStatePackage(message.packageId);
                     this.setAppStateStatus(`Target package set to ${message.packageId}.`, 'done');

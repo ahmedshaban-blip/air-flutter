@@ -11,7 +11,11 @@ const assert = require('assert');
 const path = require('path');
 const {
   resolveFlutterExecutable,
+  resolveFlutter,
+  flutterNotFoundMessage,
   buildFlutterInvocation,
+  pickWhereLine,
+  flutterSdkRoot,
   isWindowsCmdShim,
   FLUTTER_NOT_FOUND_MESSAGE
 } = require('../out/domain/pub-health/flutterExecutable');
@@ -158,6 +162,109 @@ check('win32: an argument carrying a double quote is refused, not mangled', () =
 
 // --- the message the user sees --------------------------------------------
 
+// --- what `where flutter` prints on a real machine ------------------------
+
+check('win32: where flutter picks the .bat, not the extension-less script', () => {
+  // Exactly what Ahmed's machine prints, in that order.
+  const stdout = 'C:\\src\\flutter\\bin\\flutter\r\nC:\\src\\flutter\\bin\\flutter.bat\r\n';
+  assert.strictEqual(pickWhereLine(stdout, 'win32'), 'C:\\src\\flutter\\bin\\flutter.bat');
+});
+
+check('win32: a single .exe line is used as it is', () => {
+  assert.strictEqual(pickWhereLine('C:\\tools\\flutter.exe\n', 'win32'), 'C:\\tools\\flutter.exe');
+});
+
+check('posix: command -v output is taken as it is', () => {
+  assert.strictEqual(pickWhereLine('/usr/local/bin/flutter\n', 'linux'), '/usr/local/bin/flutter');
+});
+
+check('the SDK root is derived from the launcher, for the pin offer', () => {
+  assert.strictEqual(flutterSdkRoot('C:\\src\\flutter\\bin\\flutter.bat', 'win32'), 'C:\\src\\flutter');
+  assert.strictEqual(flutterSdkRoot('/opt/flutter/bin/flutter', 'linux'), '/opt/flutter');
+  assert.strictEqual(flutterSdkRoot('/usr/local/bin/flutter', 'linux'), '/usr/local');
+  assert.strictEqual(flutterSdkRoot('/opt/flutter/flutter', 'linux'), undefined, 'no bin directory, no SDK root');
+});
+
+// --- resolution order -----------------------------------------------------
+
+const win = (extra) => ({
+  platform: 'win32',
+  env: { LOCALAPPDATA: 'C:\\Users\\ahmed\\AppData\\Local', USERPROFILE: 'C:\\Users\\ahmed', PATH: '', ...(extra || {}) },
+  isDirectory: () => false,
+  exists: () => false
+});
+
+const dartLauncher = 'D:\\tools\\flutter\\bin\\flutter.bat';
+const localAppDataLauncher = 'C:\\Users\\ahmed\\AppData\\Local\\flutter\\bin\\flutter.bat';
+
+check('source b: dart.flutterSdkPath resolves when airFlutter.flutterPath is not set', () => {
+  const resolution = resolveFlutter({ ...win(), dartSdkPath: 'D:\\tools\\flutter', isDirectory: p => p === 'D:\\tools\\flutter', exists: p => p === dartLauncher });
+  assert.strictEqual(resolution.executable, dartLauncher);
+  assert.strictEqual(resolution.source, 'dart-setting');
+});
+
+check('source c: %LOCALAPPDATA%\\flutter\\bin is tried when no setting is present', () => {
+  const resolution = resolveFlutter({ ...win(), exists: p => p === localAppDataLauncher });
+  assert.strictEqual(resolution.executable, localAppDataLauncher);
+  assert.strictEqual(resolution.source, 'install-root');
+});
+
+check('source c: an FVM SDK inside the workspace is tried', () => {
+  const fvm = path.win32.join('C:\\projects\\app', '.fvm', 'flutter_sdk', 'bin', 'flutter.bat');
+  const resolution = resolveFlutter({ ...win(), workspacePath: 'C:\\projects\\app', exists: p => p === fvm });
+  assert.strictEqual(resolution.executable, fvm);
+  assert.strictEqual(resolution.source, 'fvm');
+});
+
+check('source d: PATH is tried after the install roots', () => {
+  const onPath = 'C:\\tools\\bin\\flutter.bat';
+  const resolution = resolveFlutter({ ...win({ PATH: 'C:\\tools\\bin' }), exists: p => p === onPath });
+  assert.strictEqual(resolution.executable, onPath);
+  assert.strictEqual(resolution.source, 'path');
+});
+
+check('source e: where flutter is the last resort, and only when given', () => {
+  const fromShell = 'C:\\odd place\\flutter\\bin\\flutter.bat';
+  const resolution = resolveFlutter({ ...win(), whereFlutter: () => fromShell, exists: p => p === fromShell });
+  assert.strictEqual(resolution.executable, fromShell);
+  assert.strictEqual(resolution.source, 'where');
+  const withoutShell = resolveFlutter({ ...win() });
+  assert.strictEqual(withoutShell.executable, undefined);
+});
+
+check('order: configured beats dart setting beats install root beats PATH beats where', () => {
+  const configured = 'C:\\cfg\\bin\\flutter.bat';
+  const all = p => [configured, dartLauncher, localAppDataLauncher, 'C:\\tools\\bin\\flutter.bat', 'C:\\shell\\flutter.bat'].includes(p);
+  const base = { ...win({ PATH: 'C:\\tools\\bin' }), exists: all, whereFlutter: () => 'C:\\shell\\flutter.bat', dartSdkPath: 'D:\\tools\\flutter' };
+
+  const first = resolveFlutter({ ...base, configuredPath: 'C:\\cfg' , isDirectory: p => p === 'C:\\cfg' });
+  assert.strictEqual(first.executable, configured);
+  assert.strictEqual(first.source, 'configured');
+
+  const second = resolveFlutter({ ...base, isDirectory: p => p === 'D:\\tools\\flutter' });
+  assert.strictEqual(second.executable, dartLauncher);
+  assert.strictEqual(second.source, 'dart-setting');
+
+  const third = resolveFlutter({ ...win({ PATH: 'C:\\tools\\bin' }), exists: p => p === localAppDataLauncher || p === 'C:\\tools\\bin\\flutter.bat', whereFlutter: () => 'C:\\shell\\flutter.bat' });
+  assert.strictEqual(third.executable, localAppDataLauncher);
+  assert.strictEqual(third.source, 'install-root');
+
+  const fourth = resolveFlutter({ ...win({ PATH: 'C:\\tools\\bin' }), exists: p => p === 'C:\\tools\\bin\\flutter.bat' || p === 'C:\\shell\\flutter.bat', whereFlutter: () => 'C:\\shell\\flutter.bat' });
+  assert.strictEqual(fourth.executable, 'C:\\tools\\bin\\flutter.bat');
+  assert.strictEqual(fourth.source, 'path');
+});
+
+check('the failure message names every place that was looked at', () => {
+  const resolution = resolveFlutter({ ...win(), configuredPath: 'C:\\gone\\flutter', dartSdkPath: 'D:\\gone\\flutter', whereFlutter: () => undefined });
+  assert.strictEqual(resolution.executable, undefined);
+  const message = flutterNotFoundMessage(resolution);
+  assert.ok(message.startsWith(FLUTTER_NOT_FOUND_MESSAGE.split(' Set ')[0]), 'the first sentence stays');
+  assert.ok(message.includes('airFlutter.flutterPath = C:\\gone\\flutter (not found)'), message);
+  assert.ok(message.includes('dart.flutterSdkPath = D:\\gone\\flutter (not found)'), message);
+  assert.ok(message.includes('AppData\\Local\\flutter\\bin'), message);
+  assert.ok(message.includes('where flutter'), message);
+});
+
 (async () => {
   // The service resolves the SDK before spawning, so a missing one is a message
   // the user can act on rather than a raw ENOENT from execFile.
@@ -166,13 +273,21 @@ check('win32: an argument carrying a double quote is refused, not mangled', () =
     ['pub', 'outdated', '--json'],
     process.cwd(),
     5000,
-    'C:\\nope\\flutter'
+    {
+      platform: 'win32',
+      env: { LOCALAPPDATA: 'C:\\Users\\ahmed\\AppData\\Local', USERPROFILE: 'C:\\Users\\ahmed', PATH: '' },
+      exists: () => false,
+      isDirectory: () => false,
+      whereFlutter: () => undefined
+    }
   );
-  assert.strictEqual(result.errorMessage, FLUTTER_NOT_FOUND_MESSAGE);
+  assert.ok(result.errorMessage.startsWith('Flutter SDK not found.'), result.errorMessage);
+  assert.ok(result.errorMessage.includes('Looked in:'), result.errorMessage);
+  assert.ok(result.errorMessage.includes('airFlutter.flutterPath (not set)'), result.errorMessage);
   assert.strictEqual(result.exitCode, 1);
   assert.ok(!/ENOENT/.test(result.errorMessage), 'the raw spawn error must not reach the user');
   checks += 1;
-  console.log('  PASS  a missing SDK produces the settings message, not ENOENT');
+  console.log('  PASS  a missing SDK produces the settings message, with every place it looked');
   console.log(`\n✅ ${checks}/${checks} Windows Flutter resolution checks passed.`);
 })().catch(error => {
   console.error(error);

@@ -2,9 +2,11 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  FLUTTER_NOT_FOUND_MESSAGE,
+  FlutterInvocation,
+  FlutterSearchOptions,
   buildFlutterInvocation,
-  resolveFlutterExecutable
+  flutterNotFoundMessage,
+  resolveFlutter
 } from './flutterExecutable';
 import {
   applyTextEdits,
@@ -127,21 +129,23 @@ export class PubHealthService {
    * become a second command, and only the Windows `.bat` shim goes through
    * cmd.exe, because Windows cannot launch a shim any other way.
    *
-   * `configuredFlutterPath` is `airFlutter.flutterPath`; when it is absent the
-   * SDK is looked up on PATH with the platform's own extensions, so a bare
-   * `flutter` never reaches execFile on Windows, where it would be ENOENT.
+   * `search` carries the places a Flutter SDK may live - `airFlutter.flutterPath`,
+   * `dart.flutterSdkPath`, the usual install roots, PATH and the shell's own
+   * answer - because a bare `flutter` never resolves on Windows and the
+   * extension host's PATH is not always the user's.
    */
   public static async executeProcess(
     executable: string,
     args: string[],
     cwd: string,
     timeout = 35000,
-    configuredFlutterPath?: string
+    search?: FlutterSearchOptions
   ): Promise<PubProcessResult> {
-    const invocation = PubHealthService.flutterInvocation(executable, args, configuredFlutterPath);
-    if (!invocation) {
-      return { stdout: '', stderr: '', errorMessage: FLUTTER_NOT_FOUND_MESSAGE, exitCode: 1 };
+    const resolved = PubHealthService.flutterInvocation(executable, args, search);
+    if (!resolved.invocation) {
+      return { stdout: '', stderr: '', errorMessage: resolved.errorMessage, exitCode: 1 };
     }
+    const invocation = resolved.invocation;
     return new Promise(resolve => {
       execFile(
         invocation.command,
@@ -171,21 +175,23 @@ export class PubHealthService {
   }
 
   /**
-   * What to launch for a given executable name, or undefined when the Flutter
-   * SDK cannot be found at all. Any other executable is passed through as it
+   * What to launch for a given executable name, or the message to show when no
+   * Flutter SDK exists anywhere. Any other executable is passed through as it
    * is, so a caller that already resolved a path keeps full control.
    */
   private static flutterInvocation(
     executable: string,
     args: string[],
-    configuredFlutterPath?: string
-  ): { command: string; args: string[]; windowsVerbatimArguments: boolean } | undefined {
+    search?: FlutterSearchOptions
+  ): { invocation?: FlutterInvocation; errorMessage?: string } {
     if (executable !== 'flutter') {
-      return { command: executable, args: [...args], windowsVerbatimArguments: false };
+      return { invocation: { command: executable, args: [...args], windowsVerbatimArguments: false } };
     }
-    const resolved = resolveFlutterExecutable(configuredFlutterPath);
-    if (!resolved) return undefined;
-    return buildFlutterInvocation(resolved, args);
+    const resolution = resolveFlutter(search);
+    if (!resolution.executable) {
+      return { errorMessage: flutterNotFoundMessage(resolution) };
+    }
+    return { invocation: buildFlutterInvocation(resolution.executable, args) };
   }
 
   /**
@@ -227,8 +233,8 @@ export class PubHealthService {
           diagnostics
         );
       }
-      if (res.errorMessage === FLUTTER_NOT_FOUND_MESSAGE) {
-        throw new Error(FLUTTER_NOT_FOUND_MESSAGE);
+      if (res.errorMessage && res.errorMessage.startsWith('Flutter SDK not found')) {
+        throw new Error(res.errorMessage);
       }
       throw new Error(`flutter pub outdated failed: ${fullError}`);
     }

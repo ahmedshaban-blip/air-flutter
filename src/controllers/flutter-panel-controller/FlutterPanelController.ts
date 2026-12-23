@@ -389,6 +389,10 @@ export class FlutterPanelController extends ADBBaseController {
         try {
           switch (message.command) {
             case 'panelReady':
+              // The applicationId is on disk, so the card can name it before any
+              // device work starts. Waiting for the device refresh left the
+              // panel saying "detecting package…" for as long as adb took.
+              this.pushDetectedAppStatePackage();
               this.currentPanel?.webview.postMessage({
                 command: 'operationLoading',
                 operationId: 'panel-initial-load',
@@ -1040,6 +1044,17 @@ export class FlutterPanelController extends ADBBaseController {
     }
     
     console.log('✅ FlutterPanelController: Panel opened successfully')
+  }
+
+  /**
+   * The applicationId read straight from the project, posted without the
+   * "target package set" status line: nothing was chosen, it was only read.
+   */
+  private pushDetectedAppStatePackage(): void {
+    const projectPath = this.getInitialProjectPath();
+    const detected = projectPath ? AppStateWiper.readApplicationId(projectPath) : undefined;
+    const packageId = detected && !AppStateWiper.isLikelySystemPackage(detected) ? detected : '';
+    this.currentPanel?.webview.postMessage({ command: 'appStatePackageDetected', packageId });
   }
 
   /** Detects the applicationId and forwards it so the wiper card can show it. */

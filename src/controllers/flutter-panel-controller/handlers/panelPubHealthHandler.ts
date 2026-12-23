@@ -2,19 +2,61 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PubHealthService, PubspecSyntaxError, PubspecDiagnostics } from '../../../domain/pub-health';
+import {
+  FlutterSearchOptions,
+  flutterSdkRoot,
+  resolveFlutter,
+  whereFlutterOnPath
+} from '../../../domain/pub-health/flutterExecutable';
 import { PanelDeviceContext } from './panelNetworkHandler';
 
 export class PanelPubHealthHandler {
   // `airFlutter.flutterPath` is resolved on every run, so a path the user sets
   // (or fixes) takes effect without reopening the panel.
   private readonly service = new PubHealthService((executable, args, cwd, timeout) =>
-    PubHealthService.executeProcess(executable, args, cwd, timeout, this.configuredFlutterPath()));
+    PubHealthService.executeProcess(executable, args, cwd, timeout, this.flutterSearch()));
   private activeProjectPath?: string;
 
-  /** The Flutter SDK the rest of the panel already runs, when the user set one. */
-  private configuredFlutterPath(): string | undefined {
-    const configured = vscode.workspace.getConfiguration('airFlutter').get<string>('flutterPath');
-    return configured && configured.trim().length > 0 ? configured.trim() : undefined;
+  /**
+   * When the SDK was found somewhere other than the setting - the usual install
+   * roots, PATH, or `where flutter` - offer to pin it, so the next run does not
+   * depend on the extension host's PATH at all. One click, and only when the
+   * setting is empty, so it cannot overwrite a deliberate choice.
+   */
+  private async offerToPinSdk(): Promise<void> {
+    const search = this.flutterSearch();
+    if (search.configuredPath) return;
+    const resolution = resolveFlutter(search);
+    if (!resolution.executable || resolution.source === 'configured') return;
+    const root = flutterSdkRoot(resolution.executable);
+    if (!root) return;
+    const answer = await vscode.window.showInformationMessage(
+      `Flutter SDK found at ${root}. Pin it so Air Flutter always uses this one?`,
+      'Use this SDK'
+    );
+    if (answer !== 'Use this SDK') return;
+    await vscode.workspace
+      .getConfiguration('airFlutter')
+      .update('flutterPath', root, vscode.ConfigurationTarget.Global);
+    this.ctx.postStatus(`Flutter SDK pinned to ${root}.`, 'success');
+  }
+
+  /**
+   * Every place a Flutter SDK may live, in the order the resolver tries them.
+   * Read on every run, so a setting the user fixes takes effect without
+   * reopening the panel.
+   */
+  private flutterSearch(): FlutterSearchOptions {
+    const setting = (section: string, key: string): string | undefined => {
+      const value = vscode.workspace.getConfiguration(section).get<string>(key);
+      return value && value.trim().length > 0 ? value.trim() : undefined;
+    };
+    return {
+      configuredPath: setting('airFlutter', 'flutterPath'),
+      dartSdkPath: setting('dart', 'flutterSdkPath'),
+      workspacePath: this.activeProjectPath || this.resolveProjectPath(),
+      whereFlutter: whereFlutterOnPath
+    };
   }
 
   constructor(private readonly ctx: PanelDeviceContext) {}
@@ -74,6 +116,7 @@ export class PanelPubHealthHandler {
         projectPath
       });
       this.ctx.postStatus(`Pub health check complete: ${summary.upgradableCount} upgradable, ${summary.majorUpdateCount} major updates`, 'success');
+      void this.offerToPinSdk();
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       const diagnostics = error instanceof PubspecSyntaxError

@@ -6,9 +6,9 @@
    ========================================================================== */
 
 :root {
-    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    --font-cond: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+    --font-sans: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
     --paper: #E9EDF1;
     --ink: #0C141A;
