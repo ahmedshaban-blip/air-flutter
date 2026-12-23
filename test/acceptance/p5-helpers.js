@@ -130,6 +130,14 @@ function replaceRange(text, rawRange, newText) {
   return text.slice(0, start) + newText + text.slice(end);
 }
 
+/** The text a range currently covers. */
+function textInRange(text, rawRange) {
+  const range = normaliseRange(rawRange);
+  const start = offsetOf(text, range.startLine, range.startChar);
+  const end = offsetOf(text, range.endLine, range.endChar);
+  return text.slice(start, end);
+}
+
 /** Replace one substring in a file, keeping every other byte. */
 function replaceOnce(filePath, from, to) {
   const text = fs.readFileSync(filePath, 'utf8');
@@ -138,21 +146,20 @@ function replaceOnce(filePath, from, to) {
   fs.writeFileSync(filePath, text.slice(0, index) + to + text.slice(index + from.length));
 }
 
-/** Replace the `vscode` module with the given stub object. */
+/**
+ * Replace a module with the given object by intercepting Module._load, so the
+ * replacement is returned directly: no stub file, no require.cache entry and no
+ * global indirection that can go stale between installs. Every require() of
+ * `name`, from the test or from a module loaded after the install, gets the
+ * same object.
+ */
 function installModuleStub(name, exportsObject) {
-  global.__p5Stubs = global.__p5Stubs || {};
-  global.__p5Stubs[name] = exportsObject;
-  const stubPath = path.join(os.tmpdir(), `__p5_stub_${process.pid}_${Date.now()}.js`);
-  fs.writeFileSync(
-    stubPath,
-    `module.exports = global.__p5Stubs[${JSON.stringify(name)}];\n`
-  );
-  const original = Module._resolveFilename;
-  Module._resolveFilename = function resolve(request, ...rest) {
-    if (request === name) return stubPath;
-    return original.call(this, request, ...rest);
+  const originalLoad = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === name) return exportsObject;
+    return originalLoad.apply(this, arguments);
   };
-  return () => { Module._resolveFilename = original; };
+  return () => { Module._load = originalLoad; };
 }
 
 /**
@@ -191,6 +198,7 @@ module.exports = {
   captureOutcome,
   simulatePubAdd,
   replaceRange,
+  textInRange,
   replaceOnce,
   installModuleStub,
   readApplyOutcome

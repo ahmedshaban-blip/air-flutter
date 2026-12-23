@@ -9,15 +9,18 @@
  *   - the result reports applied vs skipped instead of counting skipped as
  *     applied.
  *
- * The extension-host module runs against a `vscode` stub whose WorkspaceEdit
- * applies ranges the way VS Code does. No VS Code, device or JDK.
+ * Each case builds its own project fixture and its own `vscode` stub, so no
+ * case can be influenced by what an earlier case did to a file. The same four
+ * assertions are also run against a reference implementation (must pass) and
+ * against a writer that ignores dirtiness (must be caught), so a green run
+ * cannot come from a harness that is not wired to the module under test.
  */
 
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { out, check, acheck, finish } = require('./helpers');
-const { project, replaceRange, readApplyOutcome, installModuleStub } = require('./p5-helpers');
+const { project, replaceRange, textInRange, readApplyOutcome, installModuleStub } = require('./p5-helpers');
 
 const ROOT_GRADLE = `buildscript {
     ext.kotlin_version = '1.9.24'
@@ -34,7 +37,7 @@ const ROOT_GRADLE = `buildscript {
 `;
 
 function createVscodeStub(options) {
-  const state = { applied: [], errors: [], infos: [], warnings: [] };
+  const state = { applied: [], errors: [], infos: [] };
 
   class Position { constructor(line, character) { this.line = line; this.character = character; } }
   class Range {
@@ -90,14 +93,12 @@ function createVscodeStub(options) {
           const filePath = op.uri && op.uri.fsPath;
           if (!filePath) continue;
           if (op.insert) {
-            const text = fs.readFileSync(filePath, 'utf8');
-            const lines = text.split('\n');
+            const lines = fs.readFileSync(filePath, 'utf8').split('\n');
             const line = lines[op.position.line] || '';
             lines[op.position.line] = line.slice(0, op.position.character) + op.text + line.slice(op.position.character);
             fs.writeFileSync(filePath, lines.join('\n'));
           } else {
-            const text = fs.readFileSync(filePath, 'utf8');
-            fs.writeFileSync(filePath, replaceRange(text, op.range, op.text));
+            fs.writeFileSync(filePath, replaceRange(fs.readFileSync(filePath, 'utf8'), op.range, op.text));
           }
           state.applied.push(filePath);
         }
@@ -128,7 +129,7 @@ function createVscodeStub(options) {
     window: {
       showErrorMessage: async message => { state.errors.push(message); return undefined; },
       showInformationMessage: async message => { state.infos.push(message); return undefined; },
-      showWarningMessage: async message => { state.warnings.push(message); return undefined; },
+      showWarningMessage: async () => undefined,
       showQuickPick: async () => undefined,
       showTextDocument: async document => ({ document, selection: undefined, revealRange: () => undefined }),
       createOutputChannel: () => ({ appendLine: () => undefined, append: () => undefined, clear: () => undefined, show: () => undefined, dispose: () => undefined }),
@@ -141,18 +142,19 @@ function createVscodeStub(options) {
   return { stub, state };
 }
 
-/** A project dir plus one gradle file with a known AGP range. */
-function gradleFixture() {
-  const root = project({
-    'pubspec.yaml': 'name: fixture_app\n',
-    'android/build.gradle': ROOT_GRADLE
-  });
+/** A fresh project with one gradle file and the range of its AGP version. */
+function makeFixture(prefix = 'af-p5-diff-') {
+  const root = project({ 'pubspec.yaml': 'name: fixture_app\n', 'android/build.gradle': ROOT_GRADLE }, prefix);
   const filePath = path.join(root, 'android', 'build.gradle');
   const lines = ROOT_GRADLE.split('\n');
   const lineIndex = lines.findIndex(line => line.includes('7.4.2'));
   const startChar = lines[lineIndex].indexOf('7.4.2');
-  const range = { startLine: lineIndex, startChar, endLine: lineIndex, endChar: startChar + '7.4.2'.length };
-  return { root, filePath, range, original: ROOT_GRADLE };
+  return {
+    root,
+    filePath,
+    range: { startLine: lineIndex, startChar, endLine: lineIndex, endChar: startChar + '7.4.2'.length },
+    original: ROOT_GRADLE
+  };
 }
 
 const agpDiff = (filePath, range, extra = {}) => ({
@@ -167,98 +169,220 @@ const agpDiff = (filePath, range, extra = {}) => ({
   ...extra
 });
 
-(async () => {
-  const fixture = gradleFixture();
-  const { stub, state } = createVscodeStub({ projectPath: fixture.root });
+const read = file => fs.readFileSync(file, 'utf8');
+
+/** Load the module under test against a freshly installed `vscode` stub. */
+function loadModuleUnderTest(options) {
+  const { stub, state } = createVscodeStub(options);
   const restore = installModuleStub('vscode', stub);
-  const { CompatibilityModule } = require(out('features', 'compatibility', 'index'));
+  const modulePath = require.resolve(out('features', 'compatibility', 'index'));
+  delete require.cache[modulePath];
+  const loaded = require(modulePath);
+  return { applyCustomDiffs: loaded.CompatibilityModule.applyCustomDiffs.bind(loaded.CompatibilityModule), state, restore };
+}
 
-  const read = file => fs.readFileSync(file, 'utf8');
+/**
+ * A correct implementation of the contract, used to prove the checks can pass.
+ * It reads the host module the same way the real module does, so the self-test
+ * exercises the vscode access the module under test performs.
+ */
+function referenceApply(diffs, projectPath) {
+  const vscode = require('vscode');
+  const documents = (vscode.workspace && vscode.workspace.textDocuments) || [];
+  const root = path.resolve(projectPath);
+  const applied = [];
+  const skipped = [];
+  for (const diff of diffs) {
+    const resolved = path.resolve(diff.filePath);
+    const relative = path.relative(root, resolved);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      skipped.push({ diff, reason: 'outside the project' });
+      continue;
+    }
+    const live = (documents || []).find(document => path.resolve(document.fileName) === resolved);
+    if (live && live.isDirty) {
+      skipped.push({ diff, reason: 'document is dirty' });
+      continue;
+    }
+    const text = fs.readFileSync(resolved, 'utf8');
+    if (diff.currentValue !== undefined && textInRange(text, diff.range) !== diff.currentValue) {
+      skipped.push({ diff, reason: 'range no longer matches' });
+      continue;
+    }
+    fs.writeFileSync(resolved, replaceRange(text, diff.range, diff.targetValue));
+    applied.push(diff);
+  }
+  return { applied, skipped };
+}
 
-  await acheck('a diff outside the project is refused and reported as skipped', async () => {
-    const outside = project({ 'gradle-wrapper.properties': 'distributionUrl=https\\://services.gradle.org/distributions/gradle-7.5-all.zip\n' }, 'af-p5-outside-');
-    const outsideFile = path.join(outside, 'gradle-wrapper.properties');
-    const before = read(outsideFile);
-    const outcome = readApplyOutcome(
-      await CompatibilityModule.applyCustomDiffs(
-        [{ ...agpDiff(outsideFile, { startLine: 0, startChar: 65, endLine: 0, endChar: 68 }), targetValue: '8.7' }],
-        fixture.root
-      )
-    );
-    assert.ok(outcome.skipped >= 1, `the outside diff must be reported skipped, got ${JSON.stringify(outcome)}`);
-    assert.strictEqual(read(outsideFile), before, 'a file outside the project was modified');
+/** The defect itself: writes every in-project diff and never checks anything. */
+function blindApply(diffs, projectPath) {
+  const root = path.resolve(projectPath);
+  const applied = [];
+  const skipped = [];
+  for (const diff of diffs) {
+    const resolved = path.resolve(diff.filePath);
+    const relative = path.relative(root, resolved);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      skipped.push(diff);
+      continue;
+    }
+    fs.writeFileSync(resolved, replaceRange(fs.readFileSync(resolved, 'utf8'), diff.range, diff.targetValue));
+    applied.push(diff);
+  }
+  return { applied, skipped };
+}
+
+/**
+ * The four cases, run against whatever `load(options)` returns. Each case has
+ * its own fixture and its own stub, so results cannot leak between cases.
+ */
+async function runContract(load) {
+  const results = {};
+
+  results.outside = await (async () => {
+    try {
+      const target = makeFixture();
+      const outside = makeFixture('af-p5-outside-');
+      const outsideBefore = read(outside.filePath);
+      const targetBefore = read(target.filePath);
+      const { applyCustomDiffs, restore } = load({ projectPath: target.root });
+      let outcome;
+      try {
+        outcome = readApplyOutcome(await applyCustomDiffs([agpDiff(outside.filePath, outside.range)], target.root));
+      } finally { if (restore) restore(); }
+      assert.ok(outcome.skipped >= 1, `the outside diff must be reported skipped, got ${JSON.stringify(outcome)}`);
+      assert.strictEqual(read(outside.filePath), outsideBefore, 'a file outside the project was modified');
+      assert.strictEqual(read(target.filePath), targetBefore, 'an unrelated project file was modified');
+      return { ok: true };
+    } catch (error) { return { ok: false, error }; }
+  })();
+
+  results.dirty = await (async () => {
+    try {
+      const fixture = makeFixture();
+      const dirtyContent = ROOT_GRADLE.replace('7.4.2', '9.9.9');
+      const document = {
+        fileName: fixture.filePath,
+        uri: { fsPath: fixture.filePath },
+        isDirty: true,
+        getText: () => dirtyContent,
+        save: async () => true
+      };
+      const { applyCustomDiffs, restore } = load({ projectPath: fixture.root, documents: [document] });
+      let outcome;
+      try {
+        outcome = readApplyOutcome(await applyCustomDiffs([agpDiff(fixture.filePath, fixture.range)], fixture.root));
+      } finally { if (restore) restore(); }
+      assert.ok(outcome.skipped >= 1, `a dirty document must be skipped, got ${JSON.stringify(outcome)}`);
+      assert.strictEqual(read(fixture.filePath), fixture.original, 'the dirty document was written anyway');
+      return { ok: true };
+    } catch (error) { return { ok: false, error }; }
+  })();
+
+  results.stale = await (async () => {
+    try {
+      const fixture = makeFixture();
+      const { applyCustomDiffs, restore } = load({ projectPath: fixture.root });
+      let outcome;
+      try {
+        outcome = readApplyOutcome(
+          await applyCustomDiffs([agpDiff(fixture.filePath, fixture.range, { currentValue: '8.0.0' })], fixture.root)
+        );
+      } finally { if (restore) restore(); }
+      assert.ok(outcome.skipped >= 1, `a stale range must be skipped, got ${JSON.stringify(outcome)}`);
+      assert.strictEqual(read(fixture.filePath), fixture.original, 'a stale range was written anyway');
+      return { ok: true };
+    } catch (error) { return { ok: false, error }; }
+  })();
+
+  results.mixed = await (async () => {
+    try {
+      const target = makeFixture();
+      const outside = makeFixture('af-p5-outside2-');
+      const outsideBefore = read(outside.filePath);
+      const { applyCustomDiffs, restore } = load({ projectPath: target.root });
+      let outcome;
+      try {
+        outcome = readApplyOutcome(
+          await applyCustomDiffs(
+            [
+              agpDiff(target.filePath, target.range),
+              agpDiff(outside.filePath, outside.range)
+            ],
+            target.root
+          )
+        );
+      } finally { if (restore) restore(); }
+      assert.strictEqual(outcome.applied, 1, `applied count: ${JSON.stringify(outcome)}`);
+      assert.strictEqual(outcome.skipped, 1, `skipped count: ${JSON.stringify(outcome)}`);
+      assert.strictEqual(
+        read(target.filePath),
+        replaceRange(target.original, target.range, '8.5.2'),
+        'the file differs from the original outside the edited range'
+      );
+      assert.strictEqual(read(outside.filePath), outsideBefore, 'the outside file changed');
+      return { ok: true };
+    } catch (error) { return { ok: false, error }; }
+  })();
+
+  return results;
+}
+
+const report = (results, key) => {
+  const result = results[key];
+  if (!result.ok) throw result.error;
+};
+
+(async () => {
+  const real = await runContract(options => loadModuleUnderTest(options));
+
+  await acheck('a diff outside the project is refused and reported as skipped', async () => report(real, 'outside'));
+  await acheck('a diff against a dirty document is refused', async () => report(real, 'dirty'));
+  await acheck('a range whose text no longer matches is refused', async () => report(real, 'stale'));
+  await acheck('one good and one refused diff report applied 1 / skipped 1', async () => report(real, 'mixed'));
+
+  await acheck('harness wiring: a module loaded after the install sees the stub from inside itself', async () => {
+    const fixture = makeFixture();
+    const { stub } = createVscodeStub({
+      projectPath: fixture.root,
+      documents: [{ fileName: fixture.filePath, isDirty: true, getText: () => '', save: async () => true }]
+    });
+    const restore = installModuleStub('vscode', stub);
+    try {
+      const probeDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'af-p5-probe-'));
+      const probePath = path.join(probeDir, 'probe.js');
+      fs.writeFileSync(
+        probePath,
+        "const vscode = require('vscode');\nmodule.exports = { count: vscode.workspace.textDocuments.length, same: vscode };\n"
+      );
+      const probe = require(probePath);
+      assert.strictEqual(probe.count, 1, 'a module loaded after the install saw no dirty document');
+      assert.strictEqual(probe.same, stub, 'the module did not receive the installed stub object');
+    } finally {
+      restore();
+    }
   });
 
-  await acheck('a diff against a dirty document is refused', async () => {
-    const dirty = {
-      fileName: fixture.filePath,
-      uri: { fsPath: fixture.filePath },
-      isDirty: true,
-      getText: () => ROOT_GRADLE.replace('7.4.2', '9.9.9'),
-      save: async () => true
-    };
-    const withDirty = createVscodeStub({ projectPath: fixture.root, documents: [dirty] });
-    const restoreDirty = installModuleStub('vscode', withDirty.stub);
-    const modulePath = require.resolve(out('features', 'compatibility', 'index'));
-    delete require.cache[modulePath];
-    const { CompatibilityModule: DirtyModule } = require(modulePath);
-    const before = read(fixture.filePath);
-    const outcome = readApplyOutcome(
-      await DirtyModule.applyCustomDiffs([agpDiff(fixture.filePath, fixture.range)], fixture.root)
-    );
-    restoreDirty();
-    assert.ok(outcome.skipped >= 1, `a dirty document must be skipped, got ${JSON.stringify(outcome)}`);
-    assert.strictEqual(read(fixture.filePath), before, 'the dirty document was written anyway');
+  // Harness self-tests: the same assertions must pass a correct implementation
+  // and catch one that writes to a dirty document.
+  const reference = await runContract(options => {
+    const { stub } = createVscodeStub(options);
+    const restore = installModuleStub('vscode', stub);
+    return { applyCustomDiffs: async (diffs, root) => referenceApply(diffs, root), restore };
+  });
+  await acheck('harness self-test: a correct implementation passes all four checks', async () => {
+    for (const key of ['outside', 'dirty', 'stale', 'mixed']) report(reference, key);
   });
 
-  await acheck('a range whose text no longer matches is refused', async () => {
-    const before = read(fixture.filePath);
-    const outcome = readApplyOutcome(
-      await CompatibilityModule.applyCustomDiffs(
-        [agpDiff(fixture.filePath, fixture.range, { currentValue: '8.0.0' })],
-        fixture.root
-      )
-    );
-    assert.ok(outcome.skipped >= 1, `a stale range must be skipped, got ${JSON.stringify(outcome)}`);
-    assert.strictEqual(read(fixture.filePath), before, 'a stale range was written anyway');
+  const blind = await runContract(options => {
+    const { stub } = createVscodeStub(options);
+    const restore = installModuleStub('vscode', stub);
+    return { applyCustomDiffs: async (diffs, root) => blindApply(diffs, root), restore };
+  });
+  await acheck('harness self-test: a writer that ignores a dirty document is caught', async () => {
+    assert.strictEqual(blind.dirty.ok, false, 'the dirty-document check accepted a writer that ignores dirtiness');
   });
 
-  await acheck('one good and one refused diff report applied 1 / skipped 1', async () => {
-    const outside = project({ 'x.properties': 'distributionUrl=gradle-7.5-all.zip\n' }, 'af-p5-outside2-');
-    const outsideFile = path.join(outside, 'x.properties');
-    const before = read(fixture.filePath);
-    const outcome = readApplyOutcome(
-      await CompatibilityModule.applyCustomDiffs(
-        [
-          agpDiff(fixture.filePath, fixture.range),
-          { ...agpDiff(outsideFile, { startLine: 0, startChar: 17, endLine: 0, endChar: 20 }), targetValue: '8.7' }
-        ],
-        fixture.root
-      )
-    );
-    assert.strictEqual(outcome.applied, 1, `applied count: ${JSON.stringify(outcome)}`);
-    assert.strictEqual(outcome.skipped, 1, `skipped count: ${JSON.stringify(outcome)}`);
-    assert.ok(read(fixture.filePath).includes('gradle:8.5.2'), 'the valid diff did not land');
-    assert.strictEqual(read(outsideFile), 'distributionUrl=gradle-7.5-all.zip\n', 'the outside file changed');
-  });
-
-  await acheck('only the target range changes, nothing else is saved', async () => {
-    const fresh = gradleFixture();
-    const withFresh = createVscodeStub({ projectPath: fresh.root });
-    const restoreFresh = installModuleStub('vscode', withFresh.stub);
-    const modulePath = require.resolve(out('features', 'compatibility', 'index'));
-    delete require.cache[modulePath];
-    const { CompatibilityModule: FreshModule } = require(modulePath);
-    await FreshModule.applyCustomDiffs([agpDiff(fresh.filePath, fresh.range)], fresh.root);
-    restoreFresh();
-    const expected = replaceRange(fresh.original, fresh.range, '8.5.2');
-    assert.strictEqual(
-      read(fresh.filePath),
-      expected,
-      'the file differs from the original outside the edited range'
-    );
-  });
-
-  restore();
   finish('p5-05-compatibility-apply-diffs');
 })();
