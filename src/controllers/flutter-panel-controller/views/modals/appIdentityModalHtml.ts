@@ -85,6 +85,7 @@ export function getAppIdentityModalHtml(): string {
                         written before this runs.
                     </p>
                 </div>
+                <div id="appIdentityInstallerSlot"></div>
                 <div class="modal-foot">
                     <span class="app-identity-plan-count"><strong id="appIdentityPlanCount">0</strong> files</span>
                     <button class="btn btn-quiet" id="cancelAppIdentityModalBtn" type="button">Cancel</button>

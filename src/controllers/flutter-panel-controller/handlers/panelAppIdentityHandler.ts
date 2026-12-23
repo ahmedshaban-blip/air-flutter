@@ -3,6 +3,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AppIdentityStudio, ApplyIdentityRequest, IdentityPlatform } from '../../../domain/app-identity-studio';
 import { WorkflowGenerator } from '../../../domain/workflow-generator';
+import { buildWindowsInstaller, InstallerStep } from '../../../domain/windows-installer';
+import { whereFlutterOnPath } from '../../../domain/pub-health/flutterExecutable';
 import { PanelHandlerContext } from './panelCompatHandler';
 
 /**
@@ -108,6 +110,60 @@ export class PanelAppIdentityHandler {
       this.ctx.postStatus(`❌ App identity update failed: ${message}`, 'error');
       this.ctx.getPanel()?.webview.postMessage({ command: 'appIdentityEditsError', message });
     }
+  }
+
+  /**
+   * Builds the Windows release and wraps it in a setup.exe.
+   *
+   * Nothing runs until the button is clicked, every step is reported as it
+   * happens, and a failure names the piece that failed instead of a stack.
+   */
+  public async handleBuildInstaller(message: { projectPath?: string; displayName?: string }): Promise<void> {
+    const projectPath = message.projectPath || this.ctx.getInitialProjectPath() || '';
+    const panel = this.ctx.getPanel();
+    const post = (step: InstallerStep) => panel?.webview.postMessage({ command: 'installerProgress', step });
+    try {
+      this.ctx.postStatus('🪟 Building the Windows installer…', 'info');
+      const result = await buildWindowsInstaller({
+        projectPath,
+        displayName: message.displayName,
+        iscc: { configuredPath: this.setting('airFlutter', 'isccPath') },
+        flutter: {
+          configuredPath: this.setting('airFlutter', 'flutterPath'),
+          dartSdkPath: this.setting('dart', 'flutterSdkPath'),
+          workspacePath: projectPath,
+          whereFlutter: whereFlutterOnPath
+        },
+        onProgress: post
+      });
+      panel?.webview.postMessage({ command: 'installerResult', result });
+      if (result.ok && result.installerPath) {
+        this.ctx.postStatus(`✅ Installer built: ${result.installerPath}`, 'success');
+      } else {
+        this.ctx.postStatus(`❌ ${result.errors[0] || 'The installer was not built.'}`, 'error');
+      }
+    } catch (error) {
+      const messageText = error instanceof Error ? error.message : String(error);
+      panel?.webview.postMessage({ command: 'installerResult', result: { ok: false, steps: [], errors: [messageText] } });
+      this.ctx.postStatus(`❌ ${messageText}`, 'error');
+    }
+  }
+
+  /** Opens the folder that holds the built installer. */
+  public async openInstallerFolder(target?: string): Promise<void> {
+    if (!target) return;
+    const folder = path.dirname(target);
+    if (!fs.existsSync(folder)) {
+      this.ctx.showErrorMessage(`That folder no longer exists: ${folder}`);
+      return;
+    }
+    await vscode.env.openExternal(vscode.Uri.file(folder));
+  }
+
+  /** A string setting, trimmed, or undefined when empty. */
+  private setting(section: string, key: string): string | undefined {
+    const value = vscode.workspace.getConfiguration(section).get<string>(key);
+    return value && value.trim().length > 0 ? value.trim() : undefined;
   }
 
   private platformCount(platforms?: IdentityPlatform[]): number {

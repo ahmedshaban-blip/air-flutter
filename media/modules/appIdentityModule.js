@@ -61,6 +61,22 @@
             this.bindClick('appIdentitySelectNoneBtn', () => this.setAllSelected(false));
 
             this.bindClick('applyAppIdentityBtn', () => this.applyIdentity());
+            // The installer block only exists while Windows is selected, so its
+            // two buttons are handled by delegation rather than bound by id.
+            const installerModal = document.getElementById('appIdentityModal');
+            if (installerModal && !installerModal.dataset.installerBound) {
+                installerModal.dataset.installerBound = 'true';
+                installerModal.addEventListener('click', event => {
+                    const target = event.target instanceof Element ? event.target : null;
+                    if (target && target.closest('#buildWindowsInstallerBtn')) {
+                        this.buildWindowsInstaller();
+                        return;
+                    }
+                    if (target && target.closest('#openInstallerFolderBtn') && this.installerPath) {
+                        this.sendMessage('openInstallerFolder', { path: this.installerPath });
+                    }
+                });
+            }
         }
 
         openAppIdentityModal(defaultPath) {
@@ -150,6 +166,8 @@
 
             list.innerHTML = ordered.map(p => this.platformChip(p)).join('');
 
+            this.renderInstallerSlot();
+
             list.querySelectorAll('.app-identity-chip').forEach(chip => {
                 const platform = chip.dataset.platform;
                 chip.addEventListener('click', () => {
@@ -159,6 +177,7 @@
                     chip.classList.toggle('is-selected', this.identitySelected.has(platform));
                     chip.setAttribute('aria-pressed', this.identitySelected.has(platform) ? 'true' : 'false');
                     this.renderValidation();
+                    this.renderInstallerSlot();
                     this.requestPlan();
                 });
             });
@@ -305,7 +324,9 @@
             );
             const list = document.getElementById('appIdentityPlatformList');
             if (list) {
-                list.querySelectorAll('.app-identity-chip').forEach(chip => {
+                this.renderInstallerSlot();
+
+            list.querySelectorAll('.app-identity-chip').forEach(chip => {
                     const on = this.identitySelected.has(chip.dataset.platform);
                     chip.classList.toggle('is-selected', on);
                     chip.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -313,6 +334,108 @@
             }
             this.renderValidation();
             this.requestPlan();
+        }
+
+        /**
+         * The installer block exists only while Windows is selected: not
+         * disabled, not hidden - absent, so the panel never offers to build an
+         * installer for a platform the user has switched off.
+         */
+        renderInstallerSlot() {
+            const slot = document.getElementById('appIdentityInstallerSlot');
+            if (!slot) return;
+            if (!this.identitySelected || !this.identitySelected.has('windows')) {
+                slot.innerHTML = '';
+                return;
+            }
+            if (slot.querySelector('#buildWindowsInstallerBtn')) return;
+            slot.innerHTML = `
+                <div class="app-identity-installer" id="appIdentityInstaller">
+                    <div class="app-identity-installer-head">
+                        <span class="app-identity-plan-title">Windows installer</span>
+                        <button class="btn btn-quiet" id="buildWindowsInstallerBtn" type="button">
+                            <i class="fab fa-windows"></i> Build Windows installer
+                        </button>
+                    </div>
+                    <p class="app-identity-empty" id="appIdentityInstallerStatus">Builds the release, then wraps it in a setup.exe named after the display name.</p>
+                    <ul class="app-identity-installer-steps" id="appIdentityInstallerSteps"></ul>
+                    <div class="app-identity-installer-result" id="appIdentityInstallerResult" hidden>
+                        <code id="appIdentityInstallerPath"></code>
+                        <button class="btn btn-quiet" id="openInstallerFolderBtn" type="button">Open folder</button>
+                    </div>
+                </div>`;
+            // A toggle must not lose what the last build reported.
+            (this.installerSteps || []).forEach(step => this.renderInstallerProgress(step, true));
+            if (this.installerResult) this.renderInstallerResult(this.installerResult, true);
+        }
+
+        /** Runs the Windows build and the Inno Setup step, one click, nothing implicit. */
+        buildWindowsInstaller() {
+            const input = document.getElementById('appIdentityProjectPathInput');
+            const nameInput = document.getElementById('appIdentityNameInput');
+            const projectPath = (input?.value || '').trim();
+            const displayName = (nameInput?.value || '').trim();
+            if (!projectPath) {
+                this.renderInstallerResult({ ok: false, errors: ['Choose the project folder first.'], steps: [] });
+                return;
+            }
+            this.installerPath = '';
+            this.installerSteps = [];
+            this.installerResult = undefined;
+            const result = document.getElementById('appIdentityInstallerResult');
+            if (result) result.hidden = true;
+            const steps = document.getElementById('appIdentityInstallerSteps');
+            if (steps) steps.innerHTML = '';
+            this.setInstallerStatus('Building… this runs flutter build windows --release, then Inno Setup.', 'busy');
+            const button = document.getElementById('buildWindowsInstallerBtn');
+            if (button) button.disabled = true;
+            this.sendMessage('buildWindowsInstaller', { projectPath, displayName: displayName || undefined });
+        }
+
+        setInstallerStatus(message, state) {
+            const status = document.getElementById('appIdentityInstallerStatus');
+            if (!status) return;
+            status.textContent = message;
+            if (state) status.setAttribute('data-state', state);
+            else status.removeAttribute('data-state');
+        }
+
+        renderInstallerProgress(step, replay = false) {
+            if (!step) return;
+            if (!replay) {
+                this.installerSteps = this.installerSteps || [];
+                this.installerSteps.push(step);
+            }
+            const list = document.getElementById('appIdentityInstallerSteps');
+            if (!list) return;
+            const icon = step.status === 'ok' ? '✓' : step.status === 'added' ? '+' : step.status === 'warn' ? '!' : '✕';
+            const item = document.createElement('li');
+            item.className = `app-identity-installer-step is-${step.status}`;
+            item.textContent = `${icon} ${step.label}: ${step.detail}`;
+            list.appendChild(item);
+        }
+
+        renderInstallerResult(result, replay = false) {
+            if (!replay) this.installerResult = result;
+            const button = document.getElementById('buildWindowsInstallerBtn');
+            if (button) button.disabled = false;
+            const box = document.getElementById('appIdentityInstallerResult');
+            const pathLine = document.getElementById('appIdentityInstallerPath');
+            const data = result || {};
+            if (data.ok && data.installerPath) {
+                this.installerPath = data.installerPath;
+                this.setInstallerStatus('Installer built.', 'done');
+                if (box) box.hidden = false;
+                if (pathLine) {
+                    pathLine.textContent = data.installerPath;
+                    pathLine.title = data.installerPath;
+                }
+                return;
+            }
+            this.installerPath = '';
+            if (box) box.hidden = true;
+            const reason = (data.errors && data.errors[0]) || 'The installer was not built.';
+            this.setInstallerStatus(reason, 'error');
         }
 
         applyIdentity() {            const appIdInput = document.getElementById('appIdentityAppIdInput');

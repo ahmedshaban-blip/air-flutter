@@ -719,6 +719,12 @@ class AirFlutterWebview {
                 case 'appIdentityEditsError':
                     this.renderEditsError(message.message);
                     break;
+                case 'installerProgress':
+                    this.renderInstallerProgress(message.step);
+                    break;
+                case 'installerResult':
+                    this.renderInstallerResult(message.result);
+                    break;
                 case 'openProxyModal':
                     this.openProxyModal();
                     break;

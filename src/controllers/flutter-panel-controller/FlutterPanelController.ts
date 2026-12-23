@@ -533,6 +533,12 @@ export class FlutterPanelController extends ADBBaseController {
             case 'applyAppIdentity':
               await this.handleApplyAppIdentity(message);
               break;
+            case 'buildWindowsInstaller':
+              await this.appIdentityHandler.handleBuildInstaller(message);
+              break;
+            case 'openInstallerFolder':
+              await this.appIdentityHandler.openInstallerFolder(message.path);
+              break;
             case 'openProxyModal':
               await this.openProxyModal();
               break;
