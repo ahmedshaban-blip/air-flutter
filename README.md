@@ -119,7 +119,7 @@ Inspect API requests, debug backend communication, and bypass SSL pinning barrie
 
 ### 8. 🤖 AI Agent Architect &amp; Scaffolding Engine
 Interactive 5-step visual wizard to design, scaffold, and generate production-ready AI Sub-Agents and Multi-Agent Workflows:
-- **Step 1: Scope &amp; Target**: Workspace (`./.agents/agents/`), external project directory (intelligently resolves `<project>/.agents/agents/`), or global machine scope (`~/.gemini/config/agents/` for Antigravity discovery) with safe, non-destructive merging.
+- **Step 1: Scope &amp; Target**: Workspace (`./.agents/agents/`), external project directory (intelligently resolves `<project>/.agents/agents/`), or global machine scope (`~/.gemini/config/agents/` for Antigravity discovery) with existing files protected: you are asked before anything is replaced, and every replacement is backed up first.
 - **Step 2: Archetypes &amp; Custom Team Workflow**: Single Sub-Agent or custom Multi-Agent Team Workflows with multi-role selection (Planner, Architect, Developer, QA, Flutter UI, Flutter State, and Custom Roles) with automatic dynamic sequential chaining.
 - **Step 3: Framework Compatibility**:
   - **Antigravity Subagents (`<name>.md`)**: Fully compliant with Google Antigravity Subagents specifications with native YAML Frontmatter (`name`, `description`, `model`, `tools`) and asynchronous execution guidance (`invoke_subagent`).

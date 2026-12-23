@@ -437,7 +437,7 @@ export function getAgentScaffoldModalHtml(): string {
 
                         <div class="secrets-notice-box" style="margin-top: 14px;">
                             <h4><i class="fas fa-shield-halved"></i> Non-Destructive Scaffolding</h4>
-                            <p style="margin: 0;">Existing files in the destination directory will be safely preserved and merged.</p>
+                            <p style="margin: 0;">Existing files in the destination directory are never replaced silently: you are asked first, and every replacement is backed up first.</p>
                         </div>
 
                         <div class="stepper-nav">
