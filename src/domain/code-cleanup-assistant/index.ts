@@ -24,18 +24,8 @@ const REVIEW_DIAGNOSTICS = new Set([
   'unused_field', 'unused_import', 'unused_label', 'unused_local_variable',
   'unused_result', 'unused_shown_name'
 ]);
-/**
- * `unused_result` is not an unused declaration: the call runs, and only its
- * return value is ignored. Filing it under "dead code" invited the panel to
- * offer a delete for a line that is doing work.
- */
-const IGNORED_RESULT_DIAGNOSTICS = new Set(['unused_result']);
 
-export type CleanupFindingKind =
-  | 'dead-code'
-  | 'unused-declaration'
-  | 'ignored-result'
-  | 'commented-code';
+export type CleanupFindingKind = 'dead-code' | 'unused-declaration' | 'commented-code';
 
 export interface CodeCleanupFinding {
   kind: CleanupFindingKind;
@@ -144,19 +134,14 @@ export class CodeCleanupAssistant {
       if (!REVIEW_DIAGNOSTICS.has(code)) continue;
       const absoluteFile = path.resolve(fields[3]);
       if (!this.isInside(projectPath, absoluteFile)) continue;
-      const analyzerMessage = fields.slice(7).join('|');
       findings.push({
-        kind: code === 'dead_code'
-          ? 'dead-code'
-          : IGNORED_RESULT_DIAGNOSTICS.has(code) ? 'ignored-result' : 'unused-declaration',
+        kind: code === 'dead_code' ? 'dead-code' : 'unused-declaration',
         code,
         file: this.relativePath(projectPath, absoluteFile),
         line: Number(fields[4]) || 1,
         column: Number(fields[5]) || 1,
         length: Number(fields[6]) || 1,
-        message: IGNORED_RESULT_DIAGNOSTICS.has(code)
-          ? `${analyzerMessage} Only the return value is ignored: the call still runs, so do not delete it. Use the value, or keep it deliberately with unawaited(...) or // ignore: unused_result.`
-          : analyzerMessage
+        message: fields.slice(7).join('|')
       });
     }
     return findings;
@@ -431,7 +416,7 @@ export class CodeCleanupAssistant {
       }
 
       // 3. Check analysis_options.yaml (e.g. flutter_lints, lints, very_good_analysis)
-      if (this.mentionsPackageName(analysisOptionsContent, pkgName)) {
+      if (analysisOptionsContent.includes(pkgName)) {
         return {
           ...dependency,
           usageType: 'config' as const,
@@ -460,46 +445,25 @@ export class CodeCleanupAssistant {
     const lines = pubspec.split(/\r?\n/);
     let section: PubspecDependency['section'] | undefined;
     let sectionIndent = -1;
-    // The indent this section uses for its own keys, taken from the first one.
-    // A pubspec may indent with two spaces or four, and a nested key (`sdk:`
-    // under `flutter:`) sits deeper than the dependency that owns it. Requiring
-    // exactly `sectionIndent + 2` read a 4-space list as empty.
-    let itemIndent: number | undefined;
     for (let index = 0; index < lines.length; index++) {
       const sectionMatch = lines[index].match(/^(\s*)(dependencies|dev_dependencies)\s*:\s*(?:#.*)?$/);
       if (sectionMatch) {
         section = sectionMatch[2] as PubspecDependency['section'];
         sectionIndent = sectionMatch[1].length;
-        itemIndent = undefined;
         continue;
       }
       if (!section || !lines[index].trim() || lines[index].trim().startsWith('#')) continue;
       const indent = lines[index].match(/^\s*/)?.[0].length ?? 0;
       if (indent <= sectionIndent) {
         section = undefined;
-        itemIndent = undefined;
         continue;
       }
       const dependencyMatch = lines[index].match(/^(\s+)([a-zA-Z_][\w-]*)\s*:/);
-      if (!dependencyMatch) continue;
-      const dependencyIndent = dependencyMatch[1].length;
-      if (itemIndent === undefined) itemIndent = dependencyIndent;
-      if (dependencyIndent !== itemIndent) continue;
-      if (['flutter', 'flutter_test'].includes(dependencyMatch[2])) continue;
-      dependencies.push({ name: dependencyMatch[2], section, line: index + 1 });
+      if (dependencyMatch && dependencyMatch[1].length === sectionIndent + 2 && !['flutter', 'flutter_test'].includes(dependencyMatch[2])) {
+        dependencies.push({ name: dependencyMatch[2], section, line: index + 1 });
+      }
     }
     return dependencies;
-  }
-
-  /**
-   * A whole package name, not a fragment of one. `includes()` counted `lints`
-   * as used because the file listed `flutter_lints`, which hid a dependency
-   * that really was unused.
-   */
-  private static mentionsPackageName(content: string, packageName: string): boolean {
-    if (!content) return false;
-    const escaped = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(^|[^\\w-])${escaped}(?![\\w-])`, 'm').test(content);
   }
 
   private static runAnalyzer(projectPath: string): Promise<{ output: string; error?: string }> {

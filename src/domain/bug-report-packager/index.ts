@@ -1,13 +1,9 @@
 import { execFile, spawn } from 'child_process'
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 
 const COMMAND_TIMEOUT_MS = 3000
 const LOGCAT_LINE_LIMIT = 150
-
-/** Where a report goes when the caller does not say: outside every project. */
-export const DEFAULT_REPORT_DIRECTORY = path.join(os.tmpdir(), 'air-flutter-bug-reports')
 
 export interface DeviceDiagnostics {
   manufacturer: string
@@ -22,24 +18,7 @@ export interface BugReportResult {
   markdown: string
   reportPath: string
   screenshotPath: string
-  /** The optional adb commands that did not answer, with the reason each gave. */
-  missingDiagnostics: string[]
   elapsedMilliseconds: number
-}
-
-export interface BugReportOptions {
-  /**
-   * Directory for the report and its screenshot. They are written side by side,
-   * so the image link in the Markdown resolves without knowing where it landed.
-   * Defaults to {@link DEFAULT_REPORT_DIRECTORY}, never the project itself.
-   */
-  outputDirectory?: string
-}
-
-export interface MarkdownOptions {
-  /** Screenshot path relative to the report file. Defaults to `./bug_<timestamp>.png`. */
-  screenshotFile?: string
-  missingDiagnostics?: string[]
 }
 
 export interface DiagnosticRunner {
@@ -129,26 +108,20 @@ export class AdbDiagnosticRunner implements DiagnosticRunner {
 export class BugReportPackager {
   constructor(private readonly runner: DiagnosticRunner) {}
 
-  /**
-   * Capture one report. The screenshot and the Markdown land in the same
-   * directory, outside the project by default: a bug report is the user's
-   * artifact, not a file to drop into their working tree.
-   *
-   * Only the screenshot is required. Every other adb command is optional: a
-   * device that is slow to answer `getprop` costs that one line of the report
-   * and is listed as missing, instead of throwing away the whole capture.
-   */
-  public async create(serial: string, options: BugReportOptions = {}): Promise<BugReportResult> {
+  public async create(workspaceRoot: string, serial: string): Promise<BugReportResult> {
     const startedAt = Date.now()
-    const capturedAt = new Date()
-    const timestamp = BugReportPackager.fileTimestamp(capturedAt)
-    const directory = path.resolve(options.outputDirectory ?? DEFAULT_REPORT_DIRECTORY)
-    const screenshotPath = path.join(directory, `bug_${timestamp}.png`)
-    const reportPath = path.join(directory, `report_${timestamp}.md`)
+    const timestamp = BugReportPackager.fileTimestamp(new Date())
+    const screenshotDirectory = path.join(workspaceRoot, 'screenshots')
+    const reportDirectory = path.join(workspaceRoot, '.air-flutter', 'diagnostics')
+    const screenshotPath = path.join(screenshotDirectory, `bug_${timestamp}.png`)
+    const reportPath = path.join(reportDirectory, `report_${timestamp}.md`)
 
-    await fs.promises.mkdir(directory, { recursive: true })
+    await Promise.all([
+      fs.promises.mkdir(screenshotDirectory, { recursive: true }),
+      fs.promises.mkdir(reportDirectory, { recursive: true })
+    ])
 
-    const [screenshot, logcat, properties, resolution, battery] = await Promise.allSettled([
+    const [, rawLogcat, rawProperties, rawResolution, rawBattery] = await Promise.all([
       this.runner.captureScreenshot(serial, screenshotPath),
       this.captureLogcat(serial),
       this.runner.run(['-s', serial, 'shell', 'getprop']),
@@ -156,40 +129,16 @@ export class BugReportPackager {
       this.runner.run(['-s', serial, 'shell', 'dumpsys', 'battery'])
     ])
 
-    if (screenshot.status === 'rejected') {
-      throw new Error(
-        `Could not capture the screenshot, so no report was written: ${BugReportPackager.describeFailure(screenshot.reason)}`
-      )
-    }
-
-    const optional: Array<[string, PromiseSettledResult<string>]> = [
-      ['recent logcat', logcat],
-      ['device properties (getprop)', properties],
-      ['screen size (wm size)', resolution],
-      ['battery state (dumpsys battery)', battery]
-    ]
-    const missingDiagnostics = optional
-      .filter(([, settled]) => settled.status === 'rejected')
-      .map(([label, settled]) =>
-        `${label}: ${BugReportPackager.describeFailure((settled as PromiseRejectedResult).reason)}`
-      )
-    const text = (settled: PromiseSettledResult<string>): string =>
-      settled.status === 'fulfilled' ? settled.value : ''
-
     const diagnostics = BugReportPackager.parseDeviceDiagnostics(
-      text(properties),
-      text(resolution),
-      text(battery)
+      rawProperties,
+      rawResolution,
+      rawBattery
     )
     const markdown = BugReportPackager.buildMarkdown(
       diagnostics,
-      capturedAt,
+      new Date(),
       timestamp,
-      BugReportPackager.redactSensitiveData(text(logcat)),
-      {
-        screenshotFile: BugReportPackager.screenshotLink(reportPath, screenshotPath),
-        missingDiagnostics
-      }
+      BugReportPackager.redactSensitiveData(rawLogcat)
     )
 
     await fs.promises.writeFile(reportPath, markdown, { encoding: 'utf8', flag: 'wx' })
@@ -198,34 +147,15 @@ export class BugReportPackager {
       markdown,
       reportPath,
       screenshotPath,
-      missingDiagnostics,
       elapsedMilliseconds: Date.now() - startedAt
     }
   }
 
-  /**
-   * The screenshot's path as the report must spell it. Both files normally sit
-   * in one directory; when they do not, the link still points at the real file
-   * instead of a hard-coded `./screenshots/` guess that never resolves.
-   */
-  public static screenshotLink(reportPath: string, screenshotPath: string): string {
-    const relative = path.relative(path.dirname(reportPath), screenshotPath).replace(/\\/g, '/')
-    if (!relative) return `./${path.basename(screenshotPath)}`
-    return relative.startsWith('.') ? relative : `./${relative}`
-  }
-
-  /**
-   * Strip credentials a log line can carry: whole query strings (they hold
-   * tokens, session ids and addresses), Cookie and Set-Cookie headers, Bearer
-   * tokens, `key=value` secrets, auth headers and JWTs.
-   */
   public static redactSensitiveData(logcat: string): string {
     return logcat
-      .replace(/(\bhttps?:\/\/[^\s?#"'<>]+)\?[^\s"'<>\]]+/gi, '$1?***')
-      .replace(/((?:set-)?cookie\s*:\s*)(?!\*\*\*)[^\r\n]+/gi, '$1***')
       .replace(/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/gi, '$1***')
       .replace(
-        /(["']?(?:password|passwd|pwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?id)["']?\s*[=:]\s*["']?)[^\s,"';&}]+/gi,
+        /(["']?(?:password|passwd|pwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret)["']?\s*[=:]\s*["']?)[^\s,"';&}]+/gi,
         '$1***'
       )
       .replace(/((?:authorization|x-api-key)\s*:\s*)(?!\*\*\*)[^\r\n]+/gi, '$1***')
@@ -262,28 +192,19 @@ export class BugReportPackager {
     device: DeviceDiagnostics,
     capturedAt: Date,
     timestamp: string,
-    logcat: string,
-    options: MarkdownOptions = {}
+    logcat: string
   ): string {
     const cleanLogcat = logcat.trim() || 'No matching Flutter or crash logs were found.'
     const longestFence = Math.max(2, ...Array.from(cleanLogcat.matchAll(/`+/g), match => match[0].length))
     const fence = '`'.repeat(longestFence + 1)
-    const screenshotFile = options.screenshotFile ?? `./bug_${timestamp}.png`
-    const missing = options.missingDiagnostics ?? []
-    const missingSection = missing.length
-      ? `#### Diagnostics that did not answer
-${missing.map(entry => `- ${entry}`).join('\n')}
-
-`
-      : ''
     return `### Bug Report / Diagnostic Summary
 - **Device**: ${device.manufacturer} ${device.model} (Android ${device.androidVersion}, API ${device.apiLevel})
 - **Screen Resolution**: ${device.resolution}
 - **Battery State**: ${device.battery}
 - **Date/Time**: ${capturedAt.toISOString()}
 
-${missingSection}#### Screenshot
-![Screenshot](${screenshotFile})
+#### Screenshot
+![Screenshot](./screenshots/bug_${timestamp}.png)
 
 #### Crash / Recent Logcat
 ${fence}log
@@ -294,11 +215,6 @@ ${fence}
 
   public static fileTimestamp(date: Date): string {
     return date.toISOString().replace(/[-:]/g, '').replace('.', '').replace('T', '_')
-  }
-
-  private static describeFailure(reason: unknown): string {
-    const message = reason instanceof Error ? reason.message : String(reason ?? '')
-    return message.trim() || 'no output'
   }
 
   private async captureLogcat(serial: string): Promise<string> {
