@@ -21,7 +21,7 @@ const asJson = process.argv.includes('--json');
 
 const files = fs
   .readdirSync(__dirname)
-  .filter(name => /^p4-\d+-.+\.js$/.test(name))
+  .filter(name => /^p\d+-\d+-.+\.js$/.test(name))
   .filter(name => !only || name.includes(only))
   .sort();
 
@@ -51,7 +51,7 @@ for (const file of files) {
   }
   areas.push({
     file,
-    title: file.replace(/^p4-\d+-/, '').replace(/\.js$/, '').replace(/-/g, ' '),
+    title: file.replace(/^p\d+-\d+-/, '').replace(/\.js$/, '').replace(/-/g, ' '),
     durationMs: Date.now() - started,
     checks
   });
