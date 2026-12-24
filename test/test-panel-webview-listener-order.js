@@ -13,7 +13,9 @@ const listenerIndex = source.indexOf('this.currentPanel.webview.onDidReceiveMess
 const htmlIndex = source.indexOf('this.currentPanel.webview.html =', openPanelStart);
 const webviewSource = fs.readFileSync(path.join(__dirname, '..', 'media', 'air-flutter.js'), 'utf8');
 const webviewListenerIndex = webviewSource.indexOf("window.addEventListener('message'");
-const webviewConstructorIndex = webviewSource.indexOf('const airFlutter = new AirFlutterWebview()');
+// The construction is wrapped in a try/catch so a throw cannot leave the panel
+// blank; what this suite pins is the order, not the declaration's shape.
+const webviewConstructorIndex = webviewSource.indexOf('new AirFlutterWebview()');
 
 assert.ok(openPanelStart >= 0, 'openFlutterPanel should exist');
 assert.ok(listenerIndex >= 0, 'webview message listener should be registered');

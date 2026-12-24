@@ -1270,28 +1270,48 @@ window.addEventListener('message', event => {
     window.airFlutterApp?.handleMessage(event.data);
 });
 
-// Initialize the webview
-const airFlutter = new AirFlutterWebview();
+// Initialize the webview.
+//
+// A throw in here used to kill the whole script before `window.airFlutterApp`
+// was set, which left the panel sitting behind its loading cover with nothing
+// on screen and no explanation. The failure is now recorded so the inline guard
+// at the end of the document can say what happened, in words, instead of
+// showing a blank panel forever.
+let airFlutter;
+try {
+    airFlutter = new AirFlutterWebview();
+} catch (error) {
+    window.__airFlutterStartupError = error;
+    console.error('Air Flutter failed to start its webview:', error);
+}
 
-// The panel's inline script later replaces `window.airFlutter` with a small
-// bridge object, which would hide every method mixed into this instance.
-// Expose the real instance under a reserved name so the bridge (and any future
-// inline code) can delegate to the actual implementation.
-window.airFlutterApp = airFlutter;
+if (airFlutter) {
+    // The panel's inline script later replaces `window.airFlutter` with a small
+    // bridge object, which would hide every method mixed into this instance.
+    // Expose the real instance under a reserved name so the bridge (and any
+    // future inline code) can delegate to the actual implementation.
+    window.airFlutterApp = airFlutter;
 
-airFlutter.sendMessage('panelReady', {});
-
-// Refresh when the panel regains focus.
-window.addEventListener('focus', () => {
-    setTimeout(() => {
-        airFlutter.refreshDevices();
-    }, 500);
-});
-
-// Ctrl/Cmd + R refreshes the device list.
-document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
-        e.preventDefault();
-        airFlutter.refreshDevices();
+    // The panel is running: whatever the host says next, the loading cover has
+    // done its job.
+    if (typeof window.__airFlutterRevealPanel === 'function') {
+        window.__airFlutterRevealPanel('');
     }
-});
+
+    airFlutter.sendMessage('panelReady', {});
+
+    // Refresh when the panel regains focus.
+    window.addEventListener('focus', () => {
+        setTimeout(() => {
+            airFlutter.refreshDevices();
+        }, 500);
+    });
+
+    // Ctrl/Cmd + R refreshes the device list.
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+            e.preventDefault();
+            airFlutter.refreshDevices();
+        }
+    });
+}

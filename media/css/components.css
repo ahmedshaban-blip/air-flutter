@@ -781,3 +781,25 @@ kbd {
 .attached-select-btn {
   white-space: nowrap;
 }
+
+/* --- A start that failed has to say so ---------------------------------- */
+
+/*
+ * The loading cover used to stay up whenever the panel script did not finish,
+ * leaving a blank panel with a spinner and no reason. The cover is now removed
+ * and this banner carries the reason instead.
+ */
+.panel-startup-error {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}

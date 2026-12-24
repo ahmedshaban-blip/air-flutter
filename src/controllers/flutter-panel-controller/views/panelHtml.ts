@@ -217,6 +217,7 @@ export function getPanelWebviewContent(
             <strong>Loading Air Flutter</strong>
             <span>Reading workspace and device state…</span>
         </div>
+        <div id="panelStartupError" class="panel-startup-error" role="alert" hidden></div>
         <div class="ff-shell" inert>
             <header class="ff-masthead">
                 <div class="ff-brand">
@@ -1236,11 +1237,63 @@ ${getPubHealthModalHtml()}
         <script src="${modalControllerModuleUri}" nonce="${nonce}"></script>
         <script src="${scriptUri}" nonce="${nonce}"></script>
         <script nonce="${nonce}">
-            // The webview script tag has no inline onerror under the policy, so
-            // a failed load is reported the same way from here.
-            if (!window.airFlutterApp) {
-                document.body.classList.add('script-error');
-            }
+            // A panel whose script never ran used to sit behind its loading cover
+            // forever: the guard only added a class no stylesheet read, so the
+            // only thing on screen was the masthead and a spinner. Whatever
+            // happens, this gets the cover out of the way and says what went
+            // wrong, so a blank panel can never be the whole story again.
+            (function () {
+                var overlay = document.getElementById('panelInitialLoading');
+                var shell = document.querySelector('.ff-shell');
+                var banner = document.getElementById('panelStartupError');
+                var shown = false;
+
+                function reveal(message) {
+                    if (overlay && !overlay.hidden) {
+                        overlay.hidden = true;
+                    }
+                    if (shell) {
+                        shell.removeAttribute('inert');
+                        shell.inert = false;
+                    }
+                    document.body.setAttribute('aria-busy', 'false');
+                    if (banner && message && !shown) {
+                        shown = true;
+                        banner.hidden = false;
+                        banner.textContent = message;
+                    }
+                }
+
+                window.__airFlutterRevealPanel = reveal;
+
+                if (!window.airFlutterApp) {
+                    document.body.classList.add('script-error');
+                    var failure = window.__airFlutterStartupError;
+                    var detail = failure && (failure.message || String(failure));
+                    reveal(
+                        'Air Flutter could not start its panel script' +
+                        (detail ? ': ' + detail : '') +
+                        '. Open Developer Tools (Help > Toggle Developer Tools) and read the first red error in Console.'
+                    );
+                    return;
+                }
+
+                window.addEventListener('error', function (event) {
+                    reveal('Air Flutter hit an error while starting: ' + ((event && event.message) || 'unknown error'));
+                });
+                window.addEventListener('unhandledrejection', function (event) {
+                    var reason = event && event.reason;
+                    reveal('Air Flutter hit an error while starting: ' + ((reason && (reason.message || reason)) || 'unknown error'));
+                });
+
+                // The cover is cleared by the host's first status message. If that
+                // message never comes, the panel still has to become usable.
+                setTimeout(function () {
+                    if (overlay && !overlay.hidden) {
+                        reveal('Air Flutter is taking longer than usual to read the workspace and device state. The panel is shown anyway; use Refresh once the phone settles.');
+                    }
+                }, 15000);
+            })();
         </script>
     </body>
     </html>`;

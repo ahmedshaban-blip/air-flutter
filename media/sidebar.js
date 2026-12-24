@@ -242,8 +242,11 @@ const vscode = acquireVsCodeApi();
                     ? 'Phones attached. The one marked Using is what every tool acts on.'
                     : 'More than one phone is attached. Pick the one every tool should use.';
             }
-            if (empty && !selectedSerial) {
-                empty.textContent = attached.length + ' phones attached — pick one below';
+            if (empty) {
+                // "No phone connected" is a lie while two phones are attached.
+                empty.textContent = selectedSerial
+                    ? attached.length + ' phones attached — the one marked Using is in use'
+                    : attached.length + ' phones attached — pick one below';
             }
             list.innerHTML = attached.map(function (device) {
                 const isSelected = Boolean(selectedSerial) && device.id === selectedSerial;

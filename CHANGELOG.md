@@ -5,7 +5,7 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
-## [5.8.3] - 2026-12-24
+## [3.6.3] - 2026-12-24
 
 ### Two phones attached — pick the one every tool acts on
 
@@ -27,6 +27,12 @@ update channel with any other extension.
   the picked phone instead of asking its own question.
 - **The stale EMULATOR chip is cleared** when no phone is on screen, instead of
   sitting next to "No phone connected".
+- **A panel that cannot start now says why.** The webview only cleared its
+  loading cover when the script ran and the host answered; a script that threw
+  left a blank panel behind a spinner, with the failure recorded in a class no
+  stylesheet read. Initialization is wrapped, the cover is removed whatever
+  happens, and the reason is printed in a banner (with a 15 s fallback for a
+  host that never answers).
 
 ## [3.6.2] - 2026-11-25
 
