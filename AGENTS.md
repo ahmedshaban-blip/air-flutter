@@ -21,6 +21,27 @@ description: Architecture invariants, verification gates, and context pointers f
    - Execute the matching test suites in `test/` (`npm run test:mcp`, `npm run test:workflow`, `node test/test-<feature>.js`, and `npm run test:vsix` when packaging or `.vscodeignore` changes).
    - **Criterion**: Every relevant test suite goes *green* with zero uncaught JSDOM or runtime errors.
 
+## Shipping a VSIX
+
+This extension **ships its runtime dependencies**. `package.json` declares
+`local-devices`, `adm-zip`, `diff`, `js-yaml` and `smol-toml`, and `out/`
+requires them while `main.js` is being loaded.
+
+- **Never build a vsix with `vsce package --no-dependencies`.** That flag
+  produces an archive with no `node_modules`. `main.js` then throws
+  `Cannot find module 'local-devices'` *before* `activate()` runs, so nothing
+  loads: no commands, the panel sits behind its loading cover, and the sidebar
+  shows an empty frame. It looks exactly like a broken webview and is not one —
+  check the package before touching `media/`.
+- **`npm run package` is the only supported build.** It runs `vsce package`
+  followed by `npm run verify:vsix`.
+- **`scripts/verify-vsix.js` must pass before an artifact is handed to anyone.**
+  It extracts the package, checks every declared runtime dependency is present,
+  then requires the packaged `out/main.js` and calls `activate()`, failing on
+  `Cannot find module`, a throw, or too few registered commands.
+- **A package under 500 files, or one missing any declared runtime dependency,
+  is a broken build, not a small one.** Say so instead of shipping it.
+
 ## Architecture Invariants
 
 - **Host–Webview Contract**: Element IDs and `postMessage` command/payload keys form a strict contract between `media/` and `src/controllers/`. Preserve existing IDs and message schemas when refactoring markup or styles.
