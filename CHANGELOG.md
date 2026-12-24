@@ -5,7 +5,7 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
-## [3.6.5] - 2026-12-24
+## [3.6.6] - 2026-12-24
 
 ### Screen mirror — Fast is smooth on Wi-Fi, not just cheap
 
