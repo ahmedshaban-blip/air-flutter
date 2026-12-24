@@ -48,18 +48,6 @@ interface SidebarMessage {
  */
 const DEVICE_INFO_POLL_MS = 5000
 
-/**
- * The same cadence while a mirror is running, and why it has to be slower.
- *
- * One poll is several adb round trips over the link the mirror is already
- * using: `adb devices`, then `getprop`, three `dumpsys` reads (connectivity is
- * the heavy one), the Wi-Fi SSID and the device IP, plus the offline check.
- * Over USB that is free; over Wi-Fi it competes with the video stream every
- * five seconds and shows up as a periodic hitch. Backing off to 30 s keeps the
- * card usable and leaves the link to the mirror. The tick itself stays at 5 s
- * so the normal cadence returns the moment the session ends.
- */
-const DEVICE_INFO_POLL_MS_WHILE_MIRRORING = 30000
 
 /**
  * The sidebar view under the Air Flutter activity-bar icon.
@@ -143,8 +131,15 @@ export class SidebarController {
   }
 
   public updateMirroringState(state: MirroringState): void {
+    const wasMirroring = this.lastMirroringState.isMirroring
     this.lastMirroringState = state
     this.view?.webview.postMessage({ command: 'mirroringState', ...state })
+    // The mirror is over, so the card can start reading the phone again right
+    // away instead of waiting out the tick.
+    if (wasMirroring && !state.isMirroring) {
+      this.lastInfoPollAt = 0
+      void this.pollDeviceInfo(true)
+    }
   }
 
   private lastOfflineState = false
@@ -675,9 +670,14 @@ export class SidebarController {
 
     if (
       !force &&
-      this.lastMirroringState.isMirroring &&
-      Date.now() - this.lastInfoPollAt < DEVICE_INFO_POLL_MS_WHILE_MIRRORING
+      this.lastMirroringState.isMirroring
     ) {
+      // Suspended, not slowed. A poll is six to eight adb round trips on the
+      // same transport scrcpy tunnels the video through, and the device stops
+      // feeding the video socket while it answers them: measured as a freeze
+      // every time the poll ran. Device data is also least useful and most
+      // expensive exactly while a mirror is live, so the card holds its last
+      // values until the session ends.
       return
     }
     this.lastInfoPollAt = Date.now()

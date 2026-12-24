@@ -104,14 +104,26 @@ export class NetworkManager {
    * `NetworkStateUnreadableError`; it is never reported as a clean, online device.
    */
   public static async getNetworkState(adbPath: string, serial: string): Promise<NetworkConfigState> {
-    const [proxy, dnsMode, dnsSpecifier, airplane, wifi, mobileData] = await Promise.all([
-      this.readSetting(adbPath, serial, SETTINGS.proxy),
-      this.readSetting(adbPath, serial, SETTINGS.dnsMode),
-      this.readSetting(adbPath, serial, SETTINGS.dnsSpecifier),
-      this.readSetting(adbPath, serial, SETTINGS.airplane),
-      this.readSetting(adbPath, serial, SETTINGS.wifi),
-      this.readSetting(adbPath, serial, SETTINGS.mobileData)
+    // One adb process, six sequential reads on the device.
+    //
+    // This used to be six concurrent `adb shell settings get` processes, and
+    // concurrency is what hurt: while the phone was busy answering six shells
+    // it stopped feeding the mirror's video socket, which is a visible freeze.
+    // The values are the same either way; only the shape of the traffic changed.
+    const settings = await this.readSettingsBatch(adbPath, serial, [
+      SETTINGS.proxy,
+      SETTINGS.dnsMode,
+      SETTINGS.dnsSpecifier,
+      SETTINGS.airplane,
+      SETTINGS.wifi,
+      SETTINGS.mobileData
     ])
+    const proxy = settings[SETTINGS.proxy] ?? null
+    const dnsMode = settings[SETTINGS.dnsMode] ?? null
+    const dnsSpecifier = settings[SETTINGS.dnsSpecifier] ?? null
+    const airplane = settings[SETTINGS.airplane] ?? null
+    const wifi = settings[SETTINGS.wifi] ?? null
+    const mobileData = settings[SETTINGS.mobileData] ?? null
 
     const cleanProxy = proxy && proxy !== NO_PROXY_VALUE ? proxy : null
     const cleanDnsMode = dnsMode || null
@@ -636,6 +648,60 @@ export class NetworkManager {
         // Already closed.
       }
     }
+  }
+
+  /**
+   * Reads several global settings in one adb process.
+   *
+   * Each read is a separate line of output in the order asked, because each
+   * command is echoed with a marker first: a value that is empty or `null`
+   * would otherwise be indistinguishable from a missing line.
+   */
+  private static async readSettingsBatch(
+    adbPath: string,
+    serial: string,
+    keys: string[]
+  ): Promise<Record<string, string | null>> {
+    const marker = '__AIRFLUTTER_SETTING__'
+    const script = keys
+      .map(key => `echo ${marker}${key}; settings get global ${key}`)
+      .join('; ')
+
+    let output: string
+    try {
+      output = await this.runAdbShell(adbPath, serial, [script])
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new NetworkStateUnreadableError(serial, reason)
+    }
+
+    const result: Record<string, string | null> = {}
+    let currentKey: string | undefined
+    for (const line of output.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (trimmed.startsWith(marker)) {
+        currentKey = trimmed.slice(marker.length)
+        result[currentKey] = null
+        continue
+      }
+      if (currentKey && trimmed !== '') {
+        result[currentKey] = trimmed === 'null' ? null : trimmed
+        currentKey = undefined
+      }
+    }
+
+    if (Object.keys(result).length !== keys.length) {
+      // The batched read did not come back in the shape expected (an OEM shell
+      // that mangles multi-command strings, say). Fall back to one call per key
+      // rather than reporting a device state that was never read.
+      const fallback: Record<string, string | null> = {}
+      for (const key of keys) {
+        fallback[key] = await this.readSetting(adbPath, serial, key)
+      }
+      return fallback
+    }
+
+    return result
   }
 
   private static async readSetting(adbPath: string, serial: string, key: string): Promise<string | null> {

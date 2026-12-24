@@ -5,6 +5,33 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.5] - 2026-12-24
+
+### Screen mirror — Fast is smooth on Wi-Fi, not just cheap
+
+Fast streamed 345×768 at 5 Mbps with scrcpy's display buffer at zero, so every
+Wi-Fi jitter spike reached the screen as a hitch, and it shared the adb tunnel
+with a device poll that made 12–13 adb round trips every five seconds.
+
+- **Fast retuned for smoothness**: 1024 px cap, 60 fps, 8 Mbps (was 768 px,
+  5 Mbps), with a 30 ms display buffer instead of none. Resolution is still the
+  first thing traded; the buffer is what absorbs jitter, and 30 ms stays under
+  the delay where a mirrored touch starts to feel laggy.
+- **Every profile now buffers 30 ms and asks for `--hwdec=auto`** explicitly, so
+  a quiet software-decoding fallback can no longer be mistaken for a slow link.
+  `--no-mipmaps` is gone: it does nothing on hardware-decoded frames.
+- **Audio defaults to the phone** (no forwarding) in both mirror setup surfaces,
+  so nothing competes with the video on the same link.
+- **The sidebar poll is suspended while a mirror is live** and resumes when the
+  session ends, and the poll itself now runs its reads in one adb process
+  instead of four to six at once: 12 adb processes and 6 concurrent per tick
+  became 3 processes, 1 at a time. The Wi-Fi SSID / IP reads are cached per
+  serial instead of re-read on every tick.
+- **Optional live readout**: `airFlutter.mirroringStats` adds scrcpy's own fps
+  counter to the device card — frames per second, dropped frames, stream size
+  and a software-decoding warning — so a stutter is measurable instead of felt.
+- **Embedded Studio**: Fast's bitrate goes from 1.5 Mbps to 8 Mbps; at 544 px
+  the old rate was 0.04 bit per pixel and broke up on any motion.
 ## [3.6.4] - 2026-12-24
 
 ### The packaged extension loads, and a broken package can no longer ship
