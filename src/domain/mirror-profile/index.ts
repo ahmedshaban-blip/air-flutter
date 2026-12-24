@@ -11,6 +11,19 @@ export type DeviceSkinId =
 export const DEFAULT_MIRROR_DISPLAY_MODE: MirrorDisplayMode = 'classic'
 export const DEFAULT_DEVICE_SKIN: DeviceSkinId = 's24-ultra'
 
+/**
+ * Display buffer every profile asks scrcpy for, in milliseconds.
+ *
+ * scrcpy defaults to no buffering, so every late frame is shown late and a
+ * jittery Wi-Fi link turns into visible stutter. Over a home network the
+ * round trip sits around 2-15 ms but spikes of 20-40 ms are normal, so 30 ms
+ * covers the spikes that used to arrive as hitches. It costs 30 ms of added
+ * latency, which is well under the ~100 ms where a mirrored touch starts to
+ * feel laggy, and it is the same order as the phone's own touch-to-photon
+ * delay, so the mirror still feels attached to the finger.
+ */
+export const MIRROR_DISPLAY_BUFFER_MS = 30
+
 export interface MirrorLaunchPreferences {
   audioRoute: MirrorAudioRoute
   performanceProfile: MirrorPerformanceProfile
@@ -30,22 +43,28 @@ interface MirrorProfile {
   maxSize?: number
   maxFps: number
   videoBitRate: string
-  disableMipmaps: boolean
 }
 
 const PROFILES: Record<MirrorPerformanceProfile, MirrorProfile> = {
-  // Encoder load scales with pixels × fps. At a 768 px cap a 1080×2400 panel
-  // encodes ~0.27M px per frame, so 60 fps keeps "Fast" at roughly a third of
-  // the load of "Balanced" — the lightest profile and the smoothest on weak
-  // Wi-Fi. The 5 Mbps rate matches the smaller frame area, so per-pixel
-  // quality is preserved while the network carries ~40% fewer bytes. Asking a
-  // tiny stream for 120 fps or extra bitrate only heated the device encoder.
-  speed: { maxSize: 768, maxFps: 60, videoBitRate: '5M', disableMipmaps: true },
-  balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '12M', disableMipmaps: false },
+  // "Fast" is the profile chosen when the link is the weak point, so it trades
+  // resolution first and never trades frame rate: 60 fps is the target and the
+  // cap, and the size is the largest that still fits a Wi-Fi budget.
+  //
+  // A 1080x2400 phone at a 1024 px cap streams 460x1024 (0.47 Mpx). At 60 fps
+  // that is ~28 Mpx/s, and 8 Mbps leaves ~0.28 bit per pixel, which is generous
+  // for phone UI content and still leaves the link headroom for adb traffic.
+  // The old 768 px / 5 Mbps pair streamed 345x768 with no buffer at all, so
+  // any Wi-Fi jitter went straight to the screen as a hitch; the extra pixels
+  // here are 2.4x fewer than Balanced's 1600 px cap, so Fast stays the light
+  // profile. 8 Mbps also stays far below a home Wi-Fi link's real throughput,
+  // so the stream never queues behind itself (a queue is what a very high
+  // bitrate buys you: latency and stutter, not quality).
+  speed: { maxSize: 1024, maxFps: 60, videoBitRate: '8M' },
+  balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '12M' },
   // The only profile that asks for 120 fps, with the bitrate to feed it:
   // native resolution. The device encoder, panel refresh rate and Wi-Fi
   // decide what actually arrives — FPS is a cap, never a guarantee.
-  ultra: { maxFps: 120, videoBitRate: '20M', disableMipmaps: false }
+  ultra: { maxFps: 120, videoBitRate: '20M' }
 }
 
 export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile): string[] {
@@ -53,15 +72,24 @@ export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile
   const args = [
     `--max-fps=${profile.maxFps}`,
     `--video-bit-rate=${profile.videoBitRate}`,
-    '--video-buffer=0'
+    `--video-buffer=${MIRROR_DISPLAY_BUFFER_MS}`,
+    // Explicit instead of implied: the first available hardware decoder is
+    // what scrcpy already prefers, and saying so keeps a machine that quietly
+    // fell back to software decoding from being mistaken for a link problem.
+    '--hwdec=auto'
   ]
   if (profile.maxSize) {
     args.unshift(`--max-size=${profile.maxSize}`)
   }
-  if (profile.disableMipmaps) {
-    args.push('--no-mipmaps')
-  }
   return args
+}
+
+/**
+ * scrcpy's own fps counter, which prints "NN fps" (and, when the client had to
+ * skip frames, "NN fps (+N frames skipped)") once per second to stderr.
+ */
+export function buildMirrorStatsArguments(enabled: boolean): string[] {
+  return enabled ? ['--print-fps'] : []
 }
 
 export function buildMirrorAudioArguments(audioRoute: MirrorAudioRoute): string[] {

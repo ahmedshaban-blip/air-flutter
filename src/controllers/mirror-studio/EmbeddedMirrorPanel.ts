@@ -20,7 +20,13 @@ export interface EmbeddedMirrorStartOptions {
 }
 
 const BITRATE_BY_PROFILE: Record<MirrorPerformanceProfile, number> = {
-  speed: 1_500_000,
+  // The embedded stream is a screenrecord pipe at ~544 px on the short edge
+  // (~544x1208 on a 1080x2400 panel), and screenrecord's own default is far
+  // above what was asked for here. 1.5 Mbps for that frame area at 60 fps is
+  // 0.04 bit per pixel, which the encoder cannot spend on motion: the picture
+  // breaks into blocks and the decoder shows it as stutter. 8 Mbps is ~0.2 bit
+  // per pixel, the same budget Fast now uses on the scrcpy path.
+  speed: 8_000_000,
   balanced: 3_000_000,
   ultra: 6_000_000
 }

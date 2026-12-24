@@ -44,6 +44,24 @@ interface SidebarMessage {
 }
 
 /**
+ * How often the sidebar re-reads the device card.
+ */
+const DEVICE_INFO_POLL_MS = 5000
+
+/**
+ * The same cadence while a mirror is running, and why it has to be slower.
+ *
+ * One poll is several adb round trips over the link the mirror is already
+ * using: `adb devices`, then `getprop`, three `dumpsys` reads (connectivity is
+ * the heavy one), the Wi-Fi SSID and the device IP, plus the offline check.
+ * Over USB that is free; over Wi-Fi it competes with the video stream every
+ * five seconds and shows up as a periodic hitch. Backing off to 30 s keeps the
+ * card usable and leaves the link to the mirror. The tick itself stays at 5 s
+ * so the normal cadence returns the moment the session ends.
+ */
+const DEVICE_INFO_POLL_MS_WHILE_MIRRORING = 30000
+
+/**
  * The sidebar view under the Air Flutter activity-bar icon.
  *
  * Two jobs: launch the panel, and act as the live window onto the connected
@@ -60,6 +78,7 @@ export class SidebarController {
 
   private infoTimer?: NodeJS.Timeout
   private infoInFlight = false
+  private lastInfoPollAt = 0
   private watchedSerial?: string
   private lastInfoJson = ''
   private lastRecordingState: { isRecording: boolean; duration: number } = { isRecording: false, duration: 0 }
@@ -653,6 +672,15 @@ export class SidebarController {
     if (!this.view || this.infoInFlight) {
       return
     }
+
+    if (
+      !force &&
+      this.lastMirroringState.isMirroring &&
+      Date.now() - this.lastInfoPollAt < DEVICE_INFO_POLL_MS_WHILE_MIRRORING
+    ) {
+      return
+    }
+    this.lastInfoPollAt = Date.now()
 
     this.infoInFlight = true
     try {

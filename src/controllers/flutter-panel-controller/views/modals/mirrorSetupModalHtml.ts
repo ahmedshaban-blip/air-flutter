@@ -54,12 +54,12 @@ export function getMirrorSetupModalHtml(): string {
                     <fieldset class="mirror-setup-group">
                         <legend>Audio route</legend>
                         <label class="mirror-setup-option">
-                            <input type="radio" name="panelMirrorAudio" value="computer" checked>
+                            <input type="radio" name="panelMirrorAudio" value="computer">
                             <span><strong>Computer only</strong><small>Forwards device audio here and mutes the phone speaker (Android 11+).</small></span>
                         </label>
                         <label class="mirror-setup-option">
-                            <input type="radio" name="panelMirrorAudio" value="phone">
-                            <span><strong>Phone only</strong><small>No audio forwarding — the phone keeps playing.</small></span>
+                            <input type="radio" name="panelMirrorAudio" value="phone" checked>
+                            <span><strong>Phone only</strong><small>No audio forwarding, so nothing competes with the video on the link.</small></span>
                         </label>
                     </fieldset>
 
@@ -67,7 +67,7 @@ export function getMirrorSetupModalHtml(): string {
                         <legend>Performance</legend>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="speed">
-                            <span><strong>Fast</strong><small>Lightest · 60 FPS · 768 px · 5 Mbps</small></span>
+                            <span><strong>Fast</strong><small>Smoothest over Wi-Fi · 60 FPS · 1024 px · 8 Mbps · 30 ms buffer</small></span>
                         </label>
                         <label class="mirror-setup-option">
                             <input type="radio" name="panelMirrorProfile" value="balanced" checked>

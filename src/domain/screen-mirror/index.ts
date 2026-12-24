@@ -4,10 +4,13 @@ import * as path from 'path'
 import * as vscode from 'vscode'
 import {
   buildMirrorAudioArguments,
+  buildMirrorStatsArguments,
   buildMirrorTuningArguments,
   DEFAULT_DEVICE_SKIN,
+  MIRROR_DISPLAY_BUFFER_MS,
   MirrorLaunchPreferences
 } from '../mirror-profile'
+import { MirrorStatsParser, MirrorStatsUpdate } from '../mirror-stats'
 import { FloatingMirrorWrapper } from './floatingWrapper'
 
 export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
@@ -23,6 +26,11 @@ export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
   hardwareKeyboard?: boolean
   /** Mirror into a separate Android virtual display. */
   wirelessDisplay?: boolean
+  /**
+   * Ask scrcpy to print its fps / skipped-frame counter so the panel can show
+   * what the link is actually delivering. Off unless the debug setting is on.
+   */
+  stats?: boolean
 }
 
 export class ScreenMirrorManager {
@@ -34,6 +42,8 @@ export class ScreenMirrorManager {
   private orphanPids: number[] = []
   private readonly _onMirroringStateChanged = new vscode.EventEmitter<{ isMirroring: boolean; serial?: string }>()
   public readonly onMirroringStateChanged = this._onMirroringStateChanged.event
+  private readonly _onMirrorStats = new vscode.EventEmitter<{ serial: string } & MirrorStatsUpdate>()
+  public readonly onMirrorStats = this._onMirrorStats.event
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -49,6 +59,7 @@ export class ScreenMirrorManager {
 
     const executable = await this.getScrcpyExecutable()
     const args = this.getScrcpyArguments(deviceSerial, deviceName, options)
+    args.push(...this.getStatsArguments(options))
 
     if (options.displayMode === 'floating') {
       const floatingArgs = args.filter(a => a !== '--always-on-top')
@@ -106,6 +117,7 @@ export class ScreenMirrorManager {
     ]
 
     args.push(...audioArgs)
+    args.push(...this.getStatsArguments(options))
     if (options.startApp) {
       args.push(`--start-app=${options.startApp}`)
     }
@@ -163,8 +175,20 @@ export class ScreenMirrorManager {
       `--max-size=${configuration.get<number>('mirroringMaxSize', 1600)}`,
       `--max-fps=${configuration.get<number>('mirroringMaxFps', 60)}`,
       `--video-bit-rate=${configuration.get<string>('mirroringVideoBitRate', '6M')}`,
-      '--video-buffer=0'
+      `--video-buffer=${MIRROR_DISPLAY_BUFFER_MS}`,
+      '--hwdec=auto'
     ]
+  }
+
+  /**
+   * scrcpy's fps counter goes to stderr, which the launch path already reads,
+   * so the readout costs one flag and no extra adb traffic on the Wi-Fi link.
+   */
+  private getStatsArguments(options: MirrorOptions): string[] {
+    const enabled =
+      options.stats ??
+      vscode.workspace.getConfiguration('airFlutter').get<boolean>('mirroringStats', false)
+    return buildMirrorStatsArguments(enabled)
   }
 
   private getAudioArguments(options: MirrorOptions): string[] {
@@ -240,11 +264,20 @@ export class ScreenMirrorManager {
 
       let stderr = ''
       let settled = false
+      const statsEnabled = args.includes('--print-fps')
+      const statsParser = statsEnabled ? new MirrorStatsParser() : undefined
       const stderrStream = child.stderr
       if (stderrStream) {
         stderrStream.setEncoding?.('utf8')
         stderrStream.on('data', (chunk: string | Buffer) => {
-          if (stderr.length < 8000) stderr += String(chunk)
+          const text = String(chunk)
+          if (stderr.length < 8000) stderr += text
+          if (statsParser) {
+            const update = statsParser.feed(text)
+            if (update) {
+              this._onMirrorStats.fire({ serial: deviceSerial, ...update })
+            }
+          }
         })
       }
 

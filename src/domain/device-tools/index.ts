@@ -161,11 +161,28 @@ interface StateStorage {
  */
 export class DeviceToolsService {
   private adbExecutable: string | undefined
+  /**
+   * Wi-Fi SSID and wlan0 address, cached per serial.
+   *
+   * They are the two reads that only change when the phone joins a different
+   * network, and each one is its own adb round trip. On a Wi-Fi mirror that
+   * round trip shares the link with the video, so re-reading them on every
+   * five-second tick was pure contention. The values are refreshed on a slow
+   * cadence instead, and the serial-keyed entry means a different phone never
+   * inherits the previous one's network.
+   */
+  private networkCache = new Map<string, { wifiSsid: string; ipAddress: string; at: number }>()
+  private static readonly NETWORK_CACHE_MS = 60000
 
   constructor(
     private readonly storage: StateStorage,
     private readonly deviceManager: AndroidDeviceManager
   ) {}
+
+  /** Drops the cached SSID/IP for a serial, e.g. after a reconnect. */
+  public forgetNetworkInfo(serial: string): void {
+    this.networkCache.delete(serial)
+  }
 
   public async getDeviceInfo(serial: string): Promise<DeviceInfoSnapshot> {
     this.validateSerial(serial)
@@ -194,12 +211,9 @@ export class DeviceToolsService {
 
     const networkType = this.toNetworkType(connectivity)
     const isEmulator = isEmulatorSerial(serial)
-    // An emulator only has virtual networking: its Wi-Fi SSID and wlan0 address
-    // are not real, so skip those reads entirely (the UI hides these fields).
-    const wifiSsid =
-      !isEmulator && readProp('wifi.interface') ? await this.readWifiSsid(serial) : ''
-
-    const ipAddress = isEmulator ? '' : await this.readIpAddress(serial)
+    const { wifiSsid, ipAddress } = isEmulator
+      ? { wifiSsid: '', ipAddress: '' }
+      : await this.readNetworkInfo(serial, readProp('wifi.interface'))
 
     return {
       serial,
@@ -396,6 +410,27 @@ export class DeviceToolsService {
   }
 
   // --- internals -----------------------------------------------------------
+
+  /**
+   * SSID and wlan0 address, from the cache when it is fresh.
+   *
+   * An emulator only has virtual networking: its Wi-Fi SSID and wlan0 address
+   * are not real, so the caller skips this entirely.
+   */
+  private async readNetworkInfo(
+    serial: string,
+    wifiInterface: string
+  ): Promise<{ wifiSsid: string; ipAddress: string }> {
+    const cached = this.networkCache.get(serial)
+    if (cached && Date.now() - cached.at < DeviceToolsService.NETWORK_CACHE_MS) {
+      return { wifiSsid: cached.wifiSsid, ipAddress: cached.ipAddress }
+    }
+
+    const wifiSsid = wifiInterface ? await this.readWifiSsid(serial) : ''
+    const ipAddress = await this.readIpAddress(serial)
+    this.networkCache.set(serial, { wifiSsid, ipAddress, at: Date.now() })
+    return { wifiSsid, ipAddress }
+  }
 
   private async readWifiSsid(serial: string): Promise<string> {
     const output = await this.shell(

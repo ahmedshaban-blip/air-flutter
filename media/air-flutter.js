@@ -17,6 +17,10 @@ class AirFlutterWebview {
         // The phone every tool acts on, as the host remembers it.
         this.selectedDeviceSerial = '';
         this.attachedPhones = [];
+        // Last live mirror numbers from the host (only sent when the
+        // airFlutter.mirroringStats setting is on).
+        this.mirrorStats = null;
+        this.devices = [];
         this.initializeEventListeners();
         this.initializeToasts();
         console.log('✅ Air Flutter Webview initialized');
@@ -239,6 +243,8 @@ class AirFlutterWebview {
             return;
         }
 
+        this.devices = devices;
+
         devicesList.innerHTML = devices.map(device => {
             const offline = device.status !== 'online' ? 'disabled' : '';
             const controlsActiveMirror = this.mirroringState.isMirroring && this.mirroringState.serial === device.id;
@@ -276,10 +282,66 @@ class AirFlutterWebview {
                         <span class="mirror-btn-desc">${displayDescription}</span>
                     </button>
                 </div>
+                ${this.renderMirrorStatsLine(device.id)}
             </div>
         `;
         }).join('');
         if (this.updateDeepLinkDevices) this.updateDeepLinkDevices(devices);
+    }
+
+    /**
+     * One muted line under the mirror buttons: what scrcpy is actually
+     * delivering right now. Empty unless the host sent stats for this device.
+     */
+    renderMirrorStatsLine(deviceId) {
+        const stats = this.mirrorStats;
+        if (!stats || stats.serial !== deviceId) {
+            return '';
+        }
+        const text = this.formatMirrorStats(stats);
+        if (!text) {
+            return '';
+        }
+        const degraded = stats.skippedFrames > 0 || stats.softwareDecoding ? ' is-degraded' : '';
+        return `<p class="mirror-stats${degraded}" data-mirror-stats="${this.escapeHtml(deviceId)}">${this.escapeHtml(text)}</p>`;
+    }
+
+    formatMirrorStats(stats) {
+        const parts = [];
+        if (typeof stats.fps === 'number') {
+            parts.push(`${stats.fps} fps`);
+        }
+        if (typeof stats.skippedFrames === 'number') {
+            parts.push(stats.skippedFrames > 0 ? `${stats.skippedFrames} dropped` : 'no drops');
+        }
+        if (stats.width && stats.height) {
+            parts.push(`${stats.width}\u00d7${stats.height}`);
+        }
+        if (stats.softwareDecoding) {
+            parts.push('software decode');
+        }
+        return parts.length ? `Mirror: ${parts.join(' \u00b7 ')}` : '';
+    }
+
+    updateMirrorStats(message) {
+        this.mirrorStats = { ...(this.mirrorStats || {}), ...message };
+        const serial = this.mirrorStats.serial;
+        const node = serial
+            ? document.querySelector(`[data-mirror-stats="${serial}"]`)
+            : null;
+        if (node) {
+            node.textContent = this.formatMirrorStats(this.mirrorStats);
+            node.classList.toggle(
+                'is-degraded',
+                this.mirrorStats.skippedFrames > 0 || Boolean(this.mirrorStats.softwareDecoding)
+            );
+            return;
+        }
+        // First update of a session: the card was drawn before any numbers
+        // existed, so redraw the list once to give the line a home.
+        if (this.devices && this.devices.length) {
+            this.updateDevicesList(this.devices);
+        }
     }
 
     updateUsbDevicesList(devices) {
@@ -822,6 +884,9 @@ class AirFlutterWebview {
                     break;
                 case 'mirroringState':
                     this.updateMirroringState(message);
+                    break;
+                case 'mirrorStats':
+                    this.updateMirrorStats(message);
                     break;
                 case 'openAgentScaffoldModal':
                     this.openAgentScaffoldModal(message.projectPath);

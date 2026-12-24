@@ -169,6 +169,12 @@ export class FlutterPanelController extends ADBBaseController {
     this.screenMirrorManager.onMirroringStateChanged(event => {
       this.publishMirroringState(event.serial);
     });
+    // Only fires when the mirroringStats setting is on: scrcpy's own counter,
+    // forwarded so the panel can show whether the link or the encoder is the
+    // limit instead of leaving it to a feeling.
+    this.screenMirrorManager.onMirrorStats(stats => {
+      this.currentPanel?.webview.postMessage({ command: 'mirrorStats', ...stats });
+    });
     this.extensionVersion = (context.extension.packageJSON.version as string) || 'unknown';
 
     const handlerCtx: PanelDeviceContext = {

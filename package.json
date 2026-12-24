@@ -718,6 +718,11 @@
           "default": false,
           "description": "Forward device audio while mirroring; disabled by default for lower latency"
         },
+        "airFlutter.mirroringStats": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the live mirror readout (frames per second, dropped frames, stream size, software decoding) in the device card. Costs one scrcpy flag and no extra adb traffic."
+        },
         "airFlutter.mcp.backupBeforeWrite": {
           "type": "boolean",
           "default": true,

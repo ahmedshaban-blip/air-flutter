@@ -223,12 +223,12 @@ export function getSidebarWebviewHtml(
                 <fieldset class="sf-mirror-choice">
                     <legend>Audio route</legend>
                     <label>
-                        <input type="radio" name="mirrorAudio" value="computer" checked>
+                        <input type="radio" name="mirrorAudio" value="computer">
                         <span><strong>Computer only</strong><small>Mute phone · restore on stop</small></span>
                     </label>
                     <label>
-                        <input type="radio" name="mirrorAudio" value="phone">
-                        <span><strong>Phone only</strong><small>No audio forwarding</small></span>
+                        <input type="radio" name="mirrorAudio" value="phone" checked>
+                        <span><strong>Phone only</strong><small>No audio forwarding · smoothest stream</small></span>
                     </label>
                 </fieldset>
 
@@ -236,7 +236,7 @@ export function getSidebarWebviewHtml(
                     <legend>Performance</legend>
                     <label>
                         <input type="radio" name="mirrorProfile" value="speed">
-                        <span><strong>Fast</strong><small>Lightest · 60 FPS · 768 px</small></span>
+                        <span><strong>Fast</strong><small>Smoothest · 60 FPS · 1024 px · 8 Mbps</small></span>
                     </label>
                     <label>
                         <input type="radio" name="mirrorProfile" value="balanced" checked>
