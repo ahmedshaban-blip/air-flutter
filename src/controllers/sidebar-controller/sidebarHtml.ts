@@ -90,6 +90,11 @@ export function getSidebarWebviewHtml(
 
         <p class="sf-empty" id="deviceEmpty">No phone connected</p>
 
+        <div class="sf-picker" id="devicePicker" hidden>
+            <p class="sf-picker-hint" id="devicePickerHint">More than one phone is attached. Pick the one every tool should use.</p>
+            <div class="sf-picker-list" id="devicePickerList" role="radiogroup" aria-label="Phones attached"></div>
+        </div>
+
         <div class="sf-device" id="deviceBody" hidden>
             <p class="sf-model" id="devModel">&mdash;</p>
             <p class="sf-serial" id="devSerial" title="">&mdash;</p>

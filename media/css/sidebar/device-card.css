@@ -126,3 +126,81 @@
     text-align: right;
     overflow-wrap: anywhere;
 }
+
+/* --- Phone picker: two phones attached, one choice ----------------------- */
+
+/*
+ * The card used to answer "No phone connected" whenever adb listed more than
+ * one phone, because it could not say which one was meant. The picker is that
+ * missing answer: it lists every attached phone and marks the one in use.
+ */
+.sf-picker {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.sf-picker-hint {
+    margin: 0 0 6px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--fg-dim, rgba(255, 255, 255, 0.6));
+}
+
+.sf-picker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sf-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sf-picker-item:hover {
+    border-color: var(--accent);
+}
+
+.sf-picker-item[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sf-picker-item:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.sf-picker-model {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.sf-picker-serial {
+    font-family: var(--mono, monospace);
+    font-size: 10px;
+    color: var(--fg-dim, rgba(255, 255, 255, 0.55));
+}
+
+.sf-picker-flag {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+}

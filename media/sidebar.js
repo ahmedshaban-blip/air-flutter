@@ -212,12 +212,74 @@ const vscode = acquireVsCodeApi();
         });
 
         // --- device card ---
+
+        /**
+         * Every attached phone, with the one every tool acts on marked.
+         * Two phones used to leave this card saying "No phone connected" with
+         * no way to choose; picking a row here is that choice, and the host
+         * remembers it across reloads.
+         */
+        function renderDeviceSelection(devices, selectedSerial) {
+            const picker = document.getElementById('devicePicker');
+            const list = document.getElementById('devicePickerList');
+            const hint = document.getElementById('devicePickerHint');
+            const empty = document.getElementById('deviceEmpty');
+            if (!picker || !list) {
+                return;
+            }
+            const attached = devices || [];
+            if (attached.length < 2) {
+                picker.hidden = true;
+                list.innerHTML = '';
+                if (empty && attached.length < 2) {
+                    empty.textContent = 'No phone connected';
+                }
+                return;
+            }
+            picker.hidden = false;
+            if (hint) {
+                hint.textContent = selectedSerial
+                    ? 'Phones attached. The one marked Using is what every tool acts on.'
+                    : 'More than one phone is attached. Pick the one every tool should use.';
+            }
+            if (empty && !selectedSerial) {
+                empty.textContent = attached.length + ' phones attached — pick one below';
+            }
+            list.innerHTML = attached.map(function (device) {
+                const isSelected = Boolean(selectedSerial) && device.id === selectedSerial;
+                const offline = device.status !== 'online';
+                const kind = device.transport === 'emulator' ? 'Emulator'
+                    : device.transport === 'usb' ? 'USB' : 'Wi-Fi';
+                const model = device.name && device.name !== device.id ? device.name : device.id;
+                return '<button type="button" class="sf-picker-item" role="radio" aria-checked="' +
+                    (isSelected ? 'true' : 'false') + '" data-device-id="' + escapeAttribute(device.id) +
+                    '"' + (offline ? ' disabled' : '') + '>' +
+                    '<span class="sf-picker-model">' + escapeAttribute(model) + '</span>' +
+                    '<span class="sf-picker-serial">' + escapeAttribute(device.id) + ' · ' + kind + '</span>' +
+                    (isSelected ? '<span class="sf-picker-flag">Using</span>' : '') +
+                    '</button>';
+            }).join('');
+        }
+
+        function escapeAttribute(value) {
+            return String(value === undefined || value === null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
         function renderInfo(info) {
             const card = document.getElementById('deviceCard');
             if (!info) {
                 card.setAttribute('data-state', 'empty');
                 document.getElementById('deviceEmpty').hidden = false;
                 document.getElementById('deviceBody').hidden = true;
+                // The badge is about the phone on screen. With none on screen it
+                // has nothing to describe, and leaving it up is how the card
+                // ended up reading "No phone connected" next to an EMULATOR chip.
+                const staleBadge = document.getElementById('devKindBadge');
+                if (staleBadge) staleBadge.hidden = true;
                 setDeviceEmulator(false);
                 return;
             }
@@ -270,6 +332,18 @@ const vscode = acquireVsCodeApi();
                     : 'n/a';
             }
             if (battSep) battSep.style.display = isEmulator ? 'none' : '';
+        }
+
+        // Picking a phone in the card is the choice every tool then follows.
+        const devicePickerList = document.getElementById('devicePickerList');
+        if (devicePickerList) {
+            devicePickerList.addEventListener('click', function (event) {
+                const item = event.target.closest('[data-device-id]');
+                if (!item || item.disabled) {
+                    return;
+                }
+                vscode.postMessage({ command: 'selectDevice', deviceId: item.getAttribute('data-device-id') });
+            });
         }
 
         document.getElementById('refreshInfoBtn').addEventListener('click', function () {
@@ -831,6 +905,9 @@ const vscode = acquireVsCodeApi();
                     break;
                 case 'deviceInfo':
                     renderInfo(message.info);
+                    break;
+                case 'deviceSelection':
+                    renderDeviceSelection(message.devices, message.selectedSerial);
                     break;
                 case 'logLines':
                     push(message.lines || []);

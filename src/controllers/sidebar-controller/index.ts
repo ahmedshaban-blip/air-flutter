@@ -3,7 +3,15 @@ import * as vscode from 'vscode'
 import * as path from 'path'
 import * as crypto from 'crypto'
 import { AndroidDeviceManager } from '../../domain/android-device-manager'
-import { DeviceToolsService, DeviceInfoSnapshot } from '../../domain/device-tools'
+import {
+  DeviceToolsService,
+  DeviceInfoSnapshot,
+  resolveDeviceSelection,
+  readSelectedSerial,
+  saveSelectedSerial,
+  describeDevice,
+  toCandidate
+} from '../../domain/device-tools'
 import { LogcatService, LogcatLine, LogPriority, DEFAULT_LOG_PRIORITY } from '../../domain/logcat'
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper'
 import { LocalhostBridge } from '../../domain/localhost-bridge'
@@ -19,6 +27,7 @@ import {
 interface SidebarMessage {
   command?: string
   id?: string
+  deviceId?: string
   url?: string
   serial?: string
   filter?: string
@@ -200,6 +209,7 @@ export class SidebarController {
         break
       case 'ready':
         await this.pollDeviceInfo(true)
+        await this.pushDeviceSelection()
         this.pushLogState()
         this.pushWipeState()
         this.pushLocalhostBridgeState()
@@ -210,6 +220,9 @@ export class SidebarController {
         })
         this.updateMirroringState(this.lastMirroringState)
         this.updateOfflineState(this.lastOfflineState)
+        break
+      case 'selectDevice':
+        await this.selectDevice(message.deviceId)
         break
       case 'refreshInfo':
         this.lastInfoJson = ''
@@ -572,6 +585,66 @@ export class SidebarController {
 
   // --- live device info ----------------------------------------------------
 
+  /**
+   * Sends every attached phone and the pick to the card, so a second phone can
+   * be chosen here instead of leaving the card saying "No phone connected".
+   */
+  private async pushDeviceSelection(): Promise<void> {
+    if (!this.view) {
+      return
+    }
+    const devices = await this.deviceManager.listDevices().catch(() => [])
+    const selection = resolveDeviceSelection(
+      devices.map(device => ({
+        id: device.id,
+        name: device.name,
+        status: device.state,
+        transport: device.transport
+      })),
+      readSelectedSerial(this.context.globalState)
+    )
+    this.post({
+      command: 'deviceSelection',
+      devices: devices.map(device => ({
+        id: device.id,
+        name: device.name,
+        status: device.state === 'device' ? 'online' : device.state,
+        transport: device.transport
+      })),
+      selectedSerial: selection.serial || '',
+      fellBackFrom: selection.fellBackFrom || ''
+    })
+  }
+
+  /** Remembers the phone the user picked; every sidebar tool then reads it. */
+  private async selectDevice(deviceId?: string): Promise<void> {
+    const serial = String(deviceId || '').trim()
+    const devices = await this.deviceManager.listDevices().catch(() => [])
+    const device = devices.find(item => item.id === serial)
+    if (!device) {
+      this.post({ command: 'toolResult', ok: false, message: `${serial || 'That phone'} is no longer attached.` })
+      await this.pushDeviceSelection()
+      return
+    }
+    if (device.state !== 'device') {
+      this.post({
+        command: 'toolResult',
+        ok: false,
+        message: `${device.name} (${device.id}) is ${device.state}. Authorize it on the phone, then pick it again.`
+      })
+      return
+    }
+    await saveSelectedSerial(this.context.globalState, device.id)
+    this.lastInfoJson = ''
+    await this.pushDeviceSelection()
+    await this.pollDeviceInfo(true)
+    this.post({
+      command: 'toolResult',
+      ok: true,
+      message: `${describeDevice({ id: device.id, name: device.name, status: 'online', transport: device.transport })} is now the phone every tool uses.`
+    })
+  }
+
   private async pollDeviceInfo(force = false): Promise<void> {
     if (!this.view || this.infoInFlight) {
       return
@@ -589,6 +662,7 @@ export class SidebarController {
           this.lastSimStateJson = ''
           this.lastWipePackage = undefined
           this.post({ command: 'deviceInfo', info: null })
+          await this.pushDeviceSelection()
           this.pushWipeState()
           if (disconnectedSerial) {
             await this.localhostBridge.cleanupDevice(disconnectedSerial)
@@ -610,6 +684,7 @@ export class SidebarController {
         await this.refreshLocalhostBridge()
       }
 
+      await this.pushDeviceSelection()
       const info = await this.deviceTools.getDeviceInfo(serial)
       const json = JSON.stringify(info)
       if (json !== this.lastInfoJson) {

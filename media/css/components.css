@@ -724,3 +724,60 @@ kbd {
 .pair-status.is-busy { color: var(--muted); }
 .pair-status.is-ok { color: var(--ok); }
 .pair-status.is-error { color: var(--err); }
+
+/* --- Phones attached: the picker the panel never had --------------------- */
+
+/*
+ * With two phones attached the old panel listed them but had no way to say
+ * which one every tool should act on, so Install APK refused and the card said
+ * "No phone connected". The attached list marks the pick and switches it on
+ * click; the row itself is the button.
+ */
+.attached-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attached-device {
+  cursor: pointer;
+}
+
+.attached-device.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.attached-device.is-selected::before {
+  background: var(--accent);
+}
+
+.attached-device:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.attached-hint {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--warn);
+}
+
+.device-selected-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bg);
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.attached-select-btn {
+  white-space: nowrap;
+}

@@ -14,6 +14,9 @@ class AirFlutterWebview {
         this.isExecuting = false; // Prevent duplicate execution
         this.activeOperations = new Map();
         this.mirroringState = { isMirroring: false, displayOff: false, serial: null };
+        // The phone every tool acts on, as the host remembers it.
+        this.selectedDeviceSerial = '';
+        this.attachedPhones = [];
         this.initializeEventListeners();
         this.initializeToasts();
         console.log('✅ Air Flutter Webview initialized');
@@ -49,6 +52,7 @@ class AirFlutterWebview {
                 });
             }
 
+            this.bindDeviceActions('attachedPhonesList');
             this.bindDeviceActions('usbDevicesList');
             this.bindDeviceActions('networkDevicesList');
             this.bindDeviceActions('devicesList');
@@ -151,6 +155,74 @@ class AirFlutterWebview {
             button.classList.add('is-running');
             button.disabled = true;
         });
+    }
+
+    /**
+     * Every attached phone in one list, with the one every tool acts on marked.
+     * This is the only place the phone can be switched: with two phones attached
+     * the old panel listed them but gave no way to say which one was meant.
+     */
+    updateAttachedPhones(devices, selectedSerial) {
+        const list = document.getElementById('attachedPhonesList');
+        const count = document.getElementById('attachedPhonesCount');
+        if (typeof selectedSerial === 'string') {
+            this.selectedDeviceSerial = selectedSerial;
+        }
+        const attached = devices || [];
+        if (count) {
+            count.textContent = String(attached.length);
+        }
+        if (!list) {
+            return;
+        }
+        if (attached.length === 0) {
+            list.innerHTML = `
+                <p class="empty"><i class="fas fa-mobile-screen"></i><span>No phone connected — connect one above to start</span></p>
+            `;
+            return;
+        }
+
+        const selected = this.selectedDeviceSerial;
+        const needsPick = !selected && attached.length > 1;
+        list.innerHTML = attached.map(device => {
+            const isSelected = Boolean(selected) && device.id === selected;
+            const offline = device.status !== 'online';
+            const kind = device.type === 'emulator' || device.transport === 'emulator'
+                ? 'Emulator'
+                : device.transport === 'usb' ? 'USB' : 'Wi-Fi';
+            const model = device.name && device.name !== device.id ? device.name : '';
+            const stateNote = offline ? `<span class="device-state ${this.escapeHtml(device.status)}">${this.escapeHtml(device.status)}</span>` : '';
+            const mark = isSelected
+                ? '<span class="device-selected-badge">Using</span>'
+                : '';
+            return `
+            <div class="device attached-device${isSelected ? ' is-selected' : ''}" role="radio" aria-checked="${isSelected ? 'true' : 'false'}" tabindex="0"
+                 data-device-action="select" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(model || device.id)}"
+                 title="${isSelected ? 'This is the phone every tool uses' : 'Use this phone'}">
+                <div class="device-row">
+                    <span class="dot ${this.escapeHtml(device.status)}" aria-hidden="true"></span>
+                    <div class="device-id">
+                        <h4>${this.escapeHtml(model || device.id)}${mark}<span class="device-kind-badge">${kind}</span></h4>
+                        <span class="mono">${this.escapeHtml(device.id)}</span>
+                        ${stateNote}
+                    </div>
+                    <div class="device-actions">
+                        <button class="btn ${isSelected ? 'btn-quiet' : 'btn-primary'} attached-select-btn" type="button"
+                                data-device-action="select" data-device-id="${this.escapeHtml(device.id)}" data-device-name="${this.escapeHtml(model || device.id)}"
+                                ${offline ? 'disabled' : ''}>
+                            ${isSelected ? 'Selected' : 'Use this phone'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        }).join('');
+
+        if (needsPick) {
+            list.insertAdjacentHTML('afterbegin', `
+                <p class="attached-hint">${attached.length} phones are attached and none is picked yet. Pick the one every tool should use.</p>
+            `);
+        }
     }
 
     updateDevicesList(devices) {
@@ -269,7 +341,9 @@ class AirFlutterWebview {
         }
 
         container.addEventListener('click', event => {
-            const button = event.target.closest('button[data-device-action]');
+            // A row can carry the action too: the whole attached-phone card is
+            // the click target, not only its button.
+            const button = event.target.closest('[data-device-action]');
             if (!button || button.disabled) {
                 return;
             }
@@ -278,7 +352,15 @@ class AirFlutterWebview {
             const endpoint = button.dataset.deviceEndpoint;
             const action = button.dataset.deviceAction;
 
-            if (action === 'connect-usb') {
+            if (action === 'select') {
+                if (deviceId === this.selectedDeviceSerial) {
+                    return;
+                }
+                this.selectedDeviceSerial = deviceId;
+                this.updateAttachedPhones(this.attachedPhones || [], deviceId);
+                this.sendMessage('selectDevice', { deviceId });
+                this.addStatusMessage(`Switching to ${button.dataset.deviceName || deviceId}…`, 'info');
+            } else if (action === 'connect-usb') {
                 button.disabled = true;
                 button.innerHTML = '<span class="af-spinner af-spinner-sm"></span> Connecting…';
                 this.sendMessage('connectUsbDevice', { deviceId });
@@ -633,6 +715,10 @@ class AirFlutterWebview {
             switch (message.command) {
                 case 'updateDevices':
                     this.updateDevicesList(message.devices);
+                    break;
+                case 'deviceSelection':
+                    this.attachedPhones = message.devices || [];
+                    this.updateAttachedPhones(this.attachedPhones, message.selectedSerial);
                     break;
                 case 'updateUsbDevices':
                     this.updateUsbDevicesList(message.devices);

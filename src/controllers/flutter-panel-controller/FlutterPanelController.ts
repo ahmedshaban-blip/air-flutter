@@ -58,11 +58,19 @@ import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
 import { runVisibleTask, formatShellCommandLine } from '../../infra/vscode/run-visible-task';
 import { createFlutterRunKeystrokeSender } from '../../domain/flutter-debug-overlays/terminal-keystroke-sender';
-import { selectTargetFromPanelDevices, resolvePanelTargetDevice } from '../../domain/device-tools';
+import {
+  resolvePanelTargetDevice,
+  resolveDeviceSelection,
+  readSelectedSerial,
+  saveSelectedSerial,
+  describeDevice,
+  toCandidate as toSelectionCandidate
+} from '../../domain/device-tools';
 import { LocalToolchainDetector } from '../../domain/local-toolchain';
 import {
   PANEL_FLUTTER_COMMANDS,
   PANEL_PALETTE_COMMANDS,
+  buildPanelCommandArgs,
   normalizeBuildMode
 } from './panelFlutterCommands';
 
@@ -80,6 +88,8 @@ export class FlutterPanelController extends ADBBaseController {
   private currentPanel: vscode.WebviewPanel | undefined;
   private connectedDevices: Device[] = [];
   private usbDevices: Device[] = [];
+  /** The phone the user picked in the device list; the stored copy outlives a reload. */
+  private selectedDeviceSerial?: string;
   private networkDevices: NetworkDevice[] = [];
   private adbConnection: ADBConnection;
   private deviceManager: AndroidDeviceManager;
@@ -149,6 +159,7 @@ export class FlutterPanelController extends ADBBaseController {
     this.adbConnection = new ADBConnection(consoleInterface, context.globalState, netHelper);
     this.deviceManager = deviceManager;
     this.deviceTools = new DeviceToolsService(context.globalState, this.deviceManager);
+    this.selectedDeviceSerial = readSelectedSerial(context.globalState);
     this.localhostBridge = localhostBridge;
     context.subscriptions.push(
       this.localhostBridge.onDidChange(() => this.pushLocalhostBridgeState())
@@ -393,6 +404,7 @@ export class FlutterPanelController extends ADBBaseController {
               // device work starts. Waiting for the device refresh left the
               // panel saying "detecting package…" for as long as adb took.
               this.pushDetectedAppStatePackage();
+              this.postDeviceSelection();
               this.currentPanel?.webview.postMessage({
                 command: 'operationLoading',
                 operationId: 'panel-initial-load',
@@ -416,6 +428,9 @@ export class FlutterPanelController extends ADBBaseController {
             case 'runFlutterCommand':
               console.log('⚡ FlutterPanelController: Running Flutter command:', message.commandId)
               await this.handleFlutterCommand(message.commandId);
+              break;
+            case 'selectDevice':
+              await this.selectDevice(message.deviceId);
               break;
             case 'refreshDevices':
               console.log('🔄 FlutterPanelController: Refreshing devices...')
@@ -1226,10 +1241,12 @@ export class FlutterPanelController extends ADBBaseController {
 
       const projectPath = this.getInitialProjectPath()
       const executable = this.resolveFlutterExecutable(projectPath)
-      const args = [...spec.args]
-      if (spec.withBuildMode) {
-        args.push(`--${this.getDefaultBuildMode()}`)
-      }
+      const args = buildPanelCommandArgs(commandId, {
+        buildMode: spec.withBuildMode ? this.getDefaultBuildMode() : undefined,
+        // `flutter run` with two phones attached asks its own question, and the
+        // answer is not the phone the rest of the panel acts on.
+        serial: commandId === 'runApp' ? this.getActiveDeviceSerial() : undefined
+      })
       const commandLine = `${executable} ${args.join(' ')}`
 
       // First send a message to the webview that we're processing the command
@@ -1361,6 +1378,40 @@ export class FlutterPanelController extends ADBBaseController {
     }
   }
 
+  /**
+   * Keeps the pick honest after a rescan: a phone that is gone falls back to
+   * the only phone left, and the user is told which one that is. Nothing is
+   * written when the pick is still attached or when several phones remain.
+   */
+  private async settleDeviceSelection(): Promise<void> {
+    const selection = resolveDeviceSelection(
+      this.panelDeviceList().map(toSelectionCandidate),
+      this.selectedDeviceSerial
+    );
+    if (!selection.fellBackFrom) {
+      return;
+    }
+    if (selection.serial) {
+      this.selectedDeviceSerial = selection.serial;
+      await saveSelectedSerial(this.context.globalState, selection.serial);
+      const label = describeDevice({
+        id: selection.serial,
+        name: selection.device?.name,
+        status: 'online',
+        transport: selection.device?.transport || ''
+      });
+      this.postStatus(
+        `📴 ${selection.fellBackFrom} is no longer attached. Switched to ${label}.`,
+        'warning'
+      );
+      return;
+    }
+    this.postStatus(
+      `📴 ${selection.fellBackFrom} is no longer attached. Pick the phone to use in the device list.`,
+      'warning'
+    );
+  }
+
   private async refreshConnectedDevices() {
     console.log('🔄 FlutterPanelController: refreshConnectedDevices called')
 
@@ -1384,6 +1435,8 @@ export class FlutterPanelController extends ADBBaseController {
         `📱 FlutterPanelController: Found ${this.usbDevices.length} USB and ${this.connectedDevices.length} connected devices`
       );
 
+      await this.settleDeviceSelection();
+
       // Update the webview with current device list
       if (this.currentPanel) {
         console.log('📝 FlutterPanelController: Updating webview with device list...');
@@ -1399,6 +1452,7 @@ export class FlutterPanelController extends ADBBaseController {
           command: 'updateNetworkDevices',
           devices: this.networkDevices
         });
+        this.postDeviceSelection();
       }
 
       const onlineDeviceIds = deviceList
@@ -1430,6 +1484,7 @@ export class FlutterPanelController extends ADBBaseController {
           command: 'updateNetworkDevices',
           devices: this.networkDevices
         });
+        this.postDeviceSelection();
         this.currentPanel.webview.postMessage({
           command: 'addStatusMessage',
           message: `⚠️ ${errorMessage}`,
@@ -1826,8 +1881,9 @@ export class FlutterPanelController extends ADBBaseController {
    */
   private resolveDeviceActionTarget(deviceId?: string): { serial: string; label: string } | undefined {
     const resolution = resolvePanelTargetDevice(
-      [...this.connectedDevices, ...this.usbDevices],
-      deviceId
+      this.panelDeviceList(),
+      deviceId,
+      this.selectedDeviceSerial
     );
     if (resolution.device) {
       const device = resolution.device;
@@ -2198,7 +2254,73 @@ export class FlutterPanelController extends ADBBaseController {
    * on different phones.
    */
   private getActiveDeviceSerial(): string | undefined {
-    return selectTargetFromPanelDevices([...this.connectedDevices, ...this.usbDevices]);
+    const selection = resolveDeviceSelection(
+      this.panelDeviceList().map(toSelectionCandidate),
+      this.selectedDeviceSerial
+    );
+    return selection.serial;
+  }
+
+  /** Every attached phone, wireless and cabled, in one list. */
+  private panelDeviceList(): Device[] {
+    // Before the first scan both lists are still empty, and a caller that reads
+    // the selection early (the run command does) has to get "no phones" rather
+    // than throw on a list that is not there yet.
+    const connected = Array.isArray(this.connectedDevices) ? this.connectedDevices : [];
+    const cabled = Array.isArray(this.usbDevices) ? this.usbDevices : [];
+    return [...connected, ...cabled];
+  }
+
+  /**
+   * Sends the attached phones and the current pick to the panel, so the device
+   * list can mark the phone every tool acts on and the user can switch it.
+   */
+  private postDeviceSelection(): void {
+    this.currentPanel?.webview.postMessage({
+      command: 'deviceSelection',
+      devices: this.panelDeviceList().map(device => ({
+        id: device.id,
+        name: device.name,
+        status: device.status,
+        transport: device.transport,
+        type: device.type
+      })),
+      selectedSerial: this.getActiveDeviceSerial() || ''
+    });
+  }
+
+  /**
+   * Remembers the phone the user picked and points the per-device views at it.
+   * The pick is written to global state, so Install APK, logcat, mirror and the
+   * sidebar all agree on it after a reload too.
+   */
+  private async selectDevice(deviceId: string): Promise<void> {
+    const serial = String(deviceId || '').trim();
+    const device = this.panelDeviceList().find(item => item.id === serial);
+    if (!device) {
+      this.showErrorMessage(
+        `${serial || 'That phone'} is no longer attached. Refresh the device list and pick again.`
+      );
+      this.postDeviceSelection();
+      return;
+    }
+    if (device.status !== 'online') {
+      this.showErrorMessage(
+        `${device.name} (${device.id}) is ${device.status}. Authorize or reconnect it on the phone, then pick it again.`
+      );
+      return;
+    }
+
+    this.selectedDeviceSerial = device.id;
+    await saveSelectedSerial(this.context.globalState, device.id);
+    this.postDeviceSelection();
+    const label = describeDevice({ id: device.id, name: device.name, status: device.status, transport: device.transport });
+    this.postStatus(`✅ ${label} is now the phone every tool uses.`, 'success');
+
+    // Anything that had already read the old phone is asked again for the new one.
+    this.pushAppStatePackage(device.id);
+    this.deviceEnvironmentHandler.fetchState();
+    this.publishMirroringState();
   }
 
   private getBridgeDevices(): Device[] {

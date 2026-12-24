@@ -6,6 +6,15 @@ import * as globalStateKeys from '../../config/global-state-keys'
 import { getCommonADBPaths } from '../adb-resolver/adb-path'
 import { AndroidDevice, AndroidDeviceManager } from '../android-device-manager'
 import { isEmulatorSerial, isWirelessSerial } from '../device-kind'
+import {
+  SelectionCandidate,
+  readSelectedSerial,
+  resolveDeviceSelection,
+  preferredDevice
+} from './device-selection'
+
+export * from './device-selection'
+
 /** The minimum a device has to say to be a target. */
 export interface SelectableDevice {
   id: string
@@ -23,15 +32,13 @@ export interface SelectableDevice {
  * choose instead of guessing.
  */
 export function selectTargetDevice(devices: SelectableDevice[]): string | undefined {
-  const attached = (devices || []).filter(device => device.state === 'device')
-  const wireless = attached.filter(device => device.transport !== 'usb')
-  if (wireless.length === 1) {
-    return wireless[0].id
-  }
-  if (wireless.length === 0 && attached.length === 1) {
-    return attached[0].id
-  }
-  return undefined
+  return preferredDevice(
+    (devices || []).map(device => ({
+      id: device.id,
+      status: device.state,
+      transport: device.transport || ''
+    }))
+  )
 }
 
 /** A device as the panel's own lists describe it (connected = wireless, usb). */
@@ -74,7 +81,8 @@ export interface PanelTargetResolution {
  */
 export function resolvePanelTargetDevice(
   devices: PanelDeviceLike[],
-  requestedId?: string
+  requestedId?: string,
+  selectedSerial?: string
 ): PanelTargetResolution {
   const list = devices || []
   const requested = String(requestedId || '').trim()
@@ -92,11 +100,36 @@ export function resolvePanelTargetDevice(
   if (online.length === 0) {
     return { problem: 'no-device' }
   }
-  const serial = selectTargetFromPanelDevices(list)
-  if (!serial) {
-    return { problem: 'ambiguous' }
+  // The phone the user picked wins over the wireless preference, and it is the
+  // only thing that resolves two phones that preference cannot separate.
+  const selection = resolveDeviceSelection(list.map(toCandidate), selectedSerial)
+  if (selection.serial) {
+    const chosen = list.find(device => device.id === selection.serial)
+    if (chosen && selection.problem === 'offline') {
+      return { problem: 'offline', device: chosen }
+    }
+    return { device: chosen }
   }
-  return { device: online.find(device => device.id === serial) }
+  return { problem: selection.problem === 'offline' ? 'offline' : 'ambiguous' }
+}
+
+/** The panel's device shape in the selector's terms. */
+export function toCandidate(device: PanelDeviceLike): SelectionCandidate {
+  return {
+    id: device.id,
+    name: device.name,
+    status: device.status === 'online' ? 'online' : device.status,
+    transport: device.transport
+  }
+}
+
+/** The phone to act on: the pick, else the only candidate, else nothing. */
+export function selectDeviceForPanel(
+  devices: PanelDeviceLike[],
+  selectedSerial?: string
+): { serial?: string; fellBackFrom?: string } {
+  const selection = resolveDeviceSelection((devices || []).map(toCandidate), selectedSerial)
+  return { serial: selection.serial, fellBackFrom: selection.fellBackFrom }
 }
 
 export interface DeviceInfoSnapshot {
@@ -118,6 +151,7 @@ export interface DeviceInfoSnapshot {
 
 interface StateStorage {
   get<T>(key: string, defaultValue?: T): T | undefined
+  update?(key: string, value: unknown): Thenable<void> | Promise<void> | void
 }
 
 /**
@@ -348,13 +382,17 @@ export class DeviceToolsService {
    */
   public async listConnectedSerial(): Promise<string | undefined> {
     const devices = await this.deviceManager.listDevices().catch(() => [] as AndroidDevice[])
-    return selectTargetDevice(
+    // The sidebar, logcat and every tool read this one answer, so the phone the
+    // user picked in the device list is the phone all of them act on.
+    return resolveDeviceSelection(
       devices.map(device => ({
         id: device.id,
-        state: device.state,
+        name: device.name,
+        status: device.state,
         transport: device.transport
-      }))
-    )
+      })),
+      readSelectedSerial(this.storage)
+    ).serial
   }
 
   // --- internals -----------------------------------------------------------

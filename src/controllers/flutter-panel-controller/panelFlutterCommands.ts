@@ -126,3 +126,32 @@ export function normalizeBuildMode(value?: string): BuildMode {
   const mode = (value || '').trim();
   return mode === 'debug' || mode === 'profile' || mode === 'release' ? mode : DEFAULT_BUILD_MODE;
 }
+
+/**
+ * The arguments a panel command runs with.
+ *
+ * `flutter run` with two phones attached asks its own question and answers it
+ * itself, which is not necessarily the phone the rest of the panel acts on. The
+ * picked serial is named here so the run lands on the same phone as Install APK,
+ * logcat and mirror.
+ */
+export function buildPanelCommandArgs(
+  commandId: string,
+  options: { buildMode?: string; serial?: string } = {}
+): string[] {
+  const spec = PANEL_FLUTTER_COMMANDS[commandId];
+  if (!spec || spec.kind !== 'task') {
+    return [];
+  }
+  const args = [...spec.args];
+  if (spec.withBuildMode && options.buildMode) {
+    args.push(`--${options.buildMode}`);
+  }
+  if (commandId === 'runApp') {
+    const serial = String(options.serial || '').trim();
+    if (serial) {
+      args.push('-d', serial);
+    }
+  }
+  return args;
+}

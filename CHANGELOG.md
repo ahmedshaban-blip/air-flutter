@@ -5,6 +5,29 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [5.8.3] - 2026-12-24
+
+### Two phones attached — pick the one every tool acts on
+
+- **The device list is now a picker.** With two phones attached the panel listed
+  them but gave no way to say which one was meant, and the sidebar card read
+  "No phone connected" next to a stale EMULATOR chip. Both surfaces now list
+  every attached phone (model, serial, transport) and mark the one in use as
+  **Using**; clicking another one switches to it.
+- **The pick is remembered.** It is written to global state, so it survives a
+  panel reload, a window reload and an extension-host restart, and the sidebar,
+  logcat and every tool read the same answer.
+- **"Neither is the one to use by default" now means what it says.** Install APK
+  refuses only when nothing is picked and more than one phone is attached; the
+  first pick clears it for good.
+- **A phone that disappears falls back out loud.** When the picked phone is gone
+  and exactly one remains, that one is used and the switch is reported in the
+  status line instead of happening silently.
+- **`flutter run` names the phone.** Run now passes `-d <serial>`, so it lands on
+  the picked phone instead of asking its own question.
+- **The stale EMULATOR chip is cleared** when no phone is on screen, instead of
+  sitting next to "No phone connected".
+
 ## [3.6.2] - 2026-11-25
 
 ### App Identity — rewrite every place the identity actually lives

@@ -288,6 +288,17 @@ export function getPanelWebviewContent(
                             <button class="link-btn" id="refreshDevicesBtn" type="button">Refresh</button>
                         </div>
 
+                        <div class="ff-group ff-attached">
+                            <div class="ff-subhead">
+                                <h3>Phones attached</h3>
+                                <span class="ff-pill" id="attachedPhonesCount">0</span>
+                            </div>
+                            <p class="pair-hint">Every tool acts on the phone marked <strong>Using</strong>. Pick another one here to switch, and the choice is remembered.</p>
+                            <div class="devices-list attached-list" id="attachedPhonesList" role="radiogroup" aria-label="Phones attached">
+                                <p class="empty"><i class="fas fa-mobile-screen"></i><span>No phone connected — connect one above to start</span></p>
+                            </div>
+                        </div>
+
                         <div class="ff-group">
                             <div class="ff-subhead">
                                 <h3>Over USB</h3>
