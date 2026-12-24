@@ -124,3 +124,88 @@ export function normalizeMirrorPerformanceProfile(
 ): MirrorPerformanceProfile {
   return value === 'quality' ? 'ultra' : value
 }
+
+/**
+ * Options that every scrcpy the extension has shipped against accepts.
+ *
+ * Used only when the probe cannot read `--help`: passing a flag an older
+ * binary does not know makes scrcpy exit at startup, and a mirror that does
+ * not start is worse than a mirror with one tuning flag missing.
+ */
+const SAFE_SCRCPY_OPTIONS = new Set([
+  '--serial',
+  '--video-codec',
+  '--max-size',
+  '--max-fps',
+  '--video-bit-rate',
+  '--video-buffer',
+  '--stay-awake',
+  '--window-title',
+  '--always-on-top',
+  '--window-borderless',
+  '--turn-screen-off',
+  '--no-audio',
+  '--audio-source',
+  '--keyboard',
+  '--start-app',
+  '--new-display',
+  '--no-vd-system-decorations'
+])
+
+/**
+ * The tuning set to fall back to when the probe returns nothing: the flags the
+ * shipped builds have always accepted, at the retuned Fast values.
+ */
+export const SAFE_SCRCPY_TUNING_ARGUMENTS = [
+  '--max-size=1024',
+  '--max-fps=60',
+  '--video-bit-rate=8M',
+  '--video-buffer=30'
+]
+
+/** The long option of an argument, without any `=value` part. */
+export function scrcpyOptionOf(argument: string): string | undefined {
+  if (!argument.startsWith('--')) {
+    return undefined
+  }
+  const equals = argument.indexOf('=')
+  return equals === -1 ? argument : argument.slice(0, equals)
+}
+
+/** Every long option a `scrcpy --help` text advertises. */
+export function parseScrcpyHelpOptions(help: string): Set<string> {
+  const options = new Set<string>()
+  for (const match of help.matchAll(/--([a-z0-9][a-z0-9-]*)/g)) {
+    options.add(`--${match[1]}`)
+  }
+  return options
+}
+
+/**
+ * Keeps only the arguments this scrcpy advertises.
+ *
+ * `supported` is the probe's answer; `undefined` or empty means the probe
+ * could not tell, and then the long-standing safe set is the filter instead of
+ * no filter at all. A dropped tuning flag costs a little smoothness; a kept
+ * unknown flag costs the whole mirror.
+ */
+export function filterScrcpyArguments(
+  args: string[],
+  supported: Set<string> | undefined
+): string[] {
+  const allowed = supported && supported.size > 0 ? supported : SAFE_SCRCPY_OPTIONS
+  return args.filter(argument => {
+    const option = scrcpyOptionOf(argument)
+    if (!option) {
+      // A bare value (the serial after --serial, the title after
+      // --window-title): it belongs to the option before it.
+      return true
+    }
+    // These two decide which device is mirrored and what the window is called;
+    // every scrcpy release the extension supports has them.
+    if (option === '--serial' || option === '--window-title') {
+      return true
+    }
+    return allowed.has(option)
+  })
+}

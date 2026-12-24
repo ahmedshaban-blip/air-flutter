@@ -7,8 +7,10 @@ import {
   buildMirrorStatsArguments,
   buildMirrorTuningArguments,
   DEFAULT_DEVICE_SKIN,
+  filterScrcpyArguments,
   MIRROR_DISPLAY_BUFFER_MS,
-  MirrorLaunchPreferences
+  MirrorLaunchPreferences,
+  parseScrcpyHelpOptions
 } from '../mirror-profile'
 import { MirrorStatsParser, MirrorStatsUpdate } from '../mirror-stats'
 import { FloatingMirrorWrapper } from './floatingWrapper'
@@ -42,6 +44,12 @@ export class ScreenMirrorManager {
   private orphanPids: number[] = []
   private readonly _onMirroringStateChanged = new vscode.EventEmitter<{ isMirroring: boolean; serial?: string }>()
   public readonly onMirroringStateChanged = this._onMirroringStateChanged.event
+  /**
+   * Long options each scrcpy executable advertises, from one `--help` read per
+   * path. `undefined` records a probe that could not answer, so it is not
+   * retried on every launch.
+   */
+  private scrcpyOptions = new Map<string, Set<string> | undefined>()
   private readonly _onMirrorStats = new vscode.EventEmitter<{ serial: string } & MirrorStatsUpdate>()
   public readonly onMirrorStats = this._onMirrorStats.event
 
@@ -58,8 +66,10 @@ export class ScreenMirrorManager {
     }
 
     const executable = await this.getScrcpyExecutable()
-    const args = this.getScrcpyArguments(deviceSerial, deviceName, options)
-    args.push(...this.getStatsArguments(options))
+    const args = await this.supportedScrcpyArguments(
+      executable,
+      [...this.getScrcpyArguments(deviceSerial, deviceName, options), ...this.getStatsArguments(options)]
+    )
 
     if (options.displayMode === 'floating') {
       const floatingArgs = args.filter(a => a !== '--always-on-top')
@@ -122,7 +132,12 @@ export class ScreenMirrorManager {
       args.push(`--start-app=${options.startApp}`)
     }
 
-    await this.launchScrcpy(executable, args, adbPath, deviceSerial)
+    await this.launchScrcpy(
+      executable,
+      await this.supportedScrcpyArguments(executable, args),
+      adbPath,
+      deviceSerial
+    )
   }
 
   private getScrcpyArguments(
@@ -164,6 +179,41 @@ export class ScreenMirrorManager {
     }
     args.push(...audioArgs)
     return args
+  }
+
+  /**
+   * Drops every argument the executable does not advertise.
+   *
+   * A flag an older scrcpy does not know makes it exit at startup with
+   * "unknown option", which is a mirror that does not start at all. The probe
+   * is one `--help` read per executable path, cached for the session.
+   */
+  private async supportedScrcpyArguments(executable: string, args: string[]): Promise<string[]> {
+    const supported = await this.getSupportedScrcpyOptions(executable)
+    return filterScrcpyArguments(args, supported)
+  }
+
+  private async getSupportedScrcpyOptions(executable: string): Promise<Set<string> | undefined> {
+    if (this.scrcpyOptions.has(executable)) {
+      return this.scrcpyOptions.get(executable)
+    }
+
+    const help = await new Promise<string | undefined>(resolve => {
+      execFile(
+        executable,
+        ['--help'],
+        { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 },
+        (error, stdout, stderr) => {
+          const text = `${stdout || ''}\n${stderr || ''}`
+          // Some builds exit non-zero after printing help, so the text decides.
+          resolve(text.trim() ? text : undefined)
+        }
+      )
+    })
+
+    const options = help ? parseScrcpyHelpOptions(help) : undefined
+    this.scrcpyOptions.set(executable, options && options.size > 0 ? options : undefined)
+    return options && options.size > 0 ? options : undefined
   }
 
   private getTuningArguments(options: MirrorOptions): string[] {
