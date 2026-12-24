@@ -5,6 +5,31 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.4] - 2026-12-24
+
+### The packaged extension loads, and a broken package can no longer ship
+
+- **The 3.6.3 package was dead on arrival.** It was built with
+  `vsce package --no-dependencies`, so it carried no `node_modules`; `out/`
+  requires `local-devices`, `adm-zip`, `diff`, `js-yaml` and `smol-toml` at
+  module load, so `main.js` threw `Cannot find module 'local-devices'` before
+  `activate()` ran. Nothing loaded: no commands, and both views sat on an empty
+  loading state. The package is now built with its dependencies, and
+  `npm run package` runs `scripts/verify-vsix.js` afterwards, which fails unless
+  the archive holds every runtime dependency, has a plausible file count, and
+  actually activates (`activate()` runs and registers its commands) from the
+  unpacked package.
+- **Activation is isolated per component.** Each controller and module runs in
+  its own guarded step, so one failure costs only that component instead of
+  skipping everything after it.
+- **Failures are written down.** Everything caught during activation goes to a
+  new "Air Flutter" output channel with its stack, the first one raises a
+  notification naming the component, and the channel is revealed once.
+- **The views self-report.** Both webviews verify every file they reference
+  exists before the document ships and name the missing ones in the document
+  itself; if a view's script never runs, it says so on screen and tells the host,
+  which logs it. A blank view with a spinner is no longer a possible outcome.
+
 ## [3.6.3] - 2026-12-24
 
 ### Two phones attached — pick the one every tool acts on

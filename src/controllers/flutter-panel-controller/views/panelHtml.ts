@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import { missingResources, resourcesNotice } from '../../webview-resources';
 import { getWorkflowModalHtml } from './modals/workflowModalHtml';
 import { getFlavorsModalHtml } from './modals/flavorsModalHtml';
 import { getAppIdentityModalHtml } from './modals/appIdentityModalHtml';import { getProxyModalHtml } from './modals/proxyModalHtml';
@@ -35,66 +36,74 @@ export function getPanelWebviewContent(
   // A fresh nonce per render: only the scripts this document was built with
   // may run, so injected markup cannot execute even if something slipped
   // through escaping.
+  // Every file this document points at is recorded here and checked before the
+  // document is returned, so a missing one is named instead of going quiet.
+  const referenced: string[] = [];
+  const resource = (absolutePath: string): vscode.Uri => {
+    referenced.push(absolutePath);
+    return panel.webview.asWebviewUri(vscode.Uri.file(absolutePath));
+  };
+
   const nonce = createNonce();
   const csp = buildContentSecurityPolicy({ cspSource: panel.webview.cspSource, nonce });
   const mediaPath = path.join(context.extensionPath, 'media');
-  const themeUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'theme.css')));
-  const componentsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'components.css')));
-  const modalsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'modals.css')));
-  const stepperUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'stepper.css')));
-  const compatUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'compat.css')));
-  const signingKeyCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'signing-key.css')));
-  const assetAssistantCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'asset-assistant.css')));
-  const codeCleanupCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'code-cleanup.css')));
-  const permissionManagerCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'permission-manager.css')));
-  const appStateCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'app-state.css')));
-  const deepLinkCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'deep-link-studio.css')));
-  const localhostBridgeCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localhost-bridge.css')));
-  const mcpHubCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'mcp-hub.css')));
-  const storageInspectorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'storage-inspector.css')));
-  const debugOverlaysCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'debug-overlays.css')));
-  const mockGpsCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'mock-gps.css')));
-  const apkSizeCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'apk-size.css')));
-  const pubHealthCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'pub-health.css')));
-  const buildRunnerCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'build-runner.css')));
-  const iconSplashCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'icon-splash.css')));
-  const deviceEnvironmentCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'device-environment.css')));
-  const localizationCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'localization.css')));
-  const sslDoctorCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'ssl-doctor.css')));
-  const panelNavCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'panel-nav.css')));
-  const appIdentityCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'css', 'app-identity.css')));
-  const airFlutterCssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.css')));
-  const workflowModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'workflowModule.js')));
-  const flavorsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'flavorsModule.js')));
-  const appIdentityModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appIdentityModule.js')));
-  const proxyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'proxyModule.js')));
-  const recorderModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'recorderModule.js')));
-  const agentScaffoldModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'agentScaffoldModule.js')));
-  const compatAuditUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compat', 'compatAuditView.js')));
-  const compatConfigUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compat', 'compatConfigView.js')));
-  const compatDoctorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'compatDoctorModule.js')));
-  const signingKeyModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'signingKeyModule.js')));
-  const assetAssistantModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'assetAssistantModule.js')));
-  const codeCleanupModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'codeCleanupModule.js')));
-  const permissionManagerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'permissionManagerModule.js')));
-  const appStateModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'appStateModule.js')));
-  const deepLinkModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deepLinkStudioModule.js')));
-  const localhostBridgeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'localhostBridgeModule.js')));
-  const mirrorSetupModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mirrorSetupModule.js')));
-  const mcpHubModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mcpHubModule.js')));
-  const storageInspectorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'storageInspectorModule.js')));
-  const debugOverlaysModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'debugOverlaysModule.js')));
-  const mockGpsModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'mockGpsModule.js')));
-  const apkSizeModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'apkSizeModule.js')));
-  const pubHealthModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'pubHealthModule.js')));
-  const buildRunnerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'buildRunnerModule.js')));
-  const iconSplashModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'iconSplashModule.js')));
-  const deviceEnvironmentModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'deviceEnvironmentModule.js')));
-  const localizationModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'localizationModule.js')));
-  const sslDoctorModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'sslDoctorModule.js')));
-  const panelNavModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'panelNavModule.js')));
-  const modalControllerModuleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'modules', 'modalControllerModule.js')));
-  const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(mediaPath, 'air-flutter.js')));
+  const themeUri = resource(path.join(mediaPath, 'css', 'theme.css'));
+  const componentsUri = resource(path.join(mediaPath, 'css', 'components.css'));
+  const modalsUri = resource(path.join(mediaPath, 'css', 'modals.css'));
+  const stepperUri = resource(path.join(mediaPath, 'css', 'stepper.css'));
+  const compatUri = resource(path.join(mediaPath, 'css', 'compat.css'));
+  const signingKeyCssUri = resource(path.join(mediaPath, 'css', 'signing-key.css'));
+  const assetAssistantCssUri = resource(path.join(mediaPath, 'css', 'asset-assistant.css'));
+  const codeCleanupCssUri = resource(path.join(mediaPath, 'css', 'code-cleanup.css'));
+  const permissionManagerCssUri = resource(path.join(mediaPath, 'css', 'permission-manager.css'));
+  const appStateCssUri = resource(path.join(mediaPath, 'css', 'app-state.css'));
+  const deepLinkCssUri = resource(path.join(mediaPath, 'css', 'deep-link-studio.css'));
+  const localhostBridgeCssUri = resource(path.join(mediaPath, 'css', 'localhost-bridge.css'));
+  const mcpHubCssUri = resource(path.join(mediaPath, 'css', 'mcp-hub.css'));
+  const storageInspectorCssUri = resource(path.join(mediaPath, 'css', 'storage-inspector.css'));
+  const debugOverlaysCssUri = resource(path.join(mediaPath, 'css', 'debug-overlays.css'));
+  const mockGpsCssUri = resource(path.join(mediaPath, 'css', 'mock-gps.css'));
+  const apkSizeCssUri = resource(path.join(mediaPath, 'css', 'apk-size.css'));
+  const pubHealthCssUri = resource(path.join(mediaPath, 'css', 'pub-health.css'));
+  const buildRunnerCssUri = resource(path.join(mediaPath, 'css', 'build-runner.css'));
+  const iconSplashCssUri = resource(path.join(mediaPath, 'css', 'icon-splash.css'));
+  const deviceEnvironmentCssUri = resource(path.join(mediaPath, 'css', 'device-environment.css'));
+  const localizationCssUri = resource(path.join(mediaPath, 'css', 'localization.css'));
+  const sslDoctorCssUri = resource(path.join(mediaPath, 'css', 'ssl-doctor.css'));
+  const panelNavCssUri = resource(path.join(mediaPath, 'css', 'panel-nav.css'));
+  const appIdentityCssUri = resource(path.join(mediaPath, 'css', 'app-identity.css'));
+  const airFlutterCssUri = resource(path.join(mediaPath, 'air-flutter.css'));
+  const workflowModuleUri = resource(path.join(mediaPath, 'modules', 'workflowModule.js'));
+  const flavorsModuleUri = resource(path.join(mediaPath, 'modules', 'flavorsModule.js'));
+  const appIdentityModuleUri = resource(path.join(mediaPath, 'modules', 'appIdentityModule.js'));
+  const proxyModuleUri = resource(path.join(mediaPath, 'modules', 'proxyModule.js'));
+  const recorderModuleUri = resource(path.join(mediaPath, 'modules', 'recorderModule.js'));
+  const agentScaffoldModuleUri = resource(path.join(mediaPath, 'modules', 'agentScaffoldModule.js'));
+  const compatAuditUri = resource(path.join(mediaPath, 'modules', 'compat', 'compatAuditView.js'));
+  const compatConfigUri = resource(path.join(mediaPath, 'modules', 'compat', 'compatConfigView.js'));
+  const compatDoctorModuleUri = resource(path.join(mediaPath, 'modules', 'compatDoctorModule.js'));
+  const signingKeyModuleUri = resource(path.join(mediaPath, 'modules', 'signingKeyModule.js'));
+  const assetAssistantModuleUri = resource(path.join(mediaPath, 'modules', 'assetAssistantModule.js'));
+  const codeCleanupModuleUri = resource(path.join(mediaPath, 'modules', 'codeCleanupModule.js'));
+  const permissionManagerModuleUri = resource(path.join(mediaPath, 'modules', 'permissionManagerModule.js'));
+  const appStateModuleUri = resource(path.join(mediaPath, 'modules', 'appStateModule.js'));
+  const deepLinkModuleUri = resource(path.join(mediaPath, 'modules', 'deepLinkStudioModule.js'));
+  const localhostBridgeModuleUri = resource(path.join(mediaPath, 'modules', 'localhostBridgeModule.js'));
+  const mirrorSetupModuleUri = resource(path.join(mediaPath, 'modules', 'mirrorSetupModule.js'));
+  const mcpHubModuleUri = resource(path.join(mediaPath, 'modules', 'mcpHubModule.js'));
+  const storageInspectorModuleUri = resource(path.join(mediaPath, 'modules', 'storageInspectorModule.js'));
+  const debugOverlaysModuleUri = resource(path.join(mediaPath, 'modules', 'debugOverlaysModule.js'));
+  const mockGpsModuleUri = resource(path.join(mediaPath, 'modules', 'mockGpsModule.js'));
+  const apkSizeModuleUri = resource(path.join(mediaPath, 'modules', 'apkSizeModule.js'));
+  const pubHealthModuleUri = resource(path.join(mediaPath, 'modules', 'pubHealthModule.js'));
+  const buildRunnerModuleUri = resource(path.join(mediaPath, 'modules', 'buildRunnerModule.js'));
+  const iconSplashModuleUri = resource(path.join(mediaPath, 'modules', 'iconSplashModule.js'));
+  const deviceEnvironmentModuleUri = resource(path.join(mediaPath, 'modules', 'deviceEnvironmentModule.js'));
+  const localizationModuleUri = resource(path.join(mediaPath, 'modules', 'localizationModule.js'));
+  const sslDoctorModuleUri = resource(path.join(mediaPath, 'modules', 'sslDoctorModule.js'));
+  const panelNavModuleUri = resource(path.join(mediaPath, 'modules', 'panelNavModule.js'));
+  const modalControllerModuleUri = resource(path.join(mediaPath, 'modules', 'modalControllerModule.js'));
+  const scriptUri = resource(path.join(mediaPath, 'air-flutter.js'));
   const localhostPresetButtons = LOCALHOST_BRIDGE_PRESETS
     .map(port => `<button type="button" data-localhost-port="${port}">${port}</button>`)
     .join('');
@@ -149,6 +158,7 @@ export function getPanelWebviewContent(
     embeddedPanelCss += '/* --- vendor/fontawesome --- */\n' + readVendorCss(mediaPath, 'fontawesome/css/all.min.css', panel.webview) + '\n';
   } catch {}
 
+  const missing = missingResources(referenced);
   return `<!DOCTYPE html>
     <html lang="en">
     <head>
@@ -209,6 +219,7 @@ export function getPanelWebviewContent(
              above, and the prose font falls back to the system stack. -->
     </head>
     <body aria-busy="true">
+        ${resourcesNotice(missing, 'panel-startup-error', 'Air Flutter is missing files.', context.extensionPath)}
         <div id="panelInitialLoading" class="panel-initial-loading" role="status" aria-live="polite" aria-label="Loading Air Flutter">
             <div class="panel-initial-loading-mark" aria-hidden="true">
                 <span class="panel-initial-loading-spinner"></span>
@@ -1266,6 +1277,21 @@ ${getPubHealthModalHtml()}
 
                 window.__airFlutterRevealPanel = reveal;
 
+                function reportToHost(message) {
+                    try {
+                        if (window.vscode && window.vscode.postMessage) {
+                            window.vscode.postMessage({ command: 'panelStartupFailed', message: message });
+                            return;
+                        }
+                        if (typeof acquireVsCodeApi === 'function') {
+                            acquireVsCodeApi().postMessage({ command: 'panelStartupFailed', message: message });
+                        }
+                    } catch (error) {
+                        // The panel has already said it on screen; this is the copy
+                        // for the output channel.
+                    }
+                }
+
                 if (!window.airFlutterApp) {
                     document.body.classList.add('script-error');
                     var failure = window.__airFlutterStartupError;
@@ -1275,6 +1301,7 @@ ${getPubHealthModalHtml()}
                         (detail ? ': ' + detail : '') +
                         '. Open Developer Tools (Help > Toggle Developer Tools) and read the first red error in Console.'
                     );
+                    reportToHost(detail || 'The panel webview script did not run.');
                     return;
                 }
 

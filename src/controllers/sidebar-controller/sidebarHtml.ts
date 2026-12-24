@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import * as fs from 'fs';
 import { LOCALHOST_BRIDGE_PRESETS } from '../../domain/localhost-bridge';
+import { missingResources, resourcesNotice } from '../webview-resources';
 
 export function getSidebarWebviewHtml(
   webview: vscode.Webview,
@@ -15,6 +16,14 @@ export function getSidebarWebviewHtml(
   const localhostPresetButtons = LOCALHOST_BRIDGE_PRESETS
     .map(port => `<button type="button" data-bridge-port="${port}">${port}</button>`)
     .join('');
+
+  // The two files this view needs; a missing one is named in the document
+  // rather than leaving an empty frame behind the header.
+  const missing = missingResources(
+    extensionPath
+      ? [path.join(extensionPath, 'media', 'sidebar.css'), path.join(extensionPath, 'media', 'sidebar.js')]
+      : []
+  );
 
   let embeddedSidebarCss = '';
   if (extensionPath) {
@@ -52,6 +61,7 @@ export function getSidebarWebviewHtml(
     <title>Air Flutter</title>
 </head>
 <body>
+    ${resourcesNotice(missing, 'sf-startup-error', 'Air Flutter is missing files.', extensionPath)}
     <div id="sidebarOperationIndicator" class="sf-operation-indicator" role="status" aria-live="polite">
         <span class="sf-operation-spinner" aria-hidden="true"></span>
         <span id="sidebarOperationLabel">Loading device state…</span>
@@ -443,6 +453,31 @@ export function getSidebarWebviewHtml(
     </footer>
 
     <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script nonce="${nonce}">
+        // A sidebar whose script never ran used to be an empty frame under the
+        // header, with the host none the wiser. Say it here, and tell the host
+        // so the reason reaches the output channel too.
+        (function () {
+            if (window.__airFlutterSidebarReady) {
+                return;
+            }
+            var notice = document.createElement('div');
+            notice.className = 'sf-startup-error';
+            notice.setAttribute('role', 'alert');
+            notice.textContent = 'Air Flutter could not start this view script. Reinstall the extension, then reload the window. If it happens again, open Developer Tools (Help > Toggle Developer Tools) and read the first red error in Console.';
+            document.body.insertBefore(notice, document.body.firstChild);
+            try {
+                if (typeof acquireVsCodeApi === 'function') {
+                    acquireVsCodeApi().postMessage({
+                        command: 'sidebarStartupFailed',
+                        message: 'The sidebar webview script did not run.'
+                    });
+                }
+            } catch (error) {
+                // Nothing left to report with.
+            }
+        })();
+    </script>
 </body>
 </html>`;
 }

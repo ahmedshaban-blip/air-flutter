@@ -2,7 +2,7 @@
   "name": "air-flutter",
   "displayName": "Air Flutter: Wireless ADB, Screen Mirror & Logcat for Flutter",
   "description": "The complete Flutter & Android engineering suite: Build Runner cockpit, App Icon & Splash studio, Device Environment sandbox, ARB & Localization studio, SSL & Proxy doctor, Storage Inspector (SharedPreferences & SQLite), Debug Overlays, Mock GPS, APK Size Analyzer, Pub Health, compatibility doctor & auto-fixer (Gradle, AGP, Java, iOS), wireless ADB, scrcpy screen mirroring, live logcat, screen recording, Flutter Flavors, MCP & AI Agent Hub, and GitHub Actions CI/CD workflows.",
-  "version": "3.6.3",
+  "version": "3.6.4",
   "publisher": "ahmedshaban",
   "author": {
     "name": "Ahmed Shaban",
@@ -119,7 +119,8 @@
     "watch": "tsc -watch -p ./",
     "build": "npm run clean && npm run compile && npm run package",
     "clean": "rimraf out dist",
-    "package": "vsce package",
+    "package": "vsce package && npm run verify:vsix",
+    "verify:vsix": "node scripts/verify-vsix.js",
     "test": "npm run test:build && node test/run-all.js",
     "test:build": "npm run compile && tsc -p tsconfig.test.json",
     "test:list": "node test/run-all.js --list",

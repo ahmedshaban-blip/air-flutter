@@ -17,6 +17,7 @@ import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper'
 import { LocalhostBridge } from '../../domain/localhost-bridge'
 import { NetworkManager } from '../../domain/network-manager'
 import { isEmulatorSerial } from '../../domain/device-kind'
+import { logFailure } from '../../infra/extension-log'
 import {
   isMirrorAudioRoute,
   isMirrorPerformanceProfile,
@@ -221,6 +222,9 @@ export class SidebarController {
         this.updateMirroringState(this.lastMirroringState)
         this.updateOfflineState(this.lastOfflineState)
         break
+      case 'sidebarStartupFailed':
+        logFailure('sidebar webview', message.text || 'The sidebar webview script did not run.');
+        break;
       case 'selectDevice':
         await this.selectDevice(message.deviceId)
         break

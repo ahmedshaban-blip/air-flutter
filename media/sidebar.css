@@ -636,6 +636,35 @@ section h2 {
     color: var(--accent);
 }
 
+/* --- A view whose script never ran -------------------------------------- */
+
+/*
+ * The sidebar used to show an empty frame under its header when its script did
+ * not execute. This is the block that says so instead, and it is also where a
+ * missing file is named when the document could not find one.
+ */
+.sf-startup-error {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--warn, #d97706);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--surface, rgba(255, 255, 255, 0.04));
+    color: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.sf-startup-error ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+.sf-startup-error code {
+    font-family: var(--mono, monospace);
+    font-size: 11px;
+}
+
 /* --- media/css/sidebar/bridge.css --- */
 /* --- Localhost Bridge --------------------------------------------------- */
 .sf-bridge-device {

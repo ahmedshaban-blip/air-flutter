@@ -21,6 +21,7 @@ import { CompatibilityModule } from './features/compatibility'
 import { McpHubModule } from './mcp'
 import { AndroidDeviceManager } from './domain/android-device-manager'
 import { LocalhostBridge } from './domain/localhost-bridge'
+import { setLogChannel, logLine, logFailure, revealLog } from './infra/extension-log'
 import * as os from 'os'
 
 let activeLocalhostBridge: LocalhostBridge | undefined
@@ -30,146 +31,206 @@ let activeLocalhostBridge: LocalhostBridge | undefined
 let activeBuildRunnerShutdown: (() => void) | undefined
 
 // your extension is activated the very first time the command is executed
+//
+// Each surface is registered in its own guarded step. Activation used to be one
+// try block with the panel first and the sidebar second, so a single throw in
+// the panel left the sidebar with no provider at all - VS Code then renders an
+// empty loading view, which is indistinguishable from a blank panel - and every
+// controller after it was skipped. A failure now costs exactly the component it
+// belongs to, and it is written down.
 export async function activate(context: vscode.ExtensionContext) {
     const extensionVersion = context.extension.packageJSON.version as string
     console.log(`🚀 Air Flutter Extension Activated! (v${extensionVersion})`)
-    
-    try {
-        // Check if this is a Flutter project
+
+    const output = vscode.window.createOutputChannel('Air Flutter')
+    context.subscriptions.push(output)
+    setLogChannel(output)
+    logLine(`Air Flutter v${extensionVersion} activating`)
+
+    const failures: string[] = []
+
+    /** Runs one component; a throw is recorded, named once, and never fatal. */
+    const step = async (component: string, task: () => Promise<void> | void): Promise<boolean> => {
+        try {
+            await task()
+            return true
+        } catch (error) {
+            failures.push(component)
+            logFailure(component, error)
+            if (failures.length === 1) {
+                revealLog()
+                void vscode.window.showErrorMessage(
+                    `Air Flutter: ${component} could not start. The rest of the extension keeps working; the error is in the "Air Flutter" output channel.`
+                )
+            }
+            return false
+        }
+    }
+
+    // --- workspace context ---------------------------------------------------
+    await step('workspace detection', async () => {
         const hasFlutterProject = await checkForFlutterProject()
-        vscode.commands.executeCommand('setContext', 'workspaceHasAirFlutter', hasFlutterProject)
-        
-        // Setup file watcher for dynamic Flutter project detection
+        void vscode.commands.executeCommand('setContext', 'workspaceHasAirFlutter', hasFlutterProject)
         setupFlutterProjectWatcher(context)
-        
-        // Initialize core services
-        const netHelper = new NetHelpers()
-        const consoleInterface = new ConsoleInterface()
-        
-        // Auto-detect ADB path if not configured
+    })
+
+    const consoleInterface = new ConsoleInterface()
+    const netHelper = new NetHelpers()
+
+    await step('ADB path detection', async () => {
         await autoDetectAndConfigureADB(context, consoleInterface)
-        
-        console.log('🔧 Air Flutter: Initializing controllers...')
-        
-        // Initialize controllers in proper order to avoid conflicts
-        
-        // 0. Initialize StatusBar first to show device status
-        console.log('📊 Air Flutter: Initializing StatusBar Controller...')
+    })
+
+    // --- the services two surfaces share ------------------------------------
+    let deviceManager: AndroidDeviceManager | undefined
+    let localhostBridge: LocalhostBridge | undefined
+    await step('device manager', async () => {
+        deviceManager = new AndroidDeviceManager(context.globalState)
+        localhostBridge = new LocalhostBridge(context.globalState, deviceManager)
+        activeLocalhostBridge = localhostBridge
+        context.subscriptions.push({
+            dispose: () => { void localhostBridge?.shutdown() }
+        })
+    })
+
+    // --- status bar ----------------------------------------------------------
+    await step('status bar', async () => {
         const statusBarController = new StatusBarController(context)
         await statusBarController.onInit()
         context.subscriptions.push({ dispose: () => { void statusBarController.dispose() } })
-        console.log('✅ StatusBar Controller initialized')
-        
-        // 1. First, initialize the main Flutter Panel Controller (handles most commands)
-        console.log('📱 Air Flutter: Initializing Flutter Panel Controller...')
-        const deviceManager = new AndroidDeviceManager(context.globalState)
-        const localhostBridge = new LocalhostBridge(context.globalState, deviceManager)
-        activeLocalhostBridge = localhostBridge
-        context.subscriptions.push({
-            dispose: () => { void localhostBridge.shutdown() }
-        })
+    })
 
-        const flutterPanelController = new FlutterPanelController(context, deviceManager, localhostBridge)
-        await flutterPanelController.onInit()
-        activeBuildRunnerShutdown = () => flutterPanelController.shutdownBuildRunner()
-        context.subscriptions.push({
-            dispose: () => { void flutterPanelController.shutdownBuildRunner() }
+    // --- sidebar first: it is the surface the activity bar opens -------------
+    let sidebarController: SidebarController | undefined
+    if (deviceManager && localhostBridge) {
+        const bridge = localhostBridge
+        const manager = deviceManager
+        await step('sidebar view', async () => {
+            sidebarController = new SidebarController(context, manager, bridge)
+            context.subscriptions.push(sidebarController.register())
         })
-        console.log('✅ Flutter Panel Controller initialized')
-        
-        // 2. Sidebar launcher view (webview, styled in the same identity)
-        console.log('🗂️ Air Flutter: Initializing Sidebar Controller...')
-        const sidebarController = new SidebarController(context, deviceManager, localhostBridge)
-        context.subscriptions.push(sidebarController.register())
+    } else {
+        failures.push('sidebar view')
+        logLine('Sidebar view skipped: the device manager it reads could not be created.')
+    }
+
+    // --- panel ---------------------------------------------------------------
+    let flutterPanelController: FlutterPanelController | undefined
+    if (deviceManager && localhostBridge) {
+        const bridge = localhostBridge
+        const manager = deviceManager
+        await step('panel', async () => {
+            flutterPanelController = new FlutterPanelController(context, manager, bridge)
+            await flutterPanelController.onInit()
+            const panel = flutterPanelController
+            activeBuildRunnerShutdown = () => panel.shutdownBuildRunner()
+            context.subscriptions.push({
+                dispose: () => { void panel.shutdownBuildRunner() }
+            })
+        })
+    } else {
+        failures.push('panel')
+        logLine('Panel skipped: the device manager it reads could not be created.')
+    }
+
+    // The sidebar mirrors the panel's live state; without one of them there is
+    // nothing to mirror, and that is not a failure of its own.
+    await step('panel and sidebar wiring', async () => {
+        const panel = flutterPanelController
+        const sidebar = sidebarController
+        if (!panel || !sidebar) {
+            logLine('Panel and sidebar wiring skipped: one of the two surfaces is not running.')
+            return
+        }
         context.subscriptions.push(
-            flutterPanelController.onRecordingStateChanged(state => {
-                sidebarController.updateRecordingState(state.isRecording, state.duration)
+            panel.onRecordingStateChanged(state => {
+                sidebar.updateRecordingState(state.isRecording, state.duration)
             })
         )
         context.subscriptions.push(
-            flutterPanelController.onMirroringStateChanged(state => {
-                sidebarController.updateMirroringState(state)
+            panel.onMirroringStateChanged(state => {
+                sidebar.updateMirroringState(state)
             })
         )
         context.subscriptions.push(
-            flutterPanelController.onOfflineStateChanged(isOffline => {
-                sidebarController.updateOfflineState(isOffline)
+            panel.onOfflineStateChanged(isOffline => {
+                sidebar.updateOfflineState(isOffline)
             })
         )
-        console.log('✅ Sidebar Controller initialized')
-        
-        // 3. Initialize Flutter Commands Controller (handles build and run commands)
-        console.log('🚀 Air Flutter: Initializing Flutter Commands Controller...')
+    })
+
+    // --- commands and tools --------------------------------------------------
+    await step('flutter commands', async () => {
         const flutterCommandsController = new FlutterCommandsController(context)
         await flutterCommandsController.onInit()
-        console.log('✅ Flutter Commands Controller initialized')
-        
-        // 4. Initialize ADB and Device Management Controllers
-        console.log('📱 Air Flutter: Initializing ADB Controllers...')
+    })
+
+    await step('firebase tools', async () => {
         const firebaseController = new FirebaseController(
             context,
             new FirebaseManagerChannel(consoleInterface, context.globalState)
         )
         await firebaseController.onInit()
-        console.log('✅ Firebase Controller initialized')
-        
+    })
+
+    await step('adb commands', async () => {
         const adbCmdController = new ADBCommandsController(
             context,
             new ADBConnection(consoleInterface, context.globalState, netHelper)
         )
         await adbCmdController.onInit()
-        console.log('✅ ADB Commands Controller initialized')
-        
+    })
+
+    await step('adb path commands', async () => {
         const adbPathController = new ADBPathController(
             context,
             new ADBPathManager(context.globalState)
         )
         await adbPathController.onInit()
-        console.log('✅ ADB Path Controller initialized')
+    })
 
+    await step('bug report packager', async () => {
         const bugReportController = new BugReportController(context)
         await bugReportController.onInit()
-        console.log('✅ Bug Report Packager initialized')
+    })
 
-        // 5. Initialize Compatibility Doctor & Auto-Fixer Module
-        console.log('🩺 Air Flutter: Initializing Compatibility Doctor Module...')
+    await step('compatibility doctor', async () => {
         CompatibilityModule.activate(context)
-        console.log('✅ Compatibility Doctor Module initialized')
-        
-        // 6. Initialize MCP & AI Agent Hub Module
-        console.log('🤖 Air Flutter: Initializing MCP & AI Agent Hub Module...')
+    })
+
+    await step('mcp hub', async () => {
         McpHubModule.activate(context)
-        console.log('✅ MCP & AI Agent Hub Module initialized')
-        
+    })
+
+    if (failures.length > 0) {
+        const summary = `Air Flutter started with ${failures.length} component(s) unavailable: ${failures.join(', ')}.`
+        logLine(summary)
+        console.error(`❌ ${summary}`)
+    } else {
+        logLine('All Air Flutter controllers registered successfully')
         console.log('✅ All Air Flutter controllers registered successfully')
-        
-        // Show a welcome message once per installed version, not on every activation.
+    }
+
+    // Show a welcome message once per installed version, not on every activation.
+    await step('welcome message', async () => {
         const welcomeKey = 'airFlutter.welcomeShownVersion'
         const lastWelcomeVersion = context.globalState.get<string>(welcomeKey)
-        if (lastWelcomeVersion !== extensionVersion) {
-            await context.globalState.update(welcomeKey, extensionVersion)
-            vscode.window.showInformationMessage(
-                `Air Flutter v${extensionVersion} is active.`,
-                'View Commands',
-                'Open Flutter Panel'
-            ).then(selection => {
-                if (selection === 'View Commands') {
-                    vscode.commands.executeCommand('workbench.action.showCommands')
-                } else if (selection === 'Open Flutter Panel') {
-                    vscode.commands.executeCommand('airFlutter.openFlutterPanel')
-                }
-            })
+        if (lastWelcomeVersion === extensionVersion) {
+            return
         }
-        
-    } catch (error) {
-        console.error('❌ Error initializing Air Flutter controllers:', error)
-        vscode.window.showErrorMessage(`Failed to initialize Air Flutter extension: ${error instanceof Error ? error.message : String(error)}`)
-        
-        // Show detailed error information
-        if (error instanceof Error && error.message.includes('already exists')) {
-            vscode.window.showErrorMessage('Command registration conflict detected. Please restart VSCode.')
-        }
-    }
+        await context.globalState.update(welcomeKey, extensionVersion)
+        vscode.window.showInformationMessage(
+            `Air Flutter v${extensionVersion} is active.`,
+            'View Commands',
+            'Open Flutter Panel'
+        ).then(selection => {
+            if (selection === 'View Commands') {
+                void vscode.commands.executeCommand('workbench.action.showCommands')
+            } else if (selection === 'Open Flutter Panel') {
+                void vscode.commands.executeCommand('airFlutter.openFlutterPanel')
+            }
+        })
+    })
 }
 
 /**

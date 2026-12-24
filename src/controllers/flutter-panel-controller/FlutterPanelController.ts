@@ -56,6 +56,7 @@ import { SigningKeyOptions } from '../../domain/signing-key-generator';
 import { AppStateWiper, WipeOperation } from '../../domain/app-state-wiper';
 import { DeepLinkIntentStudio } from '../../domain/deep-link-intent-studio';
 import { LocalhostBridge } from '../../domain/localhost-bridge';
+import { logFailure } from '../../infra/extension-log';
 import { runVisibleTask, formatShellCommandLine } from '../../infra/vscode/run-visible-task';
 import { createFlutterRunKeystrokeSender } from '../../domain/flutter-debug-overlays/terminal-keystroke-sender';
 import {
@@ -399,6 +400,14 @@ export class FlutterPanelController extends ADBBaseController {
         
         try {
           switch (message.command) {
+            case 'panelStartupFailed':
+              // The webview could not start its own script; the reason belongs
+              // in the output channel next to the activation failures.
+              logFailure('panel webview', message.message || 'The panel webview script did not run.');
+              this.showErrorMessage(
+                'Air Flutter could not start the panel. Open the "Air Flutter" output channel for the reason.'
+              );
+              break;
             case 'panelReady':
               // The applicationId is on disk, so the card can name it before any
               // device work starts. Waiting for the device refresh left the

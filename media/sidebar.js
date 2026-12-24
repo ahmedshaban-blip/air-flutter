@@ -972,3 +972,7 @@ const vscode = acquireVsCodeApi();
         });
 
         vscode.postMessage({ command: 'ready' });
+
+        // The document's guard reads this: without it the view knows its own
+        // script never ran and says so instead of showing an empty frame.
+        window.__airFlutterSidebarReady = true;
