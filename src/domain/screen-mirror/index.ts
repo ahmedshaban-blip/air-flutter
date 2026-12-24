@@ -13,6 +13,9 @@ import {
   parseScrcpyHelpOptions
 } from '../mirror-profile'
 import { MirrorStatsParser, MirrorStatsUpdate } from '../mirror-stats'
+import { adbMetrics } from '../diagnostics/adb-metrics'
+import { MirrorDiagnostics } from '../diagnostics/mirror-diagnostics'
+import { logLine } from '../../infra/extension-log'
 import { FloatingMirrorWrapper } from './floatingWrapper'
 
 export interface MirrorOptions extends Partial<MirrorLaunchPreferences> {
@@ -50,6 +53,14 @@ export class ScreenMirrorManager {
    * retried on every launch.
    */
   private scrcpyOptions = new Map<string, Set<string> | undefined>()
+  /**
+   * The one-line readout in the Air Flutter output channel. Runs only while a
+   * mirror session is live, so normal logs stay quiet.
+   */
+  private readonly diagnostics = new MirrorDiagnostics(
+    line => logLine(line),
+    windowMs => adbMetrics.consume(windowMs)
+  )
   private readonly _onMirrorStats = new vscode.EventEmitter<{ serial: string } & MirrorStatsUpdate>()
   public readonly onMirrorStats = this._onMirrorStats.event
 
@@ -235,10 +246,11 @@ export class ScreenMirrorManager {
    * so the readout costs one flag and no extra adb traffic on the Wi-Fi link.
    */
   private getStatsArguments(options: MirrorOptions): string[] {
-    const enabled =
-      options.stats ??
-      vscode.workspace.getConfiguration('airFlutter').get<boolean>('mirroringStats', false)
-    return buildMirrorStatsArguments(enabled)
+    // Always on: the diagnostics line needs the frame rate to be useful, and
+    // the flag only makes scrcpy print one counter line per second. The panel
+    // readout that shows those numbers is still behind the mirroringStats
+    // setting; the probe drops the flag on a scrcpy that does not list it.
+    return buildMirrorStatsArguments(options.stats ?? true)
   }
 
   private getAudioArguments(options: MirrorOptions): string[] {
@@ -325,6 +337,7 @@ export class ScreenMirrorManager {
           if (statsParser) {
             const update = statsParser.feed(text)
             if (update) {
+              this.diagnostics.updateStats(update)
               this._onMirrorStats.fire({ serial: deviceSerial, ...update })
             }
           }
@@ -422,6 +435,7 @@ export class ScreenMirrorManager {
       this.screenOffDevices.delete(deviceSerial)
     }
     this.lastActiveSerial = deviceSerial
+    this.diagnostics.start(deviceSerial)
     this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
     child.once('exit', () => {
       if (floating && process.platform === 'win32') {
@@ -437,6 +451,9 @@ export class ScreenMirrorManager {
         this.screenOffDevices.delete(deviceSerial)
         if (this.lastActiveSerial === deviceSerial) {
           this.lastActiveSerial = this.activeProcesses.keys().next().value
+        }
+        if (this.activeProcesses.size === 0) {
+          this.diagnostics.stop()
         }
         this._onMirroringStateChanged.fire({ isMirroring: this.activeProcesses.size > 0, serial: deviceSerial })
       }
@@ -502,6 +519,9 @@ export class ScreenMirrorManager {
       }
     }
 
+    if (this.activeProcesses.size === 0) {
+      this.diagnostics.stop()
+    }
     this._onMirroringStateChanged.fire({ isMirroring: this.activeProcesses.size > 0 })
     return stoppedAny
   }

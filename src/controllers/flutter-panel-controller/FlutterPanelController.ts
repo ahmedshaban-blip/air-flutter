@@ -173,6 +173,11 @@ export class FlutterPanelController extends ADBBaseController {
     // forwarded so the panel can show whether the link or the encoder is the
     // limit instead of leaving it to a feeling.
     this.screenMirrorManager.onMirrorStats(stats => {
+      // The card readout is opt-in; the output-channel diagnostics line runs on
+      // its own while a session is live.
+      if (!vscode.workspace.getConfiguration('airFlutter').get<boolean>('mirroringStats', false)) {
+        return;
+      }
       this.currentPanel?.webview.postMessage({ command: 'mirrorStats', ...stats });
     });
     this.extensionVersion = (context.extension.packageJSON.version as string) || 'unknown';

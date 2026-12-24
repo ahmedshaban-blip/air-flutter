@@ -1,5 +1,6 @@
 import * as os from 'os'
 import * as dgram from 'dgram'
+import { adbCallLabel, adbMetrics } from '../diagnostics/adb-metrics'
 import { execFile } from 'child_process'
 import { MockErrorProxyService, MockProxyOptions } from './mockErrorProxy'
 import { isEmulatorSerial, isWirelessSerial } from '../device-kind'
@@ -941,12 +942,15 @@ export class NetworkManager {
   }
 
   private static runAdb(adbPath: string, args: string[]): Promise<string> {
+    const started = Date.now()
+    const done = (): void => adbMetrics.record(adbCallLabel(args), Date.now() - started)
     return new Promise((resolve, reject) => {
       execFile(
         adbPath,
         args,
         { windowsHide: true, timeout: 15000 },
         (error, stdout, stderr) => {
+          done()
           if (error) {
             reject(new Error(stderr || stdout || error.message))
           } else {

@@ -5,6 +5,20 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.7] - 2026-12-24
+
+### Mirror diagnostics — a lag you can attribute, not just feel
+
+- One line in the Air Flutter output channel every 5 s while a mirror runs, and
+  nothing at all when it does not: `mirror diag <serial>: 59 fps | no drops |
+  460x1024 | adb 0.6/s (3 calls) | slowest adb 210 ms (dumpsys connectivity)`.
+- fps, dropped frames and the stream size come from scrcpy's own counter; the
+  adb figures are the extension's own calls, timed where they are spawned.
+- Reading it: fps below the target with dropped frames is the link or the
+  device; a steady fps with a slow dumpsys is the extension competing with the
+  video; "software decode" is the computer.
+- The panel's card readout stays opt-in (`airFlutter.mirroringStats`).
+
 ## [3.6.6] - 2026-12-24
 
 ### Screen mirror — Fast is smooth on Wi-Fi, not just cheap

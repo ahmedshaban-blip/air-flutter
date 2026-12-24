@@ -1,0 +1,99 @@
+/**
+ * One line, once every few seconds, while a mirror is running: what the stream
+ * is actually delivering and what the extension itself was doing to the phone
+ * at the time. It is the difference between "it stutters" and "the mirror ran
+ * at 41 fps while we made 0.6 adb calls a second and one dumpsys took 210 ms".
+ */
+import { AdbMetricsSnapshot } from './adb-metrics'
+import { MirrorStats } from '../mirror-stats'
+
+export interface MirrorDiagnosticsInput {
+  serial: string
+  /** Latest numbers scrcpy printed, when it printed any. */
+  stats: MirrorStats
+  /** adb calls the extension made in the window that just closed. */
+  adb: AdbMetricsSnapshot
+  /** Length of that window, for the fps figure's context. */
+  windowMs: number
+}
+
+/** The line as the user reads it. Pure, so it can be tested exactly. */
+export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
+  const parts: string[] = []
+  parts.push(input.stats.fps !== undefined ? `${input.stats.fps} fps` : 'fps n/a')
+
+  if (input.stats.skippedFrames !== undefined) {
+    parts.push(input.stats.skippedFrames > 0 ? `${input.stats.skippedFrames} dropped` : 'no drops')
+  }
+  if (input.stats.width && input.stats.height) {
+    parts.push(`${input.stats.width}x${input.stats.height}`)
+  }
+  if (input.stats.softwareDecoding) {
+    parts.push('software decode')
+  }
+
+  const calls = input.adb.count === 1 ? '1 call' : `${input.adb.count} calls`
+  parts.push(`adb ${input.adb.perSecond}/s (${calls})`)
+  if (input.adb.slowest) {
+    parts.push(`slowest adb ${Math.round(input.adb.slowest.durationMs)} ms (${input.adb.slowest.label})`)
+  }
+
+  return `mirror diag ${input.serial}: ${parts.join(' | ')}`
+}
+
+export class MirrorDiagnostics {
+  private timer?: NodeJS.Timeout
+  private serial?: string
+  private stats: MirrorStats = {}
+
+  constructor(
+    private readonly log: (line: string) => void,
+    private readonly consumeAdb: (windowMs: number) => AdbMetricsSnapshot,
+    private readonly intervalMs = 5000
+  ) {}
+
+  /** Starts the readout for a session; calling it again just re-targets it. */
+  public start(serial: string): void {
+    this.serial = serial
+    this.stats = {}
+    if (this.timer) {
+      return
+    }
+    this.timer = setInterval(() => this.tick(), this.intervalMs)
+    // Never hold the extension host open for a log line.
+    this.timer.unref?.()
+  }
+
+  /** The latest scrcpy numbers, pushed in as they arrive. */
+  public updateStats(stats: MirrorStats): void {
+    this.stats = { ...this.stats, ...stats }
+  }
+
+  public stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
+    this.serial = undefined
+    this.stats = {}
+  }
+
+  public get isRunning(): boolean {
+    return Boolean(this.timer)
+  }
+
+  private tick(): void {
+    if (!this.serial) {
+      return
+    }
+    const adb = this.consumeAdb(this.intervalMs)
+    this.log(
+      formatDiagnosticsLine({
+        serial: this.serial,
+        stats: this.stats,
+        adb,
+        windowMs: this.intervalMs
+      })
+    )
+  }
+}

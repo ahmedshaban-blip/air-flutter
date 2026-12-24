@@ -1,3 +1,4 @@
+import { adbCallLabel, adbMetrics } from '../diagnostics/adb-metrics'
 import { execFile } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
@@ -324,7 +325,12 @@ export class AndroidDeviceManager {
 
   private async runADB(args: string[], timeout = 15000): Promise<CommandResult> {
     const adb = await this.getADBExecutable()
-    return this.execute(adb, args, timeout)
+    const started = Date.now()
+    try {
+      return await this.execute(adb, args, timeout)
+    } finally {
+      adbMetrics.record(adbCallLabel(args), Date.now() - started)
+    }
   }
 
   private execute(
