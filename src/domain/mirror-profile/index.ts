@@ -139,6 +139,7 @@ const SAFE_SCRCPY_OPTIONS = new Set([
   '--max-fps',
   '--video-bit-rate',
   '--video-buffer',
+  '--print-fps',
   '--stay-awake',
   '--window-title',
   '--always-on-top',

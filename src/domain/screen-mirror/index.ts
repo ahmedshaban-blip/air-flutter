@@ -15,6 +15,7 @@ import {
 import { MirrorStatsParser, MirrorStatsUpdate } from '../mirror-stats'
 import { adbMetrics } from '../diagnostics/adb-metrics'
 import { MirrorDiagnostics } from '../diagnostics/mirror-diagnostics'
+import { markMirrorSessionEnded, markMirrorSessionStarted } from '../diagnostics/mirror-session-state'
 import { logLine } from '../../infra/extension-log'
 import { FloatingMirrorWrapper } from './floatingWrapper'
 
@@ -320,14 +321,29 @@ export class ScreenMirrorManager {
 
       const child = spawn(executable, args, {
         windowsHide: true,
-        stdio: ['ignore', 'ignore', 'pipe'],
+        // stdout is piped as well as stderr: scrcpy's fps counter is a log
+        // line, and which of the two streams carries it depends on the build.
+        // Reading only stderr is why the readout said "fps n/a" on his machine.
+        stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, ADB: adbPath }
       })
 
       let stderr = ''
       let settled = false
       const statsEnabled = args.includes('--print-fps')
+      this.diagnostics.setStatsAvailable(statsEnabled)
       const statsParser = statsEnabled ? new MirrorStatsParser() : undefined
+      const stdoutStream = child.stdout
+      if (stdoutStream && statsParser) {
+        stdoutStream.setEncoding?.('utf8')
+        stdoutStream.on('data', (chunk: string | Buffer) => {
+          const update = statsParser.feed(String(chunk))
+          if (update) {
+            this.diagnostics.updateStats(update)
+            this._onMirrorStats.fire({ serial: deviceSerial, ...update })
+          }
+        })
+      }
       const stderrStream = child.stderr
       if (stderrStream) {
         stderrStream.setEncoding?.('utf8')
@@ -435,6 +451,7 @@ export class ScreenMirrorManager {
       this.screenOffDevices.delete(deviceSerial)
     }
     this.lastActiveSerial = deviceSerial
+    markMirrorSessionStarted()
     this.diagnostics.start(deviceSerial)
     this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
     child.once('exit', () => {
@@ -454,6 +471,7 @@ export class ScreenMirrorManager {
         }
         if (this.activeProcesses.size === 0) {
           this.diagnostics.stop()
+          markMirrorSessionEnded()
         }
         this._onMirroringStateChanged.fire({ isMirroring: this.activeProcesses.size > 0, serial: deviceSerial })
       }

@@ -63,3 +63,8 @@ assert.strictEqual(scrcpyOptionOf('--stay-awake'), '--stay-awake');
 assert.strictEqual(scrcpyOptionOf('192.168.1.50:5555'), undefined);
 
 console.log('✅ scrcpy flag probing verified');
+
+// The fps flag is old enough to be safe everywhere, and the diagnostics line
+// needs it, so it must survive the no-probe fallback too.
+const withStats = filterScrcpyArguments(['--max-fps=60', '--print-fps'], undefined);
+assert.ok(withStats.includes('--print-fps'), 'the fps flag survives the fallback set');

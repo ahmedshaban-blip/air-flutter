@@ -74,3 +74,25 @@ assert.ok(unknown.includes('fps n/a'), 'an unreported frame rate is said plainly
 assert.ok(unknown.includes('1 call'), 'one call is singular');
 
 console.log('✅ Mirror diagnostics line verified');
+
+// Why the frame rate is missing has to be said, not left as a bare n/a: an old
+// scrcpy with no fps flag is a different problem from a session that has not
+// printed its first counter line yet.
+const noCounter = formatDiagnosticsLine({
+  serial: 'phone',
+  stats: {},
+  adb: { count: 0, perSecond: 0, slowest: undefined },
+  windowMs: 5000,
+  statsAvailable: false
+});
+assert.ok(noCounter.includes('no fps counter'), 'a binary without the flag is named as the reason');
+
+const waiting = formatDiagnosticsLine({
+  serial: 'phone',
+  stats: {},
+  adb: { count: 0, perSecond: 0, slowest: undefined },
+  windowMs: 5000,
+  statsAvailable: true
+});
+assert.ok(waiting.includes('not reported yet'), 'a session that has not printed yet says exactly that');
+assert.ok(!waiting.includes('no fps counter'), 'and does not blame the binary');

@@ -5,6 +5,22 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.8] - 2026-12-24
+
+### Mirror diagnostics — the frame rate actually arrives, and the status bar stops competing
+
+- **The fps counter now reaches the readout.** scrcpy's counter is a log line and
+  which stream carries it depends on the build; only stderr was read, so the
+  line said "fps n/a" on a real machine. Both streams are read now, and the
+  fallback flag set keeps `--print-fps` so a binary that has it is never denied
+  it.
+- **A missing counter says why**: "fps n/a (this scrcpy has no fps counter)"
+  when the binary cannot report, "fps n/a (not reported yet)" while a session
+  warms up. No more bare n/a.
+- **The status bar stops polling the phone during a mirror.** Its 30-second
+  `adb devices -l` can block for seconds behind the video stream on the same
+  transport; it now shows the last known phone for the length of the session.
+
 ## [3.6.7] - 2026-12-24
 
 ### Mirror diagnostics — a lag you can attribute, not just feel

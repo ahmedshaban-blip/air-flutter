@@ -15,12 +15,23 @@ export interface MirrorDiagnosticsInput {
   adb: AdbMetricsSnapshot
   /** Length of that window, for the fps figure's context. */
   windowMs: number
+  /**
+   * Whether scrcpy was actually started with its fps flag. When it was not,
+   * the line says so instead of leaving a bare "n/a" that reads like a bug.
+   */
+  statsAvailable?: boolean
 }
 
 /** The line as the user reads it. Pure, so it can be tested exactly. */
 export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
   const parts: string[] = []
-  parts.push(input.stats.fps !== undefined ? `${input.stats.fps} fps` : 'fps n/a')
+  if (input.stats.fps !== undefined) {
+    parts.push(`${input.stats.fps} fps`)
+  } else if (input.statsAvailable === false) {
+    parts.push('fps n/a (this scrcpy has no fps counter)')
+  } else {
+    parts.push('fps n/a (not reported yet)')
+  }
 
   if (input.stats.skippedFrames !== undefined) {
     parts.push(input.stats.skippedFrames > 0 ? `${input.stats.skippedFrames} dropped` : 'no drops')
@@ -45,6 +56,7 @@ export class MirrorDiagnostics {
   private timer?: NodeJS.Timeout
   private serial?: string
   private stats: MirrorStats = {}
+  private statsAvailable: boolean | undefined
 
   constructor(
     private readonly log: (line: string) => void,
@@ -64,6 +76,11 @@ export class MirrorDiagnostics {
     this.timer.unref?.()
   }
 
+  /** Whether the running scrcpy was given its fps flag at all. */
+  public setStatsAvailable(available: boolean): void {
+    this.statsAvailable = available
+  }
+
   /** The latest scrcpy numbers, pushed in as they arrive. */
   public updateStats(stats: MirrorStats): void {
     this.stats = { ...this.stats, ...stats }
@@ -76,6 +93,7 @@ export class MirrorDiagnostics {
     }
     this.serial = undefined
     this.stats = {}
+    this.statsAvailable = undefined
   }
 
   public get isRunning(): boolean {
@@ -92,7 +110,8 @@ export class MirrorDiagnostics {
         serial: this.serial,
         stats: this.stats,
         adb,
-        windowMs: this.intervalMs
+        windowMs: this.intervalMs,
+        statsAvailable: this.statsAvailable
       })
     )
   }

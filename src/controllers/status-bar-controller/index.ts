@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { isMirrorSessionActive } from '../../domain/diagnostics/mirror-session-state'
 import { ADBBaseController } from '../adb-controller/ADBBaseController'
 import { AndroidDeviceManager } from '../../domain/android-device-manager'
 
@@ -35,6 +36,12 @@ export class StatusBarController extends ADBBaseController {
   }
 
   async updateDeviceStatus() {
+    // A mirror runs its video over the adb transport, and `adb devices -l` can
+    // block for seconds behind it. The status bar can show the last known phone
+    // for the length of a session instead of competing with the stream.
+    if (isMirrorSessionActive()) {
+      return
+    }
     try {
       const devices = (await this.deviceManager.listDevices()).filter(
         device => device.state === 'device'
