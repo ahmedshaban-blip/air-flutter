@@ -187,39 +187,19 @@ export class DeviceToolsService {
   public async getDeviceInfo(serial: string): Promise<DeviceInfoSnapshot> {
     this.validateSerial(serial)
 
-    // One adb process for the whole snapshot.
+    // Sequential, never concurrent.
     //
-    // This used to be four concurrent shells (getprop, dumpsys battery,
-    // dumpsys connectivity, dumpsys power) and then two more for the network
-    // reads. Six adb processes on the device at once is what makes a mirror
-    // freeze: the phone stops feeding the video socket while it answers them.
-    // The same commands now run one after another inside a single shell, so the
-    // device is asked for one thing at a time.
-    const marker = '__AIRFLUTTER_INFO__'
+    // These used to run through Promise.all, which put four adb processes on
+    // the phone at the same time (and six with the network reads). On a Wi-Fi
+    // mirror that is the freeze: the device stops feeding scrcpy's video socket
+    // while it answers them. One at a time costs a few milliseconds more here
+    // and keeps the phone responsive for the thing the user is actually looking
+    // at.
+    const props = await this.shell(serial, ['getprop'], 12000)
+    const battery = await this.shell(serial, ['dumpsys', 'battery'], 12000)
+    const connectivity = await this.shell(serial, ['dumpsys', 'connectivity'], 15000)
     const isEmulator = isEmulatorSerial(serial)
-    const cached = this.networkCache.get(serial)
-    const networkFresh =
-      Boolean(cached) && Date.now() - (cached as { at: number }).at < DeviceToolsService.NETWORK_CACHE_MS
-    const sections = ['getprop', 'dumpsys battery', 'dumpsys connectivity', 'dumpsys power']
-    if (!isEmulator) {
-      if (!networkFresh) {
-        // An emulator only has virtual networking, so these are skipped there;
-        // the SSID read is behind a shell test so the interface name does not
-        // need a call of its own first.
-        sections.push(
-          'if [ -n "$(getprop wifi.interface)" ]; then dumpsys wifi | grep SSID; fi',
-          'ip addr show wlan0'
-        )
-      }
-    }
-    const script = sections.map(section => `echo ${marker}${section}; ${section}`).join('; ')
-    const raw = await this.shell(serial, [script], 25000)
-    const parts = this.splitSections(raw, marker)
-
-    const props = parts['getprop'] || ''
-    const battery = parts['dumpsys battery'] || ''
-    const connectivity = parts['dumpsys connectivity'] || ''
-    const screen = parts['dumpsys power'] || ''
+    const screen = await this.shell(serial, ['dumpsys', 'power'], 12000)
 
     const readProp = (name: string): string => {
       const match = props.match(new RegExp(`\\[${name}\\]:\\s*\\[([^\\]]*)\\]`))
@@ -239,9 +219,7 @@ export class DeviceToolsService {
     const networkType = this.toNetworkType(connectivity)
     const { wifiSsid, ipAddress } = isEmulator
       ? { wifiSsid: '', ipAddress: '' }
-      : networkFresh
-        ? { wifiSsid: cached?.wifiSsid || '', ipAddress: cached?.ipAddress || '' }
-        : this.parseNetworkSection(serial, parts)
+      : await this.readNetworkInfo(serial, readProp('wifi.interface'))
 
     return {
       serial,
@@ -438,55 +416,41 @@ export class DeviceToolsService {
   }
 
   /**
-   * Splits one combined shell output back into its sections.
+   * SSID and wlan0 address, from the cache when it is fresh.
    *
-   * The marker line starts each section, so a command that printed nothing
-   * still gets an empty entry instead of swallowing the next command's output.
+   * They only change when the phone joins a different network, and each read is
+   * its own adb round trip that competes with a mirror on the same link.
    */
-  private splitSections(output: string, marker: string): Record<string, string> {
-    const sections: Record<string, string> = {}
-    let current: string | undefined
-    let buffer: string[] = []
-
-    const flush = (): void => {
-      if (current !== undefined) {
-        sections[current] = buffer.join('\n').trim()
-      }
-      buffer = []
-    }
-
-    for (const line of output.split(/\r?\n/)) {
-      const trimmed = line.trim()
-      if (trimmed.startsWith(marker)) {
-        flush()
-        current = trimmed.slice(marker.length)
-        continue
-      }
-      if (current !== undefined) {
-        buffer.push(line)
-      }
-    }
-    flush()
-    return sections
-  }
-
-  /** SSID and wlan0 address out of the combined snapshot, cached per serial. */
-  private parseNetworkSection(
+  private async readNetworkInfo(
     serial: string,
-    sections: Record<string, string>
-  ): { wifiSsid: string; ipAddress: string } {
-    const ssidMatch = (sections['if [ -n "$(getprop wifi.interface)" ]; then dumpsys wifi | grep SSID; fi'] || '')
-      .match(/SSID:\s*"?([^",\n]+)"?/)
-    const ipMatch = (sections['ip addr show wlan0'] || '').match(/inet\s+(\d+\.\d+\.\d+\.\d+)/)
-    const result = {
-      wifiSsid: ssidMatch ? ssidMatch[1].trim() : '',
-      ipAddress: ipMatch ? ipMatch[1].trim() : ''
+    wifiInterface: string
+  ): Promise<{ wifiSsid: string; ipAddress: string }> {
+    const cached = this.networkCache.get(serial)
+    if (cached && Date.now() - cached.at < DeviceToolsService.NETWORK_CACHE_MS) {
+      return { wifiSsid: cached.wifiSsid, ipAddress: cached.ipAddress }
     }
-    this.networkCache.set(serial, { ...result, at: Date.now() })
-    return result
+
+    const wifiSsid = wifiInterface ? await this.readWifiSsid(serial) : ''
+    const ipAddress = await this.readIpAddress(serial)
+    this.networkCache.set(serial, { wifiSsid, ipAddress, at: Date.now() })
+    return { wifiSsid, ipAddress }
   }
 
-  // --- internals -----------------------------------------------------------
+  private async readWifiSsid(serial: string): Promise<string> {
+    const output = await this.shell(serial, ['dumpsys', 'wifi', '|', 'grep', 'SSID'], 12000).catch(
+      () => ''
+    )
+    const match = output.match(/SSID:\s*"?([^",\n]+)"?/)
+    return match ? match[1].trim() : ''
+  }
+
+  private async readIpAddress(serial: string): Promise<string> {
+    const output = await this.shell(serial, ['ip', '-f', 'inet', 'addr', 'show', 'wlan0'], 12000).catch(
+      () => ''
+    )
+    const match = output.match(/\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/)
+    return match ? match[1] : ''
+  }
 
   private toBatteryStatus(raw: number): DeviceInfoSnapshot['batteryStatus'] {
     // BatteryManager: 2 charging, 3 discharging, 4 not charging, 5 full
