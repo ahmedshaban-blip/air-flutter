@@ -12,17 +12,15 @@ export const DEFAULT_MIRROR_DISPLAY_MODE: MirrorDisplayMode = 'classic'
 export const DEFAULT_DEVICE_SKIN: DeviceSkinId = 's24-ultra'
 
 /**
- * Display buffer every profile asks scrcpy for, in milliseconds.
+ * Display buffer every profile asks scrcpy for, in milliseconds: none.
  *
- * scrcpy defaults to no buffering, so every late frame is shown late and a
- * jittery Wi-Fi link turns into visible stutter. Over a home network the
- * round trip sits around 2-15 ms but spikes of 20-40 ms are normal, so 30 ms
- * covers the spikes that used to arrive as hitches. It costs 30 ms of added
- * latency, which is well under the ~100 ms where a mirrored touch starts to
- * feel laggy, and it is the same order as the phone's own touch-to-photon
- * delay, so the mirror still feels attached to the finger.
+ * 30 ms was added earlier to absorb Wi-Fi jitter. His own diagnostics then
+ * showed zero dropped frames in every second of a session, so the jitter it
+ * was meant to absorb is not happening on his link - it was 30 ms of pure
+ * latency. It is now 0, and it is still passed explicitly so the log shows the
+ * choice instead of leaving a reader to wonder whether the flag was forgotten.
  */
-export const MIRROR_DISPLAY_BUFFER_MS = 30
+export const MIRROR_DISPLAY_BUFFER_MS = 0
 
 export interface MirrorLaunchPreferences {
   audioRoute: MirrorAudioRoute
@@ -41,7 +39,13 @@ export interface MirroringState {
 
 interface MirrorProfile {
   maxSize?: number
-  maxFps: number
+  /**
+   * A fixed frame cap, or undefined to follow the panel. Undefined is the
+   * default for the light profiles: the phone's own panel rate is the right
+   * ceiling, and a hardcoded 60 on a 90 Hz panel left him at two thirds of what
+   * the screen could show.
+   */
+  maxFps?: number
   videoBitRate: string
 }
 
@@ -59,18 +63,31 @@ const PROFILES: Record<MirrorPerformanceProfile, MirrorProfile> = {
   // profile. 8 Mbps also stays far below a home Wi-Fi link's real throughput,
   // so the stream never queues behind itself (a queue is what a very high
   // bitrate buys you: latency and stutter, not quality).
-  speed: { maxSize: 1024, maxFps: 60, videoBitRate: '8M' },
-  balanced: { maxSize: 1600, maxFps: 60, videoBitRate: '12M' },
+  speed: { maxSize: 1024, videoBitRate: '8M' },
+  balanced: { maxSize: 1600, videoBitRate: '12M' },
   // The only profile that asks for 120 fps, with the bitrate to feed it:
   // native resolution. The device encoder, panel refresh rate and Wi-Fi
   // decide what actually arrives — FPS is a cap, never a guarantee.
   ultra: { maxFps: 120, videoBitRate: '20M' }
 }
 
-export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile): string[] {
+/**
+ * The tuning arguments for a profile.
+ *
+ * `panelHz` is the phone's own panel rate, read before the stream starts. The
+ * light profiles cap at that rate rather than at a hardcoded number, so a
+ * 90 Hz phone is not held at 60; when the rate could not be read the cap is
+ * left out entirely and the encoder follows the panel.
+ */
+export function buildMirrorTuningArguments(
+  profileName: MirrorPerformanceProfile,
+  panelHz?: number
+): string[] {
   const profile = PROFILES[profileName]
+  const frameCap =
+    profile.maxFps ?? (panelHz && panelHz >= 24 && panelHz <= 240 ? Math.round(panelHz) : undefined)
+
   const args = [
-    `--max-fps=${profile.maxFps}`,
     `--video-bit-rate=${profile.videoBitRate}`,
     `--video-buffer=${MIRROR_DISPLAY_BUFFER_MS}`,
     // Explicit instead of implied: the first available hardware decoder is
@@ -78,6 +95,9 @@ export function buildMirrorTuningArguments(profileName: MirrorPerformanceProfile
     // fell back to software decoding from being mistaken for a link problem.
     '--hwdec=auto'
   ]
+  if (frameCap) {
+    args.unshift(`--max-fps=${frameCap}`)
+  }
   if (profile.maxSize) {
     args.unshift(`--max-size=${profile.maxSize}`)
   }
@@ -159,9 +179,8 @@ const SAFE_SCRCPY_OPTIONS = new Set([
  */
 export const SAFE_SCRCPY_TUNING_ARGUMENTS = [
   '--max-size=1024',
-  '--max-fps=60',
   '--video-bit-rate=8M',
-  '--video-buffer=30'
+  '--video-buffer=0'
 ]
 
 /** The long option of an argument, without any `=value` part. */
@@ -190,6 +209,28 @@ export function parseScrcpyHelpOptions(help: string): Set<string> {
  * no filter at all. A dropped tuning flag costs a little smoothness; a kept
  * unknown flag costs the whole mirror.
  */
+/** The filtered arguments, plus what the filter removed and why. */
+export interface FilteredArguments {
+  args: string[]
+  dropped: string[]
+}
+
+export function filterScrcpyArgumentsWithDropped(
+  args: string[],
+  supported: Set<string> | undefined
+): FilteredArguments {
+  const filtered = filterScrcpyArguments(args, supported)
+  const kept = new Set(filtered)
+  const dropped = args.filter(argument => {
+    if (kept.has(argument)) {
+      return false
+    }
+    const option = scrcpyOptionOf(argument)
+    return Boolean(option)
+  })
+  return { args: filtered, dropped }
+}
+
 export function filterScrcpyArguments(
   args: string[],
   supported: Set<string> | undefined

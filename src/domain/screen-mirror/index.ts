@@ -7,7 +7,7 @@ import {
   buildMirrorStatsArguments,
   buildMirrorTuningArguments,
   DEFAULT_DEVICE_SKIN,
-  filterScrcpyArguments,
+  filterScrcpyArgumentsWithDropped,
   MIRROR_DISPLAY_BUFFER_MS,
   MirrorLaunchPreferences,
   parseScrcpyHelpOptions
@@ -84,7 +84,7 @@ export class ScreenMirrorManager {
     const args = await this.supportedScrcpyArguments(
       executable,
       [
-        ...this.getScrcpyArguments(deviceSerial, deviceName, options),
+        ...this.getScrcpyArguments(deviceSerial, deviceName, options, this.panelRates.get(deviceSerial)),
         ...this.getExtraArguments(),
         ...this.getStatsArguments(options)
       ]
@@ -125,7 +125,7 @@ export class ScreenMirrorManager {
 
     const executable = await this.getScrcpyExecutable()
     await this.samplePanelRefreshRate(adbPath, deviceSerial)
-    const tuningArgs = this.getTuningArguments(options)
+    const tuningArgs = this.getTuningArguments(options, this.panelRates.get(deviceSerial))
     const audioArgs = this.getAudioArguments(options)
 
     const args: string[] = [
@@ -164,9 +164,10 @@ export class ScreenMirrorManager {
   private getScrcpyArguments(
     deviceSerial: string,
     deviceName: string,
-    options: MirrorOptions
+    options: MirrorOptions,
+    panelHz?: number
   ): string[] {
-    const tuningArgs = this.getTuningArguments(options)
+    const tuningArgs = this.getTuningArguments(options, panelHz)
     const audioArgs = this.getAudioArguments(options)
     const alwaysOnTop = options.alwaysOnTop !== false
     const args: string[] = [
@@ -268,7 +269,16 @@ export class ScreenMirrorManager {
    */
   private async supportedScrcpyArguments(executable: string, args: string[]): Promise<string[]> {
     const supported = await this.getSupportedScrcpyOptions(executable)
-    return filterScrcpyArguments(args, supported)
+    const { args: filtered, dropped } = filterScrcpyArgumentsWithDropped(args, supported)
+    // The exact command line, once per session: every later report can then say
+    // what was actually passed rather than what the code intended to pass.
+    logLine(`mirror: ${executable} ${filtered.join(' ')}`)
+    if (dropped.length > 0) {
+      // Silent omission is what made "is --max-fps even reaching the phone?"
+      // unanswerable. If this scrcpy does not advertise a flag, it is named.
+      logLine(`mirror: this scrcpy does not advertise ${dropped.join(', ')} - not passed`)
+    }
+    return filtered
   }
 
   private async getSupportedScrcpyOptions(executable: string): Promise<Set<string> | undefined> {
@@ -294,9 +304,9 @@ export class ScreenMirrorManager {
     return options && options.size > 0 ? options : undefined
   }
 
-  private getTuningArguments(options: MirrorOptions): string[] {
+  private getTuningArguments(options: MirrorOptions, panelHz?: number): string[] {
     if (options.performanceProfile) {
-      return buildMirrorTuningArguments(options.performanceProfile)
+      return buildMirrorTuningArguments(options.performanceProfile, panelHz)
     }
     const configuration = vscode.workspace.getConfiguration('airFlutter')
     return [

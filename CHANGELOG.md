@@ -5,6 +5,20 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.11] - 2026-12-25
+
+### Mirror — latency, not stutter: the buffer goes and the cap follows the panel
+
+- **No display buffer.** `--video-buffer` is 0. The 30 ms added earlier was meant
+  to absorb Wi-Fi jitter; his own diagnostics then showed zero dropped frames in
+  every second of a session, so it was 30 ms of latency buying nothing.
+- **The frame cap follows the panel rate** instead of a hardcoded 60. A 90 Hz
+  phone is capped at 90; when the panel rate cannot be read the cap is left out
+  and the encoder follows the screen.
+- **The exact scrcpy command line is logged once per session**, and any flag the
+  executable does not advertise is named rather than silently dropped - so a
+  report can say what was actually passed, not what the code meant to pass.
+
 ## [3.6.10] - 2026-12-25
 
 ### Mirror diagnostics — the line says what the number means
