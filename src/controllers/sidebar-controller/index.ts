@@ -617,7 +617,8 @@ export class SidebarController {
         id: device.id,
         name: device.name,
         status: device.state,
-        transport: device.transport
+        transport: device.transport,
+        alternates: (device as { alternates?: string[] }).alternates
       })),
       readSelectedSerial(this.context.globalState)
     )
@@ -627,7 +628,8 @@ export class SidebarController {
         id: device.id,
         name: device.name,
         status: device.state === 'device' ? 'online' : device.state,
-        transport: device.transport
+        transport: device.transport,
+        alternates: (device as { alternates?: string[] }).alternates
       })),
       selectedSerial: selection.serial || '',
       fellBackFrom: selection.fellBackFrom || ''

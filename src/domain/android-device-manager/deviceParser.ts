@@ -1,3 +1,4 @@
+import { isWirelessSerial } from './merge';
 import {
   AndroidDevice,
   AndroidDeviceState,
@@ -38,9 +39,12 @@ export class DeviceParser {
     }
 
     const model = metadata.get('model')?.replace(/_/g, ' ');
+    // An mDNS adb name (`adb-<serial>-<random>._adb-tls-connect._tcp`) is a
+    // wireless transport with no colon in it, and it used to be labelled USB
+    // because the old rule only looked for `ip:port`.
     const transport: AndroidDeviceTransport = id.startsWith('emulator-')
       ? 'emulator'
-      : id.includes(':')
+      : isWirelessSerial(id)
         ? 'wireless'
         : 'usb';
 

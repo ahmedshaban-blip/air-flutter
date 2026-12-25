@@ -17,6 +17,15 @@ update channel with any other extension.
   session, so a different bitrate, size or codec can be tried without a rebuild
   (`--max-size=720 --video-bit-rate=4M`). Anything the executable does not
   advertise is dropped before launch, like every other flag.
+- **One phone is one row.** adb reaches the same handset by several names at
+  once - a random wireless-debugging port that changes on every reboot, the
+  classic `:5555` port, and an mDNS name like
+  `adb-RK8X500WSDZ-wKIZwR._adb-tls-connect._tcp`. Rows that share a hardware
+  serial (`ro.serialno`) are folded into one, carrying every transport it is
+  live on, and a stored pick follows the phone rather than the port that has
+  since died.
+- **An mDNS adb name is wireless, never USB.** The old rule only looked for
+  `ip:port`, so an mDNS transport was listed under USB with no cable attached.
 - Fast keeps 1024 px / 8 Mbps / 30 ms: his numbers show steady 37-39 fps with
   no dropped frames, so nothing is being lost in transit and a smaller or
   cheaper stream cannot raise the rate - it would only cost picture quality.

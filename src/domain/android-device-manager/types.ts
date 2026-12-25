@@ -6,6 +6,12 @@ export interface AndroidDevice {
   name: string;
   state: AndroidDeviceState;
   transport: AndroidDeviceTransport;
+  /** Other adb serials that are the same handset (a second wireless port). */
+  alternates?: string[];
+  /** Every transport this phone is reachable on. */
+  transports?: string[];
+  /** `ro.serialno`, when it was read. */
+  hardwareSerial?: string;
 }
 
 export interface WirelessConnectionResult {

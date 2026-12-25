@@ -81,6 +81,8 @@ interface Device {
   status: 'online' | 'offline' | 'unauthorized';
   type: 'device' | 'emulator';
   transport: 'usb' | 'wireless' | 'emulator';
+  /** Other adb serials for the same handset, so one phone stays one row. */
+  alternates?: string[];
 }
 
 // FlutterCommand interface removed - using direct command mapping
@@ -2303,6 +2305,7 @@ export class FlutterPanelController extends ADBBaseController {
         name: device.name,
         status: device.status,
         transport: device.transport,
+        alternates: device.alternates,
         type: device.type
       })),
       selectedSerial: this.getActiveDeviceSerial() || ''
@@ -2504,7 +2507,8 @@ export class FlutterPanelController extends ADBBaseController {
       name: device.name,
       status: device.state === 'device' ? 'online' : device.state,
       type: device.transport === 'emulator' ? 'emulator' : 'device',
-      transport: device.transport
+      transport: device.transport,
+      alternates: device.alternates
     };
   }
 

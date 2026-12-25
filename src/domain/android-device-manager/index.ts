@@ -6,6 +6,8 @@ import * as path from 'path'
 import * as globalStateKeys from '../../config/global-state-keys'
 import { getCommonADBPaths } from '../adb-resolver/adb-path'
 import { DeviceParser } from './deviceParser'
+import { hardwareSerialFromMdns, mergeDeviceTransports } from './merge'
+import { isMirrorSessionActive } from '../diagnostics/mirror-session-state'
 import { NetworkUtils } from './networkUtils'
 
 export * from './types'
@@ -33,9 +35,45 @@ export class AndroidDeviceManager {
 
   constructor(private readonly storage: StateStorage) {}
 
+  /**
+   * The attached phones, one row per handset.
+   *
+   * adb can reach the same phone by several names at once (a random
+   * wireless-debugging port, the classic tcpip port, an mDNS name), and the
+   * panel used to list each as a separate device. Rows that share a hardware
+   * serial are folded together here.
+   */
   public async listDevices(): Promise<AndroidDevice[]> {
     const { stdout } = await this.runADB(['devices', '-l'])
-    return this.parseDevices(stdout)
+    const parsed = this.parseDevices(stdout)
+    if (parsed.length < 2) {
+      return parsed
+    }
+    return mergeDeviceTransports(parsed, id => this.resolveHardwareSerial(id))
+  }
+
+  /** `ro.serialno` per adb serial, cached for the session. */
+  private hardwareSerials = new Map<string, string | undefined>()
+
+  private async resolveHardwareSerial(id: string): Promise<string | undefined> {
+    const fromMdns = hardwareSerialFromMdns(id)
+    if (fromMdns) {
+      return fromMdns
+    }
+    if (this.hardwareSerials.has(id)) {
+      return this.hardwareSerials.get(id)
+    }
+    // Never ask the phone anything while a mirror owns the transport: the
+    // duplicate rows are a display problem, not worth a frame of video.
+    if (isMirrorSessionActive()) {
+      return undefined
+    }
+    const serial = await this.runADB(['-s', id, 'shell', 'getprop', 'ro.serialno'], 5000)
+      .then(result => String(result.stdout || '').trim())
+      .catch(() => '')
+    const value = serial && serial !== 'unknown' ? serial : undefined
+    this.hardwareSerials.set(id, value)
+    return value
   }
 
   public async discoverNetworkDevices(): Promise<NetworkDevice[]> {

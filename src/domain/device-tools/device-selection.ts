@@ -18,6 +18,11 @@ export interface SelectionCandidate {
   name?: string
   status: string
   transport: string
+  /**
+   * Other adb serials for the same handset (a second wireless port, an mDNS
+   * name). A pick stored against one of them still means this phone.
+   */
+  alternates?: string[]
 }
 
 export type DeviceSelectionProblem = 'no-device' | 'ambiguous' | 'offline'
@@ -69,7 +74,12 @@ export function resolveDeviceSelection(
   const requested = String(selectedSerial || '').trim()
 
   if (requested) {
-    const match = list.find(candidate => candidate.id === requested)
+    // The stored pick may name a transport that has since gone (the random
+    // wireless-debugging port changes on every reboot); the same phone is still
+    // here under another name, so the pick follows the phone, not the port.
+    const match =
+      list.find(candidate => candidate.id === requested) ||
+      list.find(candidate => (candidate.alternates || []).includes(requested))
     if (match) {
       // An attached-but-unauthorized phone is still the user's choice: naming it
       // tells them to authorize it instead of switching phones behind their back.
