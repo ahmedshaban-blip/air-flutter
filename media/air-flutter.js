@@ -206,9 +206,10 @@ class AirFlutterWebview {
                 <div class="device-row">
                     <span class="dot ${this.escapeHtml(device.status)}" aria-hidden="true"></span>
                     <div class="device-id">
-                        <h4>${this.escapeHtml(model || device.id)}${mark}<span class="device-kind-badge">${kind}</span></h4>
-                        <span class="mono">${this.escapeHtml(device.id)}</span>
+                        <h4>${this.escapeHtml(model || 'Android phone')}${mark}<span class="device-kind-badge">${kind}</span></h4>
+                        <span class="mono">${this.escapeHtml(this.describeDeviceAddress(device))}</span>
                         ${stateNote}
+                        ${this.renderDeviceDetails(device)}
                     </div>
                     <div class="device-actions">
                         <button class="btn ${isSelected ? 'btn-quiet' : 'btn-primary'} attached-select-btn" type="button"
@@ -227,6 +228,44 @@ class AirFlutterWebview {
                 <p class="attached-hint">${attached.length} phones are attached and none is picked yet. Pick the one every tool should use.</p>
             `);
         }
+    }
+
+    /**
+     * The phone the way a person reads it, not the way adb names it.
+     *
+     * A wireless phone answers to an address when it was connected by port, and
+     * to a developer-looking service name when adb found it over mDNS
+     * (`adb-RK8X500WSDZ-wKIZwR._adb-tls-connect._tcp`). The name is not the
+     * phone, so it moves behind the details line and the row says Wireless.
+     */
+    describeDeviceAddress(device) {
+        const id = String(device.id || '');
+        if (device.transport === 'emulator' || device.type === 'emulator') {
+            return 'Emulator';
+        }
+        if (device.transport === 'usb') {
+            return 'USB';
+        }
+        // An ip:port transport is useful information; an mDNS name is not.
+        return /^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(id) ? `Wireless ${id}` : 'Wireless';
+    }
+
+    /** Everything adb said about the phone, for anyone who wants it. */
+    renderDeviceDetails(device) {
+        const id = String(device.id || '');
+        const rows = [
+            ['Serial', id],
+            ['Transport', String(device.transport || 'unknown')]
+        ];
+        if (device.hardwareSerial && device.hardwareSerial !== id) {
+            rows.unshift(['Hardware serial', String(device.hardwareSerial)]);
+        }
+        if (Array.isArray(device.alternates) && device.alternates.length) {
+            rows.push(['Also reachable as', device.alternates.join(', ')]);
+        }
+        return `<details class="device-details"><summary>Details</summary>${rows
+            .map(([label, value]) => `<span class="mono"><em>${this.escapeHtml(label)}</em> ${this.escapeHtml(value)}</span>`)
+            .join('')}</details>`;
     }
 
     updateDevicesList(devices) {
@@ -259,7 +298,8 @@ class AirFlutterWebview {
                     <span class="dot ${device.status}" aria-hidden="true"></span>
                     <div class="device-id">
                         <h4>${this.escapeHtml(device.name)}${device.transport === 'emulator' ? '<span class="device-kind-badge">Emulator</span>' : ''}</h4>
-                        <span class="mono">${this.escapeHtml(device.id)} · ${this.escapeHtml(device.transport)}</span>
+                        <span class="mono">${this.escapeHtml(this.describeDeviceAddress(device))}</span>
+                        ${this.renderDeviceDetails(device)}
                         <span class="device-state ${device.status}">${device.status}</span>
                     </div>
                     <div class="device-actions">

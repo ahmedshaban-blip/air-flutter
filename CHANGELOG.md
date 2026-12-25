@@ -5,6 +5,17 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.12] - 2026-12-25
+
+### Devices — the phone is shown the way a person reads it
+
+- The row shows the model, then **Wireless**, **USB** or **Emulator**, and the
+  address only when it is an address (`Wireless 5.5.5.101:5555`). adb's
+  `adb-RK8X500WSDZ-wKIZwR._adb-tls-connect._tcp` is developer text, not a phone.
+- **Details** folds the adb vocabulary away: the serial, the transport, the
+  hardware serial and any other name the phone answers to, one click down.
+- The sidebar's phone picker follows the same rule.
+
 ## [3.6.11] - 2026-12-25
 
 ### Mirror — latency, not stutter: the buffer goes and the cap follows the panel

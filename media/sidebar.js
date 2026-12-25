@@ -1,4 +1,13 @@
 const vscode = acquireVsCodeApi();
+
+/**
+ * An ip:port transport is useful to read; an adb mDNS service name
+ * (`adb-<serial>-<random>._adb-tls-connect._tcp`) is developer text, so the
+ * picker shows the connection kind and leaves the name out.
+ */
+function isAddress(id) {
+    return /^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(String(id || ''));
+}
         const viewState = vscode.getState() || {};
 
         const MAX_ROWS = 1200;
@@ -258,7 +267,7 @@ const vscode = acquireVsCodeApi();
                     (isSelected ? 'true' : 'false') + '" data-device-id="' + escapeAttribute(device.id) +
                     '"' + (offline ? ' disabled' : '') + '>' +
                     '<span class="sf-picker-model">' + escapeAttribute(model) + '</span>' +
-                    '<span class="sf-picker-serial">' + escapeAttribute(device.id) + ' · ' + kind + '</span>' +
+                    '<span class="sf-picker-serial">' + (isAddress(device.id) ? escapeAttribute(device.id) + ' · ' + kind : kind) + '</span>' +
                     (isSelected ? '<span class="sf-picker-flag">Using</span>' : '') +
                     '</button>';
             }).join('');

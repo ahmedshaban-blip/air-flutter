@@ -193,6 +193,34 @@
     font-size: 12px;
 }
 
+/* adb's own vocabulary, kept out of the row and folded away here. */
+.device-details {
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.device-details summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.device-details span.mono {
+    display: block;
+    margin-top: 2px;
+    word-break: break-all;
+}
+
+.device-details em {
+    font-style: normal;
+    color: var(--ink-soft);
+    margin-right: 6px;
+}
+
 /* Live mirror readout: only rendered when the mirroringStats setting is on. */
 .mirror-stats {
     margin: 6px 0 0;
