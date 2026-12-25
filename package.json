@@ -2,7 +2,7 @@
   "name": "air-flutter",
   "displayName": "Air Flutter: Wireless ADB, Screen Mirror & Logcat for Flutter",
   "description": "The complete Flutter & Android engineering suite: Build Runner cockpit, App Icon & Splash studio, Device Environment sandbox, ARB & Localization studio, SSL & Proxy doctor, Storage Inspector (SharedPreferences & SQLite), Debug Overlays, Mock GPS, APK Size Analyzer, Pub Health, compatibility doctor & auto-fixer (Gradle, AGP, Java, iOS), wireless ADB, scrcpy screen mirroring, live logcat, screen recording, Flutter Flavors, MCP & AI Agent Hub, and GitHub Actions CI/CD workflows.",
-  "version": "3.6.4",
+  "version": "3.6.9",
   "publisher": "ahmedshaban",
   "author": {
     "name": "Ahmed Shaban",
@@ -717,6 +717,11 @@
           "type": "boolean",
           "default": false,
           "description": "Forward device audio while mirroring; disabled by default for lower latency"
+        },
+        "airFlutter.mirroringExtraArguments": {
+          "type": "string",
+          "default": "",
+          "description": "Extra scrcpy arguments for the mirror, for trying a different bitrate, size or codec without a rebuild (for example --max-size=720 --video-bit-rate=4M). Anything the scrcpy executable does not advertise is dropped before launch."
         },
         "airFlutter.mirroringStats": {
           "type": "boolean",

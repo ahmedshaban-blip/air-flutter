@@ -96,3 +96,16 @@ const waiting = formatDiagnosticsLine({
 });
 assert.ok(waiting.includes('not reported yet'), 'a session that has not printed yet says exactly that');
 assert.ok(!waiting.includes('no fps counter'), 'and does not blame the binary');
+
+// The frame rate is only meaningful next to the panel's own rate.
+const withPanel = formatDiagnosticsLine({
+  serial: 'phone',
+  stats: { fps: 38, skippedFrames: 0, width: 472, height: 1024 },
+  adb: { count: 0, perSecond: 0, slowest: undefined },
+  windowMs: 5000,
+  panelHz: 60.000004
+});
+assert.ok(withPanel.includes('38 fps') && withPanel.includes('no drops'), 'a steady low rate with no drops is shown as such');
+assert.ok(withPanel.includes('panel 60Hz'), 'the panel rate is rounded and named');
+assert.ok(!formatDiagnosticsLine({ serial: 'p', stats: { fps: 60 }, adb: { count: 0, perSecond: 0 }, windowMs: 5000 }).includes('panel'),
+  'an unreadable panel rate is left out rather than guessed');

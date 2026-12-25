@@ -54,6 +54,8 @@ export class ScreenMirrorManager {
    * retried on every launch.
    */
   private scrcpyOptions = new Map<string, Set<string> | undefined>()
+  /** The phone's panel refresh rate, read once per session before the stream starts. */
+  private panelRates = new Map<string, number | undefined>()
   /**
    * The one-line readout in the Air Flutter output channel. Runs only while a
    * mirror session is live, so normal logs stay quiet.
@@ -78,9 +80,14 @@ export class ScreenMirrorManager {
     }
 
     const executable = await this.getScrcpyExecutable()
+    await this.samplePanelRefreshRate(adbPath, deviceSerial)
     const args = await this.supportedScrcpyArguments(
       executable,
-      [...this.getScrcpyArguments(deviceSerial, deviceName, options), ...this.getStatsArguments(options)]
+      [
+        ...this.getScrcpyArguments(deviceSerial, deviceName, options),
+        ...this.getExtraArguments(),
+        ...this.getStatsArguments(options)
+      ]
     )
 
     if (options.displayMode === 'floating') {
@@ -117,6 +124,7 @@ export class ScreenMirrorManager {
     }
 
     const executable = await this.getScrcpyExecutable()
+    await this.samplePanelRefreshRate(adbPath, deviceSerial)
     const tuningArgs = this.getTuningArguments(options)
     const audioArgs = this.getAudioArguments(options)
 
@@ -139,6 +147,7 @@ export class ScreenMirrorManager {
     ]
 
     args.push(...audioArgs)
+    args.push(...this.getExtraArguments())
     args.push(...this.getStatsArguments(options))
     if (options.startApp) {
       args.push(`--start-app=${options.startApp}`)
@@ -191,6 +200,58 @@ export class ScreenMirrorManager {
     }
     args.push(...audioArgs)
     return args
+  }
+
+  /**
+   * Extra scrcpy arguments from settings, so a different bitrate, size or codec
+   * can be tried without a rebuild. Probe-filtered like everything else.
+   */
+  private getExtraArguments(): string[] {
+    const raw = vscode.workspace
+      .getConfiguration('airFlutter')
+      .get<string>('mirroringExtraArguments', '')
+      .trim()
+    if (!raw) {
+      return []
+    }
+    return raw.split(/\s+/).filter(Boolean)
+  }
+
+  /**
+   * Reads the panel refresh rate once, before the video starts.
+   *
+   * Without it a frame rate has no meaning: 38 fps on a 60 Hz panel is a
+   * different problem from 38 fps on a panel that is itself running at 40. One
+   * adb call before the stream starts costs nothing and it is never repeated
+   * during the session.
+   */
+  private async samplePanelRefreshRate(adbPath: string, deviceSerial: string): Promise<void> {
+    if (this.panelRates.has(deviceSerial)) {
+      return
+    }
+    this.panelRates.set(deviceSerial, undefined)
+    try {
+      const output = await new Promise<string>(resolve => {
+        execFile(
+          adbPath,
+          [
+            '-s',
+            deviceSerial,
+            'shell',
+            'dumpsys display | grep -m1 -oE "mRefreshRate=[0-9.]+"; settings get system peak_refresh_rate'
+          ],
+          { windowsHide: true, timeout: 8000 },
+          (error, stdout) => resolve(error ? '' : String(stdout || ''))
+        )
+      })
+      const match = /mRefreshRate=([0-9.]+)/.exec(output) || /^\s*([0-9.]+)\s*$/m.exec(output)
+      const value = match ? Number(match[1]) : NaN
+      if (Number.isFinite(value) && value >= 24 && value <= 240) {
+        this.panelRates.set(deviceSerial, value)
+      }
+    } catch {
+      // A panel rate we cannot read is simply left out of the line.
+    }
   }
 
   /**
@@ -452,7 +513,7 @@ export class ScreenMirrorManager {
     }
     this.lastActiveSerial = deviceSerial
     markMirrorSessionStarted()
-    this.diagnostics.start(deviceSerial)
+    this.diagnostics.start(deviceSerial, this.panelRates.get(deviceSerial))
     this._onMirroringStateChanged.fire({ isMirroring: true, serial: deviceSerial })
     child.once('exit', () => {
       if (floating && process.platform === 'win32') {

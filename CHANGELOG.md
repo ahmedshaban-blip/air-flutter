@@ -5,6 +5,22 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.9] - 2026-12-25
+
+### Mirror diagnostics — the frame rate now has something to be compared against
+
+- **The panel refresh rate joins the line** (`panel 60Hz`), read once before the
+  stream starts. 38 fps on a 60 Hz panel, 38 fps on a panel that is itself
+  running at 40, and 38 fps against a 120 Hz panel are three different problems,
+  and the line could not tell them apart before.
+- **`airFlutter.mirroringExtraArguments`** appends scrcpy arguments for one
+  session, so a different bitrate, size or codec can be tried without a rebuild
+  (`--max-size=720 --video-bit-rate=4M`). Anything the executable does not
+  advertise is dropped before launch, like every other flag.
+- Fast keeps 1024 px / 8 Mbps / 30 ms: his numbers show steady 37-39 fps with
+  no dropped frames, so nothing is being lost in transit and a smaller or
+  cheaper stream cannot raise the rate - it would only cost picture quality.
+
 ## [3.6.8] - 2026-12-24
 
 ### Mirror diagnostics — the frame rate actually arrives, and the status bar stops competing

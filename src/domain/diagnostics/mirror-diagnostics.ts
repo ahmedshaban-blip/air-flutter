@@ -15,6 +15,8 @@ export interface MirrorDiagnosticsInput {
   adb: AdbMetricsSnapshot
   /** Length of that window, for the fps figure's context. */
   windowMs: number
+  /** The phone's own panel refresh rate, when it could be read. */
+  panelHz?: number
   /**
    * Whether scrcpy was actually started with its fps flag. When it was not,
    * the line says so instead of leaving a bare "n/a" that reads like a bug.
@@ -42,6 +44,12 @@ export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
   if (input.stats.softwareDecoding) {
     parts.push('software decode')
   }
+  if (input.panelHz) {
+    // The number the frame rate has to be judged against: a phone panel at
+    // 60 Hz cannot give 60 frames of a screen that only changes 38 times a
+    // second, and an encoder that cannot keep up shows here too.
+    parts.push(`panel ${Math.round(input.panelHz)}Hz`)
+  }
 
   const calls = input.adb.count === 1 ? '1 call' : `${input.adb.count} calls`
   parts.push(`adb ${input.adb.perSecond}/s (${calls})`)
@@ -55,6 +63,7 @@ export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
 export class MirrorDiagnostics {
   private timer?: NodeJS.Timeout
   private serial?: string
+  private panelHz?: number
   private stats: MirrorStats = {}
   private statsAvailable: boolean | undefined
 
@@ -65,8 +74,9 @@ export class MirrorDiagnostics {
   ) {}
 
   /** Starts the readout for a session; calling it again just re-targets it. */
-  public start(serial: string): void {
+  public start(serial: string, panelHz?: number): void {
     this.serial = serial
+    this.panelHz = panelHz
     this.stats = {}
     if (this.timer) {
       return
@@ -94,6 +104,7 @@ export class MirrorDiagnostics {
     this.serial = undefined
     this.stats = {}
     this.statsAvailable = undefined
+    this.panelHz = undefined
   }
 
   public get isRunning(): boolean {
@@ -111,7 +122,8 @@ export class MirrorDiagnostics {
         stats: this.stats,
         adb,
         windowMs: this.intervalMs,
-        statsAvailable: this.statsAvailable
+        statsAvailable: this.statsAvailable,
+        panelHz: this.panelHz
       })
     )
   }
