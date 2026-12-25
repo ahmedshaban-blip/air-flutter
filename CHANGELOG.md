@@ -5,6 +5,21 @@ All notable changes to Air Flutter are documented in this file.
 This project is a fresh, independent release. It shares no publisher, extension id or
 update channel with any other extension.
 
+## [3.6.10] - 2026-12-25
+
+### Mirror diagnostics — the line says what the number means
+
+- **The panel rate is actually found now.** 3.6.9 asked for `mRefreshRate`,
+  which Android 14 does not print, so the field was silently absent. It now
+  reads the active display mode's `fps=`, falls back to `mRefreshRate`,
+  SurfaceFlinger's `refresh-rate` and `peak_refresh_rate`, and shows nothing
+  rather than guessing when none of them answer.
+- **The frame rate is labelled as what it is**: `28 fps (screen-driven)`.
+  scrcpy only encodes a frame when the screen changes, so a still screen reads
+  low and that is not a fault. **Drops are the trustworthy signal** and are now
+  shouted right after it (`19 DROPPED`), so a real hitch is not buried among
+  healthy numbers.
+
 ## [3.6.9] - 2026-12-25
 
 ### Mirror diagnostics — the frame rate now has something to be compared against

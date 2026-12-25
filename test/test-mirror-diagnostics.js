@@ -49,7 +49,7 @@ const line = formatDiagnosticsLine({
 });
 assert.strictEqual(
   line,
-  'mirror diag 192.168.1.50:5555: 59 fps | no drops | 460x1024 | adb 0.6/s (3 calls) | slowest adb 210 ms (dumpsys connectivity)'
+  'mirror diag 192.168.1.50:5555: 59 fps (screen-driven) | no drops | 460x1024 | adb 0.6/s (3 calls) | slowest adb 210 ms (dumpsys connectivity)'
 );
 
 // A starved stream and a software decoder both have to be visible.
@@ -59,7 +59,7 @@ const bad = formatDiagnosticsLine({
   adb: { count: 0, perSecond: 0, slowest: undefined },
   windowMs: 5000
 });
-assert.ok(bad.includes('41 fps') && bad.includes('12 dropped'), 'a starved stream shows fps and drops');
+assert.ok(bad.includes('41 fps') && bad.includes('12 DROPPED'), 'a starved stream shows fps and shouts the drops');
 assert.ok(bad.includes('software decode'), 'a software decode fallback is named');
 assert.ok(bad.includes('adb 0/s (0 calls)'), 'an idle extension says so');
 
@@ -109,3 +109,12 @@ assert.ok(withPanel.includes('38 fps') && withPanel.includes('no drops'), 'a ste
 assert.ok(withPanel.includes('panel 60Hz'), 'the panel rate is rounded and named');
 assert.ok(!formatDiagnosticsLine({ serial: 'p', stats: { fps: 60 }, adb: { count: 0, perSecond: 0 }, windowMs: 5000 }).includes('panel'),
   'an unreadable panel rate is left out rather than guessed');
+
+// The panel rate has to be found whichever way the device names it.
+const { parsePanelRefreshRate } = require('../out/domain/diagnostics/mirror-diagnostics');
+assert.strictEqual(parsePanelRefreshRate('fps=60.0'), 60, 'the active display mode names it fps=');
+assert.strictEqual(parsePanelRefreshRate('mRefreshRate=120.000004'), 120, 'older builds name it mRefreshRate=');
+assert.strictEqual(parsePanelRefreshRate('refresh-rate 90'), 90, 'SurfaceFlinger names it refresh-rate');
+assert.strictEqual(parsePanelRefreshRate('null'), undefined, 'a null setting is not a rate');
+assert.strictEqual(parsePanelRefreshRate(''), undefined, 'nothing read means nothing shown');
+assert.strictEqual(parsePanelRefreshRate('5'), undefined, 'a number outside any panel range is ignored');

@@ -28,7 +28,10 @@ export interface MirrorDiagnosticsInput {
 export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
   const parts: string[] = []
   if (input.stats.fps !== undefined) {
-    parts.push(`${input.stats.fps} fps`)
+    // scrcpy only encodes a frame when the screen changes, so this counts the
+    // frames the screen produced, not the frames the mirror was capable of. A
+    // still screen reads low and that is not a fault; the label says so.
+    parts.push(`${input.stats.fps} fps (screen-driven)`)
   } else if (input.statsAvailable === false) {
     parts.push('fps n/a (this scrcpy has no fps counter)')
   } else {
@@ -36,7 +39,14 @@ export function formatDiagnosticsLine(input: MirrorDiagnosticsInput): string {
   }
 
   if (input.stats.skippedFrames !== undefined) {
-    parts.push(input.stats.skippedFrames > 0 ? `${input.stats.skippedFrames} dropped` : 'no drops')
+    // Drops are the trustworthy signal: a frame the client could not render is
+    // a frame the user did not see. It goes straight after the frame rate and
+    // is shouted, so a hitch is not buried among healthy numbers.
+    parts.push(
+      input.stats.skippedFrames > 0
+        ? `${input.stats.skippedFrames} DROPPED`
+        : 'no drops'
+    )
   }
   if (input.stats.width && input.stats.height) {
     parts.push(`${input.stats.width}x${input.stats.height}`)
@@ -127,4 +137,30 @@ export class MirrorDiagnostics {
       })
     )
   }
+}
+
+/**
+ * The panel's refresh rate out of whatever the device could report.
+ *
+ * Android versions and OEM skins name it differently (`fps=` in the active
+ * display mode, `mRefreshRate=` in older builds, `refresh-rate` in
+ * SurfaceFlinger, and `peak_refresh_rate` as a user setting that is often
+ * null), so every line is scanned for a plausible rate rather than assuming
+ * one key exists.
+ */
+export function parsePanelRefreshRate(output: string): number | undefined {
+  for (const line of String(output || '').split(/\r?\n/)) {
+    const keyed = /(?:mRefreshRate|fps|refreshRate|refresh-rate)\s*[=:]?\s*([0-9]+(?:\.[0-9]+)?)/i.exec(line)
+    const bare = /^\s*([0-9]+(?:\.[0-9]+)?)\s*$/.exec(line)
+    const raw = keyed ? keyed[1] : bare ? bare[1] : undefined
+    if (raw === undefined) {
+      continue
+    }
+    const value = Number(raw)
+    if (Number.isFinite(value) && value >= 24 && value <= 240) {
+      // Panel rates are whole numbers; 60.000004 is 60 Hz.
+      return Math.round(value)
+    }
+  }
+  return undefined
 }

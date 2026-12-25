@@ -14,7 +14,7 @@ import {
 } from '../mirror-profile'
 import { MirrorStatsParser, MirrorStatsUpdate } from '../mirror-stats'
 import { adbMetrics } from '../diagnostics/adb-metrics'
-import { MirrorDiagnostics } from '../diagnostics/mirror-diagnostics'
+import { MirrorDiagnostics, parsePanelRefreshRate } from '../diagnostics/mirror-diagnostics'
 import { markMirrorSessionEnded, markMirrorSessionStarted } from '../diagnostics/mirror-session-state'
 import { logLine } from '../../infra/extension-log'
 import { FloatingMirrorWrapper } from './floatingWrapper'
@@ -238,15 +238,20 @@ export class ScreenMirrorManager {
             '-s',
             deviceSerial,
             'shell',
-            'dumpsys display | grep -m1 -oE "mRefreshRate=[0-9.]+"; settings get system peak_refresh_rate'
+            // Several sources, because no single one is present on every
+            // Android version: the active display mode's fps is the number we
+            // want, mRefreshRate is the old name for it, and peak_refresh_rate
+            // is a user setting that can also be null.
+            'dumpsys display | grep -m2 -oE "(mRefreshRate|fps|refreshRate)=[0-9.]+" | head -2; ' +
+              'dumpsys SurfaceFlinger | grep -m1 -oE "refresh-rate [0-9.]+"; ' +
+              'settings get system peak_refresh_rate'
           ],
           { windowsHide: true, timeout: 8000 },
           (error, stdout) => resolve(error ? '' : String(stdout || ''))
         )
       })
-      const match = /mRefreshRate=([0-9.]+)/.exec(output) || /^\s*([0-9.]+)\s*$/m.exec(output)
-      const value = match ? Number(match[1]) : NaN
-      if (Number.isFinite(value) && value >= 24 && value <= 240) {
+      const value = parsePanelRefreshRate(output)
+      if (value !== undefined) {
         this.panelRates.set(deviceSerial, value)
       }
     } catch {
