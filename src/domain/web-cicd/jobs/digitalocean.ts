@@ -1,4 +1,5 @@
 import { CHECKOUT, DO_APP_DEPLOY } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderDigitaloceanJob(): string {
   return `  deploy-digitalocean:
@@ -19,9 +20,11 @@ export function renderDigitaloceanJob(): string {
           fi
 
       - name: Deploy the app
+        id: deploy
         uses: ${DO_APP_DEPLOY}
         with:
           token: \${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
           app_spec_location: .do/app.yaml
-`;
+
+${renderVerifyStep({ label: 'DigitalOcean App Platform', platformUrl: '\${{ fromJSON(steps.deploy.outputs.app).default_ingress }}' })}`;
 }

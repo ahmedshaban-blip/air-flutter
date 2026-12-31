@@ -155,3 +155,24 @@
 .wcc-instructions-card {
     max-width: 760px;
 }
+
+/* One NAME=SECRET per line: mono, and never wrapped in the middle of a name. */
+.wcc-env-input {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 3px;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    min-height: 62px;
+    outline: none;
+    overflow-x: auto;
+    padding: 8px 10px;
+    resize: vertical;
+    white-space: pre;
+    width: 100%;
+}
+
+.wcc-env-input:focus {
+    border-color: var(--accent);
+}

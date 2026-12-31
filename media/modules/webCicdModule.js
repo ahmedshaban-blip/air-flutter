@@ -89,8 +89,26 @@ window.AirFlutterWebCicdModule = class AirFlutterWebCicdModule {
             platforms: this.selectedPlatforms(),
             layout: document.querySelector('input[name="wccLayout"]:checked')?.value || 'single',
             buildCommand: document.getElementById('wccBuildCommand')?.value?.trim() || '',
-            outputDir: document.getElementById('wccOutputDir')?.value?.trim() || ''
+            outputDir: document.getElementById('wccOutputDir')?.value?.trim() || '',
+            siteUrl: document.getElementById('wccSiteUrl')?.value?.trim() || '',
+            siteMarker: document.getElementById('wccSiteMarker')?.value?.trim() || '',
+            buildEnv: this.readWebCicdBuildEnv()
         };
+    }
+
+    /** "NAME=SECRET" per line; blank lines and # comments are ignored. */
+    readWebCicdBuildEnv() {
+        const box = document.getElementById('wccBuildEnv');
+        if (!box) return [];
+        return (box.value || '').split('\n')
+            .map(line => line.trim())
+            .filter(line => line && line[0] !== '#')
+            .map(line => {
+                const at = line.indexOf('=');
+                if (at === -1) return null;
+                return { name: line.slice(0, at).trim(), secret: line.slice(at + 1).trim() };
+            })
+            .filter(entry => entry && entry.name && entry.secret);
     }
 
     generateWebCicd() {

@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT, SFTP_DEPLOY } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderHostingerJob(): string {
   return `  deploy-hostinger:
@@ -31,5 +32,6 @@ export function renderHostingerJob(): string {
           local_path: site/*
           remote_path: \${{ env.HOSTINGER_REMOTE_PATH }}
           sftp_only: true
-`;
+
+${renderVerifyStep({ label: 'Hostinger', skipReason: 'an SFTP upload only knows the remote path, not the public URL' })}`;
 }

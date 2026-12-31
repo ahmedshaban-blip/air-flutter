@@ -1,4 +1,5 @@
 import { DEPLOY_PAGES, DOWNLOAD_ARTIFACT, UPLOAD_PAGES_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderGithubPagesJob(): string {
   return `  deploy-github-pages:
@@ -27,5 +28,6 @@ export function renderGithubPagesJob(): string {
       - name: Deploy
         id: pages
         uses: ${DEPLOY_PAGES}
-`;
+
+${renderVerifyStep({ label: 'GitHub Pages', platformUrl: '\${{ steps.pages.outputs.page_url }}' })}`;
 }

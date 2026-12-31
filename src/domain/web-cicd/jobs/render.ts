@@ -1,3 +1,5 @@
+import { renderVerifyStep } from '../verifyStep';
+
 export function renderRenderJob(): string {
   return `  deploy-render:
     name: Deploy to Render
@@ -7,5 +9,6 @@ export function renderRenderJob(): string {
     steps:
       - name: Trigger the deploy
         run: curl -fsS -X POST "\${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
-`;
+
+${renderVerifyStep({ label: 'Render', skipReason: 'the deploy hook does not return the service URL' })}`;
 }

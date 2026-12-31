@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderCloudflareJob(): string {
   return `  deploy-cloudflare:
@@ -32,6 +33,7 @@ export function renderCloudflareJob(): string {
         run: |
           set -euo pipefail
           name="\${CF_WORKER_NAME:-\${GITHUB_REPOSITORY#*/}}"
-          npx --yes wrangler@4 deploy --assets=./site --name="$name" --compatibility-date="$CF_COMPATIBILITY_DATE"
-`;
+          npx --yes wrangler@4 deploy --assets=./site --name="$name" --compatibility-date="$CF_COMPATIBILITY_DATE" 2>&1 | tee -a "$RUNNER_TEMP/deploy.log"
+
+${renderVerifyStep({ label: 'Cloudflare Workers', fromLog: true })}`;
 }

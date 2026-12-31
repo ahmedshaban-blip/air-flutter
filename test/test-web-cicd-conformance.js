@@ -111,6 +111,54 @@ documents.forEach(({ file, content }) => {
 });
 console.log('✅ no step echoes a secret and nothing enables xtrace');
 
+// 4b. Build-time variables are optional, generic, and never printed.
+const BUILD_ENV = [
+  { name: 'VITE_SUPABASE_URL', secret: 'SUPABASE_URL' },
+  { name: 'VITE_SUPABASE_KEY', secret: 'SUPABASE_ANON_KEY' }
+];
+const envSingle = generateWebCicdFiles({ ...options, buildEnv: BUILD_ENV })[0];
+const envSeparate = generateWebCicdFiles({ ...options, layout: 'separate', buildEnv: BUILD_ENV });
+const envDocuments = [envSingle, ...envSeparate].map(file => ({ file, doc: yaml.load(file.content) }));
+
+envDocuments.forEach(({ file, doc }) => {
+  const buildStep = doc.jobs.build.steps.find(step => step.name === 'Build');
+  BUILD_ENV.forEach(entry => {
+    assert.strictEqual(buildStep.env[entry.name], `\${{ secrets.${entry.secret} }}`,
+      `${file.fileName}: ${entry.name} must read ${entry.secret} on the build step`);
+  });
+  // A script may name a variable when it reports a missing secret, but it must
+  // never expand its value: the value exists only as an env entry.
+  Object.values(doc.jobs).forEach(job => {
+    (job.steps || []).forEach(step => {
+      const script = step.run || '';
+      BUILD_ENV.forEach(entry => {
+        assert.ok(!script.includes(`$${entry.name}`) && !script.includes(`\${${entry.name}`),
+          `${file.fileName}: ${step.name || step.uses} expands ${entry.name}`);
+        script.split('\n').forEach(line => {
+          if (!/\b(echo|printf)\b/.test(line)) return;
+          assert.ok(!line.includes(entry.name), `${file.fileName}: ${step.name || step.uses} prints ${entry.name}`);
+        });
+      });
+    });
+  });
+  assert.ok(!/(echo|printf)[^\n]*secrets\./.test(file.content), `${file.fileName}: echoes a secret`);
+});
+console.log(`✅ ${BUILD_ENV.length} build-time variables stay on the build step in ${envDocuments.length} files`);
+
+// 4c. A configured build variable adds exactly one secret to the table's set.
+envSeparate.forEach(file => {
+  const id = file.fileName.replace(/^deploy-/, '').replace(/\.yml$/, '');
+  const found = new Set();
+  const regex = /secrets\.([A-Z0-9_]+)/g;
+  let match;
+  while ((match = regex.exec(file.content)) !== null) found.add(match[1]);
+  found.delete('GITHUB_TOKEN');
+  const expected = [...SECRETS[id].names, ...BUILD_ENV.map(entry => entry.secret)].sort();
+  assert.deepStrictEqual(Array.from(found).sort(), expected,
+    `${id}: a build variable must add its secret and nothing else (${SECRETS[id].doc})`);
+});
+console.log('✅ build-time secrets are the only addition to each platform\'s secret set');
+
 // 5. actionlint over every generated file.
 function actionlintBinary() {
   const candidates = [process.env.ACTIONLINT, '/workspace/tools-bin/actionlint'];
@@ -125,7 +173,7 @@ function actionlintBinary() {
   }
 }
 const lintDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcc-lint-'));
-const lintFiles = [single, ...separate].map(file => {
+const lintFiles = [single, ...separate, envSingle, ...envSeparate].map(file => {
   const target = path.join(lintDir, file.fileName);
   fs.writeFileSync(target, file.content);
   return target;

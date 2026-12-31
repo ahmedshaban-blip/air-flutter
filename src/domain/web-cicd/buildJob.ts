@@ -1,10 +1,17 @@
 import { CHECKOUT, SETUP_FLUTTER, SETUP_NODE, UPLOAD_ARTIFACT } from './actions';
+import { BuildEnvVar } from './types';
+
+/** Only the variables the user added; an empty list emits no extra env at all. */
+function buildEnvLines(buildEnv: BuildEnvVar[]): string {
+  if (buildEnv.length === 0) return '';
+  return buildEnv.map(entry => `          ${entry.name}: \${{ secrets.${entry.secret} }}`).join('\n') + '\n';
+}
 
 /**
  * One build, shared by every platform: the deploy jobs download the artifact, so
  * what lands on each host is byte-identical.
  */
-export function renderBuildJob(): string {
+export function renderBuildJob(buildEnv: BuildEnvVar[] = []): string {
   return `  build:
     name: Build web output
     needs: plan
@@ -33,7 +40,7 @@ export function renderBuildJob(): string {
         shell: bash
         env:
           BUILD_COMMAND: \${{ needs.plan.outputs.build_command }}
-        run: bash -c "$BUILD_COMMAND"
+${buildEnvLines(buildEnv)}        run: bash -c "$BUILD_COMMAND"
 
       - name: Verify the build output
         shell: bash

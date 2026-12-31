@@ -6,8 +6,11 @@ function secretEnvVar(platformId: string, index: number): string {
 }
 
 /** Env block that maps each selected platform's secrets to a shell variable. */
-export function planEnvBlock(platforms: string[]): string {
+export function planEnvBlock(platforms: string[], buildEnv: { name: string; secret: string }[] = []): string {
   const lines: string[] = [];
+  buildEnv.forEach((entry, index) => {
+    lines.push(`      B_${index}: \${{ secrets.${entry.secret} }}`);
+  });
   platforms.forEach(id => {
     getPlatform(id).secrets.forEach((name, index) => {
       lines.push(`      ${secretEnvVar(id, index)}: \${{ secrets.${name} }}`);
@@ -32,8 +35,17 @@ function detectionBlocks(platforms: string[]): string {
     .join('\n');
 }
 
+function buildEnvChecks(buildEnv: { name: string; secret: string }[]): string {
+  if (buildEnv.length === 0) return '';
+  return buildEnv
+    .map((entry, index) =>
+      `          if [ -z "\${B_${index}:-}" ]; then\n            missing="$missing; build variable ${entry.name} needs the secret ${entry.secret}"\n          fi`)
+    .join('\n');
+}
+
 export function renderPlanJob(options: WebCicdOptions, withPlatformsInput = true): string {
   const platforms = options.platforms as string[];
+  const buildEnv = options.buildEnv || [];
   return `  plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -44,7 +56,7 @@ export function renderPlanJob(options: WebCicdOptions, withPlatformsInput = true
       build_system: \${{ steps.check.outputs.build_system }}
       build_command: \${{ steps.check.outputs.build_command }}
       output_dir: \${{ steps.check.outputs.output_dir }}
-${planEnvBlock(platforms)}    steps:
+${planEnvBlock(platforms, buildEnv)}    steps:
       - name: Detect the build and the configured platforms
         id: check
         shell: bash
@@ -73,6 +85,7 @@ ${planEnvBlock(platforms)}    steps:
           enabled=""
           missing=""
 ${detectionBlocks(platforms)}
+${buildEnvChecks(buildEnv)}
           requested="\${REQUESTED:-auto}"
           if [ "$requested" != "auto" ]; then
             filtered=""

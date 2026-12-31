@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT, FIREBASE_DEPLOY } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderFirebaseJob(): string {
   return `  deploy-firebase:
@@ -30,6 +31,7 @@ export function renderFirebaseJob(): string {
           expires: 7d
 
       - name: Deploy to the live channel
+        id: deploy
         if: github.event_name != 'pull_request'
         uses: ${FIREBASE_DEPLOY}
         with:
@@ -38,5 +40,6 @@ export function renderFirebaseJob(): string {
           projectId: \${{ secrets.FIREBASE_PROJECT_ID }}
           entryPoint: site
           channelId: live
-`;
+
+${renderVerifyStep({ label: 'Firebase Hosting', platformUrl: '\${{ steps.deploy.outputs.details_url }}' })}`;
 }

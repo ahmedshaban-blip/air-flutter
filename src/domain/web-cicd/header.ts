@@ -32,7 +32,8 @@ function settingsBlock(options: WebCicdOptions): string {
     `  BUILD_COMMAND: ''`,
     `  OUTPUT_DIR: ''`,
     `  BASE_HREF: '${options.baseHref || '/'}'`,
-    `  SITE_URL: '${options.siteUrl || ''}'`
+    `  SITE_URL: '${options.siteUrl || ''}'`,
+    `  SITE_MARKER: '${options.siteMarker || ''}'`
   ];
   const ids = options.platforms;
   if (ids.includes('cloudflare')) {
@@ -50,6 +51,13 @@ function settingsBlock(options: WebCicdOptions): string {
   }
   if (ids.some(id => getPlatform(id).needsPublishBranch)) {
     lines.push(`  DEPLOY_ASSETS_BRANCH: 'deploy-assets'`);
+  }
+  const buildEnv = options.buildEnv || [];
+  if (buildEnv.length > 0) {
+    // Documentation only: the wiring lives in the plan and build steps. Values
+    // are never written here, only the variable name and the secret it reads.
+    lines.push(`  # Build-time variables, exported to the build step only. Regenerate from the panel to change them.`);
+    buildEnv.forEach(entry => lines.push(`  #   ${entry.name} <- secret ${entry.secret}`));
   }
   return lines.join('\n');
 }

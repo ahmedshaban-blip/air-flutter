@@ -1,4 +1,5 @@
 import { AZURE_SWA_DEPLOY, CHECKOUT, DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 /**
  * Azure decides preview versus production from `production_branch`: a run on any
@@ -25,6 +26,7 @@ export function renderAzureJob(branch: string): string {
           path: site
 
       - name: Deploy
+        id: deploy
         uses: ${AZURE_SWA_DEPLOY}
         with:
           azure_static_web_apps_api_token: \${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
@@ -33,7 +35,8 @@ export function renderAzureJob(branch: string): string {
           app_location: site
           skip_app_build: true
           production_branch: "${branch}"
-`;
+
+${renderVerifyStep({ label: 'Azure Static Web Apps', platformUrl: '\${{ steps.deploy.outputs.static_web_app_url }}' })}`;
 }
 
 export function renderAzureCloseJob(): string {

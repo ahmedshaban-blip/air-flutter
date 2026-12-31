@@ -10,7 +10,7 @@ import { renderAzureCloseJob } from './jobs/azure';
 
 /** One file: plan, one build, every selected platform, one report. */
 export function renderSingleWorkflow(options: WebCicdOptions): string {
-  const jobs: string[] = [renderPlanJob(options), renderBuildJob()];
+  const jobs: string[] = [renderPlanJob(options), renderBuildJob(options.buildEnv || [])];
   if (options.platforms.some(id => getPlatform(id).needsPublishBranch)) {
     jobs.push(renderPublishAssetsJob());
   }

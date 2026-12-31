@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderNetlifyJob(): string {
   return `  deploy-netlify:
@@ -26,6 +27,7 @@ export function renderNetlifyJob(): string {
         if: github.event_name != 'pull_request'
         env:
           COMMIT_SHA: \${{ github.sha }}
-        run: npx --yes netlify-cli@latest deploy --prod --dir=site --message "$COMMIT_SHA"
-`;
+        run: npx --yes netlify-cli@latest deploy --prod --dir=site --message "$COMMIT_SHA" 2>&1 | tee -a "$RUNNER_TEMP/deploy.log"
+
+${renderVerifyStep({ label: 'Netlify', fromLog: true })}`;
 }

@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderVercelJob(): string {
   return `  deploy-vercel:
@@ -23,6 +24,7 @@ export function renderVercelJob(): string {
 
       - name: Deploy to production
         if: github.event_name != 'pull_request'
-        run: npx --yes vercel@latest deploy ./site --prod --yes
-`;
+        run: npx --yes vercel@latest deploy ./site --prod --yes 2>&1 | tee -a "$RUNNER_TEMP/deploy.log"
+
+${renderVerifyStep({ label: 'Vercel', fromLog: true })}`;
 }

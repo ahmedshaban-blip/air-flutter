@@ -67,6 +67,24 @@ ${platformCards()}
                             </div>
                         </div>
 
+                        <div class="modal-options-grid">
+                            <div class="modal-field">
+                                <label for="wccSiteUrl">Live site URL (optional)</label>
+                                <input type="text" id="wccSiteUrl" placeholder="https://example.com" />
+                            </div>
+                            <div class="modal-field">
+                                <label for="wccSiteMarker">Text the page must contain (optional)</label>
+                                <input type="text" id="wccSiteMarker" placeholder="Something only the deployed page shows" />
+                            </div>
+                        </div>
+                        <span class="field-desc">After a deploy the workflow requests the live URL, needs a 200, and needs this text when you set it.</span>
+
+                        <div class="modal-field">
+                            <label for="wccBuildEnv">Build-time variables (optional)</label>
+                            <textarea id="wccBuildEnv" class="wcc-env-input" rows="3" placeholder="NAME=SECRET_NAME"></textarea>
+                            <span class="field-desc">One NAME=SECRET_NAME per line. The value comes from that repository secret and is exported to the build step only. Leave it empty and the build gets no extra variables.</span>
+                        </div>
+
                         <div class="wcc-warnings" id="wccWarnings" hidden></div>
                         <p class="field-desc" id="wccPreviewPaths">Files are written to .github/workflows/ inside the project folder.</p>
                     </div>

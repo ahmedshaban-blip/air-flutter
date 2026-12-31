@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderRailwayJob(): string {
   return `  deploy-railway:
@@ -20,9 +21,10 @@ export function renderRailwayJob(): string {
         run: |
           set -euo pipefail
           if [ -n "\${RAILWAY_SERVICE:-}" ]; then
-            npx --yes @railway/cli up ./site --path-as-root --website --service "$RAILWAY_SERVICE" --ci
+            npx --yes @railway/cli up ./site --path-as-root --website --service "$RAILWAY_SERVICE" --ci 2>&1 | tee -a "$RUNNER_TEMP/deploy.log"
           else
-            npx --yes @railway/cli up ./site --path-as-root --website --ci
+            npx --yes @railway/cli up ./site --path-as-root --website --ci 2>&1 | tee -a "$RUNNER_TEMP/deploy.log"
           fi
-`;
+
+${renderVerifyStep({ label: 'Railway', fromLog: true, skipReason: 'the CLI only prints a domain when the service already has one' })}`;
 }

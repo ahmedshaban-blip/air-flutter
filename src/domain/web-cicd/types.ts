@@ -30,12 +30,23 @@ export interface WebCicdOptions {
   /** Empty means auto-detect: dist for npm, build/web for Flutter. */
   outputDir?: string;
   siteUrl?: string;
+  /** A string the served page must contain, checked after deploy. */
+  siteMarker?: string;
+  /** Build-time variables: exported to the build step only, value read from a secret. */
+  buildEnv?: BuildEnvVar[];
   hostingRemotePath?: string;
   surgeDomain?: string;
   cfWorkerName?: string;
   railwayService?: string;
   /** yyyy-mm-dd; used for the Worker compatibility date. */
   generatedAt?: string;
+}
+
+export interface BuildEnvVar {
+  /** The environment variable name the build reads, e.g. VITE_SUPABASE_URL. */
+  name: string;
+  /** The repository secret the value comes from. */
+  secret: string;
 }
 
 export interface WebCicdFile {

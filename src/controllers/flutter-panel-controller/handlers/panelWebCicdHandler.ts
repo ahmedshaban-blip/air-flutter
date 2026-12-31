@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PanelHandlerContext } from './panelCompatHandler';
 import { detectWebProject } from '../../../domain/web-cicd/detectProject';
-import { WebCicdOptions, WebCicdPlatformId, WEB_CICD_PLATFORMS } from '../../../domain/web-cicd';
+import { BuildEnvVar, WebCicdOptions, WebCicdPlatformId, WEB_CICD_PLATFORMS } from '../../../domain/web-cicd';
 import {
   generateWebCicdFiles,
   getWebCicdWorkflowsDir,
@@ -22,6 +22,16 @@ function readRepoSlug(projectPath: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The pane sends one {name, secret} per line; incomplete pairs are dropped here. */
+function readBuildEnv(raw: unknown): BuildEnvVar[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(entry => entry && typeof entry === 'object')
+    .map(entry => entry as Record<string, unknown>)
+    .map(entry => ({ name: String(entry.name || '').trim(), secret: String(entry.secret || '').trim() }))
+    .filter(entry => entry.name.length > 0 && entry.secret.length > 0);
 }
 
 export class PanelWebCicdHandler {
@@ -65,6 +75,9 @@ export class PanelWebCicdHandler {
       layout: raw.layout === 'separate' ? 'separate' : 'single',
       buildCommand: typeof raw.buildCommand === 'string' ? raw.buildCommand : '',
       outputDir: typeof raw.outputDir === 'string' ? raw.outputDir : '',
+      siteUrl: typeof raw.siteUrl === 'string' ? raw.siteUrl.trim() : '',
+      siteMarker: typeof raw.siteMarker === 'string' ? raw.siteMarker.trim() : '',
+      buildEnv: readBuildEnv(raw.buildEnv),
       generatedAt: new Date().toISOString().slice(0, 10)
     };
 

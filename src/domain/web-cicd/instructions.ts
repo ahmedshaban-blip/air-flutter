@@ -52,6 +52,23 @@ export function buildInstructions(input: InstructionsInput): string {
     lines.push('');
   });
 
+  const buildEnv = options.buildEnv || [];
+  if (buildEnv.length > 0) {
+    lines.push('Build-time variables (read from secrets, exported to the build step only)');
+    buildEnv.forEach(entry => lines.push(`- ${entry.name} <- ${entry.secret}`));
+    lines.push('  Add each secret above before the first run; the plan job reports any that are missing by name.');
+    lines.push('');
+  }
+
+  lines.push('Live check after each deploy');
+  if (options.siteUrl) {
+    lines.push(`- Requests ${options.siteUrl}, needs a 200${options.siteMarker ? `, and needs the page to contain: ${options.siteMarker}` : ''}.`);
+  } else {
+    lines.push('- Requests the URL the platform prints and needs a 200. Set SITE_URL in the settings block to pin it.');
+  }
+  lines.push('- Platforms that never report a URL say so in the run summary instead of passing quietly.');
+  lines.push('');
+
   const skipped = options.platforms.filter(id => !getPlatform(id).preview);
   if (options.triggers.includes('pull_request') && skipped.length > 0) {
     lines.push('Pull requests never touch production. These platforms are skipped on a pull request:');

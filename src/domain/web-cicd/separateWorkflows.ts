@@ -16,7 +16,7 @@ export function renderSeparateWorkflows(options: WebCicdOptions): WebCicdFile[] 
 
 function renderOne(options: WebCicdOptions, id: WebCicdPlatformId): WebCicdFile {
   const narrowed: WebCicdOptions = { ...options, platforms: [id] };
-  const jobs: string[] = [renderPlanJob(narrowed, false), renderBuildJob()];
+  const jobs: string[] = [renderPlanJob(narrowed, false), renderBuildJob(options.buildEnv || [])];
   if (getPlatform(id).needsPublishBranch) {
     jobs.push(renderPublishAssetsJob());
   }

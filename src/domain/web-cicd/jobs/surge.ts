@@ -1,4 +1,5 @@
 import { DOWNLOAD_ARTIFACT } from '../actions';
+import { renderVerifyStep } from '../verifyStep';
 
 export function renderSurgeJob(): string {
   return `  deploy-surge:
@@ -30,5 +31,6 @@ export function renderSurgeJob(): string {
       - name: Publish to production
         if: github.event_name != 'pull_request'
         run: npx --yes surge@latest ./site "$SURGE_DOMAIN"
-`;
+
+${renderVerifyStep({ label: 'Surge', platformUrl: 'https://\${{ env.SURGE_DOMAIN }}' })}`;
 }
