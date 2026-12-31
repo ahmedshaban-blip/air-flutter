@@ -1,27 +1,72 @@
-/* Web CI CD pane inside the GitHub Actions Workflow Builder modal. */
-.wf-tabs {
+/* Web CI CD pane inside the GitHub Actions Workflow Builder modal.
+   Colours come from media/css/theme.css tokens only, so the pane follows the
+   light and dark themes without a second palette. */
+
+/* --- Tab strip ---------------------------------------------------------- */
+#workflowModal .wf-tabs {
     display: flex;
-    gap: 4px;
-    padding: 0 20px;
-    border-bottom: 1px solid var(--border-hairline, rgba(127, 127, 127, 0.25));
+    gap: 2px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+    flex: 0 0 auto;
 }
 
-.wf-tab {
+#workflowModal .wf-tab {
     background: none;
     border: 0;
     border-bottom: 2px solid transparent;
-    color: var(--text-muted, #6b6b6b);
+    color: var(--muted);
     cursor: pointer;
-    font: inherit;
-    padding: 10px 12px;
+    font-family: var(--font-cond);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    padding: 10px 12px 8px;
 }
 
-.wf-tab.is-active {
-    border-bottom-color: var(--accent-ember, #d2691e);
-    color: var(--text-strong, #1c1c1c);
-    font-weight: 600;
+#workflowModal .wf-tab:hover {
+    color: var(--ink-soft);
 }
 
+#workflowModal .wf-tab.is-active {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+    font-weight: 700;
+}
+
+#workflowModal .wf-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+/* --- Panes ------------------------------------------------------------- */
+/* The pane owns the body and the footer, so it must be the element that grows
+   and shrinks; otherwise the body cannot scroll and the footer drifts. */
+#workflowModal [data-workflow-pane] {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#workflowModal [data-workflow-pane][hidden] {
+    display: none !important;
+}
+
+#workflowModal [data-workflow-pane] > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#workflowModal [data-workflow-pane] > .modal-foot {
+    flex: 0 0 auto;
+}
+
+/* --- Platform grid ------------------------------------------------------ */
 .wcc-toolbar {
     display: flex;
     gap: 12px;
@@ -29,64 +74,76 @@
 }
 
 .wcc-count {
-    color: var(--text-muted, #6b6b6b);
+    color: var(--muted);
     font-size: 12px;
+    font-weight: 400;
     margin-left: 8px;
 }
 
 .wcc-grid {
     display: grid;
     gap: 8px;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 
 .wcc-card {
     align-items: flex-start;
-    border: 1px solid var(--border-hairline, rgba(127, 127, 127, 0.25));
-    border-radius: 8px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--paper);
     cursor: pointer;
     display: flex;
     gap: 8px;
     padding: 10px;
 }
 
+.wcc-card:hover {
+    border-color: var(--rule-strong);
+}
+
 .wcc-card:has(input:checked) {
-    border-color: var(--accent-ember, #d2691e);
-    box-shadow: 0 0 0 1px var(--accent-ember, #d2691e) inset;
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .wcc-card-body {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
 }
 
 .wcc-card-title {
+    color: var(--ink);
     font-weight: 600;
 }
 
 .wcc-card-note,
 .wcc-card-meta em {
-    color: var(--text-muted, #6b6b6b);
+    color: var(--muted);
     font-size: 12px;
     font-style: normal;
 }
 
 .wcc-card-meta {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
 .wcc-warnings {
-    border-left: 3px solid var(--accent-warning, #b8860b);
+    border-left: 3px solid var(--accent);
+    color: var(--ink-soft);
     margin: 8px 0;
     padding: 4px 12px;
 }
 
 .wcc-instructions {
-    background: var(--surface-sunken, #f6f4f0);
-    border-radius: 6px;
-    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    color: var(--ink);
+    font-family: var(--font-mono);
     font-size: 12px;
     margin: 0;
     max-height: 60vh;
