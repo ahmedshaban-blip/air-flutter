@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { missingResources, resourcesNotice } from '../../webview-resources';
 import { getWorkflowModalHtml } from './modals/workflowModalHtml';
+import { getWebCicdInstructionsModalHtml } from './modals/webCicdInstructionsModalHtml';
 import { getFlavorsModalHtml } from './modals/flavorsModalHtml';
 import { getAppIdentityModalHtml } from './modals/appIdentityModalHtml';import { getProxyModalHtml } from './modals/proxyModalHtml';
 import { getMirrorSetupModalHtml } from './modals/mirrorSetupModalHtml';
@@ -72,8 +73,10 @@ export function getPanelWebviewContent(
   const sslDoctorCssUri = resource(path.join(mediaPath, 'css', 'ssl-doctor.css'));
   const panelNavCssUri = resource(path.join(mediaPath, 'css', 'panel-nav.css'));
   const appIdentityCssUri = resource(path.join(mediaPath, 'css', 'app-identity.css'));
+  const webCicdCssUri = resource(path.join(mediaPath, 'css', 'web-cicd.css'));
   const airFlutterCssUri = resource(path.join(mediaPath, 'air-flutter.css'));
   const workflowModuleUri = resource(path.join(mediaPath, 'modules', 'workflowModule.js'));
+  const webCicdModuleUri = resource(path.join(mediaPath, 'modules', 'webCicdModule.js'));
   const flavorsModuleUri = resource(path.join(mediaPath, 'modules', 'flavorsModule.js'));
   const appIdentityModuleUri = resource(path.join(mediaPath, 'modules', 'appIdentityModule.js'));
   const proxyModuleUri = resource(path.join(mediaPath, 'modules', 'proxyModule.js'));
@@ -189,6 +192,7 @@ export function getPanelWebviewContent(
             ${embeddedPanelCss}
         </style>
         <link rel="preload" as="style" href="${themeUri}">
+        <link href="${webCicdCssUri}" rel="stylesheet">
         <link href="${themeUri}" rel="stylesheet">
         <link href="${componentsUri}" rel="stylesheet">
         <link href="${modalsUri}" rel="stylesheet">
@@ -967,6 +971,7 @@ ${getSslDoctorViewHtml()}
         </div>
 
 ${getWorkflowModalHtml()}
+${getWebCicdInstructionsModalHtml()}
 ${getFlavorsModalHtml()}
 ${getAppIdentityModalHtml()}
 ${getProxyModalHtml()}
@@ -1217,6 +1222,7 @@ ${getPubHealthModalHtml()}
         </script>
 
         <script src="${workflowModuleUri}" nonce="${nonce}"></script>
+        <script src="${webCicdModuleUri}" nonce="${nonce}"></script>
         <script src="${flavorsModuleUri}" nonce="${nonce}"></script>
         <script src="${appIdentityModuleUri}" nonce="${nonce}"></script>
         <script src="${proxyModuleUri}" nonce="${nonce}"></script>

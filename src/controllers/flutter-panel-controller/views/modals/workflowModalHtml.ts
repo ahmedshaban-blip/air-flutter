@@ -1,3 +1,5 @@
+import { getWebCicdPaneHtml } from './webCicdPaneHtml';
+
 export function getWorkflowModalHtml(): string {
   return `
         <!-- GitHub Actions Workflow Builder Modal -->
@@ -7,6 +9,11 @@ export function getWorkflowModalHtml(): string {
                     <h2 id="workflowModalTitle"><i class="fab fa-github"></i> GitHub Actions Workflow Builder</h2>
                     <button class="modal-close" id="closeWorkflowModalBtn" type="button" aria-label="Close">&times;</button>
                 </div>
+                <div class="wf-tabs" role="tablist" aria-label="Workflow builder mode">
+                    <button class="wf-tab is-active" type="button" role="tab" aria-selected="true" data-workflow-tab="builder">Builder</button>
+                    <button class="wf-tab" type="button" role="tab" aria-selected="false" data-workflow-tab="web-cicd">Web CI CD</button>
+                </div>
+                <div data-workflow-pane="builder">
                 <div class="modal-body">
                     <!-- Project Path -->
                     <div class="modal-field">
@@ -617,6 +624,8 @@ export function getWorkflowModalHtml(): string {
                         <i class="fas fa-magic"></i> Generate Workflow
                     </button>
                 </div>
+                </div>
+${getWebCicdPaneHtml()}
             </div>
         </div>`;
 }

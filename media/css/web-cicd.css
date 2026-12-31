@@ -1,0 +1,100 @@
+/* Web CI CD pane inside the GitHub Actions Workflow Builder modal. */
+.wf-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border-hairline, rgba(127, 127, 127, 0.25));
+}
+
+.wf-tab {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted, #6b6b6b);
+    cursor: pointer;
+    font: inherit;
+    padding: 10px 12px;
+}
+
+.wf-tab.is-active {
+    border-bottom-color: var(--accent-ember, #d2691e);
+    color: var(--text-strong, #1c1c1c);
+    font-weight: 600;
+}
+
+.wcc-toolbar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.wcc-count {
+    color: var(--text-muted, #6b6b6b);
+    font-size: 12px;
+    margin-left: 8px;
+}
+
+.wcc-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+.wcc-card {
+    align-items: flex-start;
+    border: 1px solid var(--border-hairline, rgba(127, 127, 127, 0.25));
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+}
+
+.wcc-card:has(input:checked) {
+    border-color: var(--accent-ember, #d2691e);
+    box-shadow: 0 0 0 1px var(--accent-ember, #d2691e) inset;
+}
+
+.wcc-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.wcc-card-title {
+    font-weight: 600;
+}
+
+.wcc-card-note,
+.wcc-card-meta em {
+    color: var(--text-muted, #6b6b6b);
+    font-size: 12px;
+    font-style: normal;
+}
+
+.wcc-card-meta {
+    display: flex;
+    gap: 10px;
+}
+
+.wcc-warnings {
+    border-left: 3px solid var(--accent-warning, #b8860b);
+    margin: 8px 0;
+    padding: 4px 12px;
+}
+
+.wcc-instructions {
+    background: var(--surface-sunken, #f6f4f0);
+    border-radius: 6px;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 12px;
+    margin: 0;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 12px;
+    white-space: pre-wrap;
+}
+
+.wcc-instructions-card {
+    max-width: 760px;
+}

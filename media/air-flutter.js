@@ -62,6 +62,7 @@ class AirFlutterWebview {
             this.bindDeviceActions('devicesList');
             this.bindPairingCard();
             this.initWorkflowModal();
+            this.initWebCicd();
             this.initFlavorsModal();
             this.initAppIdentityModal?.();
             this.initProxyModal();
@@ -849,6 +850,11 @@ class AirFlutterWebview {
                 case 'openWorkflowModal':
                     this.openWorkflowModal(message.projectPath);
                     break;
+                case 'webCicdProject':
+                case 'webCicdGenerated':
+                case 'webCicdError':
+                    this.handleWebCicdMessage?.(message);
+                    break;
                 case 'workflowProjectPath':
                     const pathInput = document.getElementById('workflowProjectPathInput');
                     if (pathInput) {
@@ -1342,6 +1348,7 @@ function mixinModule(targetClass, moduleClass) {
 }
 
 mixinModule(AirFlutterWebview, window.AirFlutterWorkflowModule);
+mixinModule(AirFlutterWebview, window.AirFlutterWebCicdModule);
 mixinModule(AirFlutterWebview, window.AirFlutterFlavorsModule);
 mixinModule(AirFlutterWebview, window.AirFlutterAppIdentityModule);
 mixinModule(AirFlutterWebview, window.AirFlutterProxyModule);

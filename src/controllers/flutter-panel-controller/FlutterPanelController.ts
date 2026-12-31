@@ -34,6 +34,7 @@ import { PanelFlavorHandler } from './handlers/panelFlavorHandler';
 import { PanelAppIdentityHandler } from './handlers/panelAppIdentityHandler';
 import { PanelNetworkHandler, PanelDeviceContext } from './handlers/panelNetworkHandler';
 import { PanelWorkflowHandler } from './handlers/panelWorkflowHandler';
+import { PanelWebCicdHandler } from './handlers/panelWebCicdHandler';
 import { PanelAgentHandler } from './handlers/panelAgentHandler';
 import { PanelMcpHandler } from './handlers/panelMcpHandler';
 import { PanelSigningKeyHandler } from './handlers/panelSigningKeyHandler';
@@ -127,6 +128,7 @@ export class FlutterPanelController extends ADBBaseController {
   private readonly appIdentityHandler: PanelAppIdentityHandler;
   private readonly networkHandler: PanelNetworkHandler;
   private readonly workflowHandler: PanelWorkflowHandler;
+  private readonly webCicdHandler: PanelWebCicdHandler;
   private readonly agentHandler: PanelAgentHandler;
   private readonly mcpHandler: PanelMcpHandler;
   private readonly signingKeyHandler: PanelSigningKeyHandler;
@@ -201,6 +203,7 @@ export class FlutterPanelController extends ADBBaseController {
     this.appIdentityHandler = new PanelAppIdentityHandler(handlerCtx);
     this.networkHandler = new PanelNetworkHandler(handlerCtx);
     this.workflowHandler = new PanelWorkflowHandler(handlerCtx);
+    this.webCicdHandler = new PanelWebCicdHandler(handlerCtx);
     this.agentHandler = new PanelAgentHandler(handlerCtx);
     this.mcpHandler = new PanelMcpHandler(handlerCtx);
     this.signingKeyHandler = new PanelSigningKeyHandler(handlerCtx);
@@ -524,6 +527,12 @@ export class FlutterPanelController extends ADBBaseController {
               break;
             case 'generateWorkflow':
               await this.handleGenerateWorkflow(message as unknown as WorkflowOptions);
+              break;
+            case 'selectWebCicdProject':
+              await this.webCicdHandler.selectProject();
+              break;
+            case 'webCicdGenerate':
+              await this.webCicdHandler.generate(message as unknown as Record<string, unknown>);
               break;
             case 'openSigningKeyModal':
               await this.openSigningKeyModal();
