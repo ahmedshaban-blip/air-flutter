@@ -53,6 +53,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The Web CI/CD conformance suite refuses to pass without actionlint, by
+      # design: it validates the generated deploy workflows against the actions
+      # they reference. The runner has no actionlint, so install it here and put
+      # it on PATH before the tests run.
+      - name: Install actionlint
+        shell: bash
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          echo "$PWD" >> "$GITHUB_PATH"
+          ./actionlint --version
+
       # The suite has to pass before anything is packaged, so a red test means
       # no vsix. `npm test` compiles first, then runs every suite through
       # test/run-all.js, which keeps going after a failure so the log names
