@@ -462,6 +462,84 @@ async function asyncChecks() {
     assert.ok(kts.includes('applicationId = "com.kts.newid"'));
     assert.ok(kts.includes('namespace = "com.kts.newid"'));
   });
+
+  // The release build broke with "package dev.flutter.plugins.integration_test
+  // does not exist" because the generated plugin registrant was carried into
+  // the new package. It is Flutter's file to write; a rename must drop it.
+  await okAsync('never relocates GeneratedPluginRegistrant.java with the package', async () => {
+    const root = mkProject();
+    const javaPkg = path.join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'example', 'my_app');
+    fs.mkdirSync(javaPkg, { recursive: true });
+    fs.writeFileSync(path.join(javaPkg, 'MainActivity.kt'), 'package com.example.my_app\n\nclass MainActivity\n', 'utf8');
+    fs.writeFileSync(
+      path.join(javaPkg, 'GeneratedPluginRegistrant.java'),
+      'package com.example.my_app;\n\nimport dev.flutter.plugins.integration_test.IntegrationTestPlugin;\n\npublic final class GeneratedPluginRegistrant {}\n',
+      'utf8'
+    );
+
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android'],
+      appId: 'dev.ahmed.renamed',
+      renameAndroidSource: true
+    });
+    assert.deepStrictEqual(result.errors, [], `errors: ${result.errors.join('; ')}`);
+
+    const newPkg = path.join(root, 'android', 'app', 'src', 'main', 'java', 'dev', 'ahmed', 'renamed');
+    const movedKt = path.join(newPkg, 'MainActivity.kt');
+    assert.ok(fs.existsSync(movedKt), 'MainActivity.kt must still move');
+    assert.ok(fs.readFileSync(movedKt, 'utf8').includes('package dev.ahmed.renamed'));
+    assert.ok(
+      !fs.existsSync(path.join(newPkg, 'GeneratedPluginRegistrant.java')),
+      'the generated registrant must not land in the new package'
+    );
+    assert.ok(
+      !fs.existsSync(path.join(root, 'android', 'app', 'src', 'main', 'java', 'com')),
+      'the emptied old package folders must be pruned'
+    );
+
+    const warning = result.warnings.join(' ');
+    assert.ok(/GeneratedPluginRegistrant\.java/.test(warning), `warning must name the file: ${warning}`);
+    assert.ok(/flutter clean && flutter pub get/.test(warning), `warning must tell the user to regenerate: ${warning}`);
+
+    // The removed file is still recoverable: the backup lives outside the project.
+    const backup = result.backups.find(b => String(b).includes('GeneratedPluginRegistrant'));
+    assert.ok(backup, `a backup of the removed file must be reported: ${result.backups.join(', ')}`);
+    assert.ok(fs.existsSync(path.isAbsolute(backup) ? backup : path.join(root, backup)));
+    assert.ok(!String(backup).includes(path.join('android', 'app')), 'the backup must not sit inside the project');
+  });
+
+  await okAsync('drops the real io/flutter/plugins/GeneratedPluginRegistrant.java and prunes it', async () => {
+    const root = mkProject();
+    const pluginsDir = path.join(root, 'android', 'app', 'src', 'main', 'java', 'io', 'flutter', 'plugins');
+    fs.mkdirSync(pluginsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pluginsDir, 'GeneratedPluginRegistrant.java'),
+      'package io.flutter.plugins;\n\npublic final class GeneratedPluginRegistrant {}\n',
+      'utf8'
+    );
+
+    const result = await AppIdentityStudio.apply({
+      projectPath: root,
+      platforms: ['android'],
+      appId: 'dev.ahmed.renamed',
+      renameAndroidSource: true
+    });
+    assert.deepStrictEqual(result.errors, [], `errors: ${result.errors.join('; ')}`);
+
+    // The Kotlin source still moves...
+    assert.ok(
+      fs.existsSync(path.join(root, 'android', 'app', 'src', 'main', 'kotlin', 'dev', 'ahmed', 'renamed', 'MainActivity.kt')),
+      'Kotlin source must move'
+    );
+    // ...while a folder that held only the generated file is removed, not moved.
+    assert.ok(!fs.existsSync(path.join(root, 'android', 'app', 'src', 'main', 'java', 'io')), 'io/flutter tree must be pruned');
+    assert.ok(
+      !fs.existsSync(path.join(root, 'android', 'app', 'src', 'main', 'java', 'dev', 'ahmed', 'renamed', 'GeneratedPluginRegistrant.java')),
+      'the registrant must never be moved into the new package'
+    );
+    assert.ok(result.warnings.some(w => w.includes('GeneratedPluginRegistrant.java')));
+  });
 }
 
 asyncChecks()
