@@ -892,6 +892,24 @@ class AirFlutterWebview {
                 case 'signingKeyFailed':
                     this.handleSigningKeyFailed(message.message);
                     break;
+                case 'signingKeyInspectPath':
+                    this.handleSigningKeyInspectPath(message);
+                    break;
+                case 'signingKeyInspected':
+                    this.handleSigningKeyInspected(message.result);
+                    break;
+                case 'signingKeyInspectFailed':
+                    this.handleSigningKeyInspectFailed(message);
+                    break;
+                case 'signingKeytoolStatus':
+                    this.handleSigningKeytoolStatus(message);
+                    break;
+                case 'signingKeyFileStatus':
+                    this.handleSigningKeyFileStatus(message);
+                    break;
+                case 'signingKeyBase64Copied':
+                    this.handleSigningKeyBase64Copied(message);
+                    break;
                 case 'openFlavorsModal':
                     this.openFlavorsModal(message.projectPath);
                     break;
