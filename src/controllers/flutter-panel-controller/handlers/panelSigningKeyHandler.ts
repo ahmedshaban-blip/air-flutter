@@ -77,6 +77,38 @@ export class PanelSigningKeyHandler {
     }
   }
 
+  /** Lets the user pick a keystore to inspect instead of typing its path. */
+  public async selectSigningKeyFile(): Promise<void> {
+    const files = await vscode.window.showOpenDialog({
+      canSelectMany: false,
+      canSelectFiles: true,
+      canSelectFolders: false,
+      openLabel: 'Select Keystore',
+      filters: { Keystore: ['jks', 'keystore', 'p12', 'pfx'] }
+    })
+    if (files?.[0]) {
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'signingKeyInspectPath',
+        path: files[0].fsPath
+      })
+    }
+  }
+
+  /**
+   * Reads an existing keystore. The password goes to keytool through the
+   * environment, and the error message carries keytool's own reason, never the
+   * password.
+   */
+  public async inspectSigningKey(keyPath: string, storePassword: string): Promise<void> {
+    try {
+      const inspection = await SigningKeyGenerator.inspect({ keyPath, storePassword })
+      this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyInspected', result: inspection })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyInspectFailed', message })
+    }
+  }
+
   public async createSigningKey(options: SigningKeyOptions): Promise<void> {
     try {
       this.ctx.postStatus('🔐 Creating Android signing key…', 'info')
