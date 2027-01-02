@@ -224,5 +224,8 @@ setTimeout(() => {
     assert.ok(/left untouched/.test(steps), steps);
   });
 
+  // Leave the modal clean: the recall block arms its own auto-clear timer.
+  app.resetSigningKeyResult();
+
   console.log(`\n${checks} checks passed.`);
 }, 0);

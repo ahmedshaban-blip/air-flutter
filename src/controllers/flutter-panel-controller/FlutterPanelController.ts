@@ -543,6 +543,15 @@ export class FlutterPanelController extends ADBBaseController {
             case 'createSigningKey':
               await this.createSigningKey(message as unknown as SigningKeyOptions);
               break;
+            case 'checkSigningKeytool':
+              await this.checkSigningKeytool();
+              break;
+            case 'checkSigningKeyFile':
+              await this.checkSigningKeyFile(String((message as unknown as Record<string, unknown>).projectPath ?? ''), String((message as unknown as Record<string, unknown>).fileName ?? ''));
+              break;
+            case 'copySigningKeyBase64':
+              await this.copySigningKeyBase64(String((message as unknown as Record<string, unknown>).keyPath ?? ''));
+              break;
             case 'openFlavorsModal':
               await this.openFlavorsModal();
               break;
@@ -2084,6 +2093,18 @@ export class FlutterPanelController extends ADBBaseController {
 
   private async createSigningKey(options: SigningKeyOptions) {
     return this.signingKeyHandler.createSigningKey(options);
+  }
+
+  private async checkSigningKeytool() {
+    return this.signingKeyHandler.checkSigningKeytool();
+  }
+
+  private async checkSigningKeyFile(projectPath: string, fileName: string) {
+    return this.signingKeyHandler.checkSigningKeyFile(projectPath, fileName);
+  }
+
+  private async copySigningKeyBase64(keyPath: string) {
+    return this.signingKeyHandler.copySigningKeyBase64(keyPath);
   }
 
   // --- Agent Scaffold Handler Delegations ---

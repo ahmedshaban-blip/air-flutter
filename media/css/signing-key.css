@@ -358,3 +358,111 @@
     border-color: var(--well-ink);
     background: rgba(220, 231, 234, 0.08);
 }
+
+/* --- Field-level errors, readiness badge and status list ------------------ */
+
+.signing-key-modal-card .field-error {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--warn);
+}
+
+.signing-key-modal-card .field-error[hidden] {
+    display: none;
+}
+
+.signing-key-modal-card [aria-invalid="true"] {
+    border-color: var(--warn);
+}
+
+.signing-key-section-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.signing-key-keytool-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--well);
+    color: var(--well-ink);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.signing-key-keytool-badge.is-ready i {
+    color: var(--ok);
+}
+
+.signing-key-keytool-badge.is-missing {
+    border-color: var(--warn);
+    color: var(--warn);
+}
+
+.signing-key-status-list {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.signing-key-status {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-soft);
+}
+
+.signing-key-status strong {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.signing-key-status.is-ok strong::before {
+    content: "✓ ";
+    color: var(--ok);
+}
+
+.signing-key-status.is-warn strong::before {
+    content: "! ";
+    color: var(--warn);
+}
+
+.signing-key-status.is-fail strong::before {
+    content: "✕ ";
+    color: var(--warn);
+}
+
+.signing-key-password-recall dd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.signing-key-copy {
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    padding: 2px 6px;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.signing-key-copy:hover,
+.signing-key-copy:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+}

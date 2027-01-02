@@ -42,11 +42,27 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         });
         document.getElementById('clearSigningPasswordsBtn')?.addEventListener('click', () => {
             this.clearSigningPasswords();
+            this.wipeSigningPasswordEchoes();
             this.signingKeyPasswordsPending = false;
             this.pendingSigningKey = undefined;
             document.getElementById('signingKeyPasswordRecall').hidden = true;
             this.showToast('Passwords cleared. They are only in android/key.properties now.', 'success');
         });
+        ['signingKeyProjectPath', 'signingKeyFileName', 'signingKeyAlias', 'signingKeyFullName', 'signingStorePassword',
+            'signingStorePasswordConfirm', 'signingAliasPassword', 'signingAliasPasswordConfirm', 'signingCountry', 'signingValidityDays'
+        ].forEach(id => {
+            const input = document.getElementById(id);
+            if (!input) return;
+            input.addEventListener('blur', () => this.renderSigningKeyFieldError(id));
+            input.addEventListener('input', () => {
+                this.renderSigningKeyFieldError(id);
+                if (id === 'signingKeyFileName' || id === 'signingKeyProjectPath') this.scheduleSigningKeyFileCheck();
+            });
+        });
+        document.getElementById('generateSigningPasswordBtn')?.addEventListener('click', () => this.generateSigningKeyPassword());
+        document.getElementById('copySigningStorePasswordBtn')?.addEventListener('click', () => this.copySigningPassword('store'));
+        document.getElementById('copySigningKeyPasswordBtn')?.addEventListener('click', () => this.copySigningPassword('key'));
+        document.getElementById('copySigningKeyBase64Btn')?.addEventListener('click', () => this.copySigningKeyBase64());
         document.getElementById('copySigningGuideBtn')?.addEventListener('click', async () => {
             if (!this.signingKeyGuide) return;
             await this.copySigningText(this.signingKeyGuide, 'Complete signing guide copied');
@@ -62,6 +78,8 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         const projectInput = document.getElementById('signingKeyProjectPath');
         if (projectInput && defaultPath) projectInput.value = defaultPath;
         document.getElementById('signingKeyFullName')?.focus();
+        this.sendMessage('checkSigningKeytool', {});
+        if (projectInput?.value) this.scheduleSigningKeyFileCheck();
     }
 
     submitSigningKey() {
@@ -74,34 +92,8 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         const validityDays = Number(inputValue('signingValidityDays') || 10000);
         const keySize = Number(inputValue('signingKeySize') || 2048);
 
-        const required = [
-            ['signingKeyProjectPath', 'Select a Flutter project'],
-            ['signingKeyFileName', 'Enter a key file name'],
-            ['signingKeyAlias', 'Enter a key alias'],
-            ['signingKeyFullName', 'Enter the certificate owner name']
-        ];
-        for (const [id, message] of required) {
-            if (!inputValue(id)) {
-                this.showToast(message, 'error');
-                document.getElementById(id)?.focus();
-                return;
-            }
-        }
-        if (storePassword.length < 6) {
-            this.showToast('Keystore password must contain at least 6 characters', 'error');
-            document.getElementById('signingStorePassword')?.focus();
-            return;
-        }
-        if (storePassword !== storePasswordConfirm) {
-            this.showToast('Keystore passwords do not match', 'error');
-            return;
-        }
-        if (keyPassword.length < 6 || keyPassword !== keyPasswordConfirm) {
-            this.showToast('Key passwords must match and contain at least 6 characters', 'error');
-            return;
-        }
-        if (!Number.isInteger(validityDays) || validityDays < 1) {
-            this.showToast('Validity must be a positive whole number of days', 'error');
+        if (!this.validateSigningKeyForm()) {
+            this.showToast('Check the highlighted fields before creating the key', 'error');
             return;
         }
 
@@ -135,12 +127,14 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         document.getElementById('signingKeyResultView').hidden = false;
         document.getElementById('signingKeyModalFoot').hidden = true;
         document.getElementById('signingKeyResultPath').textContent = generatedKey.keyPath;
+        this.signingKeyPath = generatedKey.keyPath;
 
         // The guide and the steps are copied and pasted, so they never carry the
         // passwords: only the recall block below shows them.
         const keyProperties = `storePassword=<the password you entered>\nkeyPassword=<the password you entered>\nkeyAlias=${generatedKey.alias}\nstoreFile=${generatedKey.fileName}`;
         this.signingKeyGuide = this.buildSigningGuide(generatedKey, keyProperties);
         this.renderSigningSetupSummary(generatedKey);
+        this.renderSigningKeyStatusList(generatedKey);
         this.renderSigningPasswordRecall(options);
 
         const gitignore = generatedKey.gitignoreUpdated
@@ -196,6 +190,7 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         if (keyEcho) keyEcho.textContent = options.keyPassword;
         recall.hidden = false;
         this.signingKeyPasswordsPending = true;
+        this.armSigningPasswordClear();
     }
 
     buildSigningGuide(generatedKey, keyProperties) {
@@ -275,6 +270,7 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         this.signingKeyGuide = undefined;
         this.signingKeyPasswordsPending = false;
         this.clearSigningPasswords();
+        this.signingKeyPath = undefined;
     }
 
     async copySigningText(text, successMessage) {
@@ -286,10 +282,246 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         }
     }
 
+    /** Takes the passwords out of the DOM, not just out of the inputs. */
+    wipeSigningPasswordEchoes() {
+        ['signingKeyStorePasswordEcho', 'signingKeyAliasPasswordEcho'].forEach(id => {
+            const echo = document.getElementById(id);
+            if (echo) echo.textContent = '';
+        });
+    }
+
     clearSigningPasswords() {
+        this.disarmSigningPasswordClear();
         ['signingStorePassword', 'signingStorePasswordConfirm', 'signingAliasPassword', 'signingAliasPasswordConfirm'].forEach(id => {
             const input = document.getElementById(id);
             if (input) input.value = '';
         });
+    }
+
+    /** The message for one field, or '' when it is fine. Mirrors options.ts. */
+    signingKeyFieldError(id) {
+        const raw = document.getElementById(id)?.value ?? '';
+        const value = raw.trim();
+        const storePassword = document.getElementById('signingStorePassword')?.value || '';
+        const storeConfirm = document.getElementById('signingStorePasswordConfirm')?.value || '';
+        const useSamePassword = document.getElementById('signingUseSamePassword')?.checked ?? true;
+        switch (id) {
+            case 'signingKeyProjectPath':
+                return value ? '' : 'Select the Flutter project folder.';
+            case 'signingKeyFileName':
+                if (!value) return 'Enter a key file name.';
+                return /^[A-Za-z0-9._-]+(\.jks)?$/i.test(value)
+                    ? ''
+                    : 'Use letters, numbers, dots, underscores or hyphens only.';
+            case 'signingKeyAlias':
+                if (!value) return 'Enter a key alias.';
+                return value.length > 100 ? 'Keep the alias to 100 characters or fewer.' : '';
+            case 'signingKeyFullName':
+                return value ? '' : 'Enter the certificate owner name.';
+            case 'signingStorePassword':
+                return storePassword.length >= 6 ? '' : 'Use at least 6 characters.';
+            case 'signingStorePasswordConfirm':
+                if (!storeConfirm && !storePassword) return '';
+                return storeConfirm === storePassword ? '' : 'The two keystore passwords do not match.';
+            case 'signingAliasPassword':
+                if (useSamePassword) return '';
+                return (document.getElementById('signingAliasPassword')?.value || '').length >= 6
+                    ? ''
+                    : 'Use at least 6 characters.';
+            case 'signingAliasPasswordConfirm':
+                if (useSamePassword) return '';
+                return (document.getElementById('signingAliasPasswordConfirm')?.value || '') ===
+                    (document.getElementById('signingAliasPassword')?.value || '')
+                    ? ''
+                    : 'The two key passwords do not match.';
+            case 'signingCountry':
+                return !value || /^[A-Za-z]{2}$/.test(value) ? '' : 'Use the two-letter country code, e.g. EG or US.';
+            case 'signingValidityDays': {
+                const days = Number(value || '10000');
+                return Number.isInteger(days) && days >= 1 ? '' : 'Enter a whole number of days, 1 or more.';
+            }
+            default:
+                return '';
+        }
+    }
+
+    /** Shows or hides one field error, and links it to the input for screen readers. */
+    renderSigningKeyFieldError(id) {
+        const input = document.getElementById(id);
+        const error = document.getElementById(`${id}Error`);
+        if (!input || !error) return '';
+        const message = this.signingKeyFieldError(id);
+        error.textContent = message;
+        error.hidden = !message;
+        if (message) {
+            input.setAttribute('aria-invalid', 'true');
+            error.id = `${id}Error`;
+        } else {
+            input.removeAttribute('aria-invalid');
+        }
+        return message;
+    }
+
+    /** Validates every field, focuses the first bad one, and reports whether the form may be sent. */
+    validateSigningKeyForm() {
+        const ids = [
+            'signingKeyProjectPath', 'signingKeyFileName', 'signingKeyAlias', 'signingKeyFullName',
+            'signingStorePassword', 'signingStorePasswordConfirm', 'signingAliasPassword',
+            'signingAliasPasswordConfirm', 'signingCountry', 'signingValidityDays'
+        ];
+        let firstInvalid = '';
+        for (const id of ids) {
+            if (this.renderSigningKeyFieldError(id) && !firstInvalid) firstInvalid = id;
+        }
+        if (firstInvalid) document.getElementById(firstInvalid)?.focus();
+        return !firstInvalid;
+    }
+
+    /** A password from the webview's own crypto source, never the non-crypto generator. */
+    randomSigningPassword(length) {
+        const cryptoObject = window.crypto;
+        if (!cryptoObject || typeof cryptoObject.getRandomValues !== 'function') return '';
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
+        const bytes = new Uint8Array(length);
+        cryptoObject.getRandomValues(bytes);
+        let password = '';
+        for (let index = 0; index < length; index += 1) {
+            password += alphabet[bytes[index] % alphabet.length];
+        }
+        return password;
+    }
+
+    generateSigningKeyPassword() {
+        const password = this.randomSigningPassword(20);
+        if (!password) {
+            this.showToast('This panel cannot generate a secure password. Type one instead.', 'error');
+            return;
+        }
+        const fill = id => {
+            const input = document.getElementById(id);
+            if (input) input.value = password;
+        };
+        fill('signingStorePassword');
+        fill('signingStorePasswordConfirm');
+        if (!(document.getElementById('signingUseSamePassword')?.checked ?? true)) {
+            fill('signingAliasPassword');
+            fill('signingAliasPasswordConfirm');
+        }
+        ['signingStorePassword', 'signingStorePasswordConfirm', 'signingAliasPassword', 'signingAliasPasswordConfirm']
+            .forEach(id => this.renderSigningKeyFieldError(id));
+        this.showToast('Strong password generated. Save it before you create the key.', 'success');
+    }
+
+    copySigningPassword(which) {
+        const echo = document.getElementById(which === 'store' ? 'signingKeyStorePasswordEcho' : 'signingKeyAliasPasswordEcho');
+        const text = echo?.textContent || '';
+        if (!text) return;
+        this.copySigningText(text, which === 'store' ? 'Keystore password copied' : 'Key password copied');
+    }
+
+    copySigningKeyBase64() {
+        if (!this.signingKeyPath) return;
+        this.sendMessage('copySigningKeyBase64', { keyPath: this.signingKeyPath });
+    }
+
+    handleSigningKeyBase64Copied(message) {
+        this.showToast(message?.message || 'Base64 copied. Paste it into the KEYSTORE_BASE64 secret.', 'success');
+    }
+
+    /** Ready-with-path or missing, before the user fills anything in. */
+    handleSigningKeytoolStatus(status) {
+        const badge = document.getElementById('signingKeyKeytoolBadge');
+        if (!badge) return;
+        const available = Boolean(status && status.available);
+        badge.classList.toggle('is-ready', available);
+        badge.classList.toggle('is-missing', !available);
+        badge.replaceChildren();
+        const icon = document.createElement('i');
+        icon.className = available ? 'fas fa-circle-check' : 'fas fa-triangle-exclamation';
+        icon.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.textContent = available
+            ? `keytool ready${status && status.path ? ` · ${status.path}` : ''}`
+            : 'keytool was not found. Install JDK 17 or Android Studio, then reopen this panel.';
+        badge.append(icon, text);
+        badge.hidden = false;
+    }
+
+    /** Asks the host whether android/app already holds this file name. */
+    scheduleSigningKeyFileCheck() {
+        if (this.signingKeyFileCheckTimer) clearTimeout(this.signingKeyFileCheckTimer);
+        this.signingKeyFileCheckTimer = setTimeout(() => {
+            const projectPath = document.getElementById('signingKeyProjectPath')?.value?.trim() || '';
+            const fileName = document.getElementById('signingKeyFileName')?.value?.trim() || '';
+            if (!projectPath || !fileName) return;
+            this.sendMessage('checkSigningKeyFile', { projectPath, fileName });
+        }, 300);
+    }
+
+    handleSigningKeyFileStatus(status) {
+        const conflict = document.getElementById('signingKeyFileNameConflict');
+        if (!conflict) return;
+        const exists = Boolean(status && status.exists);
+        conflict.textContent = exists
+            ? `android/app/${status.fileName} already exists. Choose another name, or inspect the existing key.`
+            : '';
+        conflict.hidden = !exists;
+    }
+
+    /** Two minutes of on-screen passwords, then they are gone. */
+    armSigningPasswordClear() {
+        this.disarmSigningPasswordClear();
+        const delay = Number(this.signingPasswordClearMs ?? 120000);
+        if (!Number.isFinite(delay) || delay <= 0) return;
+        const handle = setTimeout(() => {
+            this.clearSigningPasswords();
+            this.wipeSigningPasswordEchoes();
+            this.signingKeyPasswordsPending = false;
+            this.pendingSigningKey = undefined;
+            const recall = document.getElementById('signingKeyPasswordRecall');
+            if (recall) recall.hidden = true;
+            this.showToast('Passwords cleared from the screen after two minutes. They are still in android/key.properties.', 'success');
+        }, delay);
+        // Node returns a handle that can be detached; a browser returns a number.
+        if (handle && typeof handle.unref === 'function') handle.unref();
+        this.signingPasswordClearTimer = handle;
+    }
+
+    disarmSigningPasswordClear() {
+        if (this.signingPasswordClearTimer) {
+            clearTimeout(this.signingPasswordClearTimer);
+            this.signingPasswordClearTimer = undefined;
+        }
+    }
+
+    /** Names the real state of key.properties, .gitignore and the Gradle step. */
+    renderSigningKeyStatusList(generatedKey) {
+        const list = document.getElementById('signingKeyStatusList');
+        if (!list) return;
+        const rows = [];
+        const push = (state, title, detail) => rows.push({ state, title, detail });
+
+        if (generatedKey.keyPropertiesStatus === 'created') push('ok', 'android/key.properties', 'Created with the four values Gradle reads.');
+        else if (generatedKey.keyPropertiesStatus === 'existed') push('warn', 'android/key.properties', 'Already existed, so it was left untouched. Check it points at this key.');
+        else if (generatedKey.keyPropertiesStatus === 'failed') push('fail', 'android/key.properties', 'Could not be written. Add it by hand from the guide.');
+
+        if (generatedKey.gitignoreStatus === 'updated') push('ok', '.gitignore', 'Updated to keep the key and key.properties out of Git.');
+        else if (generatedKey.gitignoreStatus === 'already-ignored') push('ok', '.gitignore', 'Already ignores both files.');
+        else if (generatedKey.gitignoreStatus === 'failed') push('fail', '.gitignore', 'Could not be updated. Add android/key.properties and the keystore by hand.');
+
+        if (generatedKey.gradleWiringStatus === 'wired') push('ok', 'android/app/build.gradle', 'Release signingConfig wired to key.properties.');
+        else if (generatedKey.gradleWiringStatus === 'skipped') push('warn', 'android/app/build.gradle', `Not wired: ${generatedKey.gradleWiringReason || 'the file already has its own signing setup'}.`);
+        else if (generatedKey.gradleWiringStatus === 'failed') push('fail', 'android/app/build.gradle', `Could not be updated: ${generatedKey.gradleWiringReason || 'unknown error'}.`);
+
+        list.replaceChildren(...rows.map(row => {
+            const item = document.createElement('li');
+            item.className = `signing-key-status is-${row.state}`;
+            const title = document.createElement('strong');
+            title.textContent = row.title;
+            const detail = document.createElement('span');
+            detail.textContent = row.detail;
+            item.append(title, detail);
+            return item;
+        }));
     }
 };
