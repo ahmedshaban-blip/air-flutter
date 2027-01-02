@@ -6,10 +6,41 @@ export interface SigningWiringResult {
   reason?: string
 }
 
+const PROPERTIES_IMPORT = 'import java.util.Properties'
+
+/**
+ * Puts `import java.util.Properties` above the script's first statement.
+ *
+ * Inside a Gradle Kotlin script, `java` in the body resolves to Gradle's
+ * JavaPluginExtension, not the package, so `java.util.Properties()` fails with
+ * "Unresolved reference 'util'". The import binds the plain name; an existing
+ * import is never duplicated, and nothing else in the file is reordered.
+ */
+export function addKtsImport(content: string): string {
+  if (/^[ \t]*import[ \t]+java\.util\.Properties[ \t]*$/m.test(content)) {
+    return content
+  }
+  const lines = content.split('\n')
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index].trim()
+    const leadingNoise =
+      line === '' ||
+      line.startsWith('//') ||
+      line.startsWith('/*') ||
+      line.startsWith('*') ||
+      line.startsWith('@file:')
+    if (!leadingNoise) break
+    index += 1
+  }
+  lines.splice(index, 0, PROPERTIES_IMPORT, '')
+  return lines.join('\n')
+}
+
 function loaderBlock(isKts: boolean): string {
   if (isKts) {
     return [
-      'val keystoreProperties = java.util.Properties()',
+      'val keystoreProperties = Properties()',
       'val keystorePropertiesFile = rootProject.file("key.properties")',
       'if (keystorePropertiesFile.exists()) {',
       '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }',
@@ -131,13 +162,18 @@ export function wireReleaseSigning(content: string, isKts: boolean): SigningWiri
     return { content, modified: false, reason: owned }
   }
 
-  let next = content
+  // The Kotlin DSL needs the import before anything else runs; adding it first
+  // shifts every index, so the android block is re-read below.
+  let next = isKts ? addKtsImport(content) : content
 
-  if (!/keystoreProperties/.test(masked)) {
-    const androidLineStart = content.lastIndexOf('\n', android.openIndex) + 1
-    const before = content.slice(0, androidLineStart)
-    const after = content.slice(androidLineStart)
-    next = `${before}${loaderBlock(isKts)}\n${after}`
+  const androidAfterImport = findKeywordBlock(maskGradleNoise(next), 'android')
+  if (!androidAfterImport) {
+    return { content, modified: false, reason: 'the android { } block could not be re-read after the edit' }
+  }
+
+  if (!/keystoreProperties/.test(maskGradleNoise(next))) {
+    const androidLineStart = next.lastIndexOf('\n', androidAfterImport.openIndex) + 1
+    next = `${next.slice(0, androidLineStart)}${loaderBlock(isKts)}\n${next.slice(androidLineStart)}`
   }
 
   const refreshed = maskGradleNoise(next)

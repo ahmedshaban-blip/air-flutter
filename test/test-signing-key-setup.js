@@ -232,6 +232,38 @@ const baseOptions = projectPath => ({
     assert.ok(signingWiringLanded(edit.content));
   });
 
+  check('the Kotlin DSL imports java.util.Properties once and uses the plain name', () => {
+    const edit = wireReleaseSigning(KTS_GRADLE, true);
+    const imports = (edit.content.match(/^\s*import java\.util\.Properties\s*$/gm) || []).length;
+    assert.strictEqual(imports, 1, `expected exactly one import, found ${imports}`);
+    assert.ok(edit.content.startsWith('import java.util.Properties\n'), 'the import must sit above the first block');
+    assert.ok(/^val keystoreProperties = Properties\(\)$/m.test(edit.content), 'the loader must use Properties()');
+    assert.ok(!/java\.util\.Properties\(\)/.test(edit.content), 'java.util.Properties() fails inside a Gradle Kotlin script');
+    // The rest of the script keeps its own shape.
+    assert.ok(edit.content.includes('implementation("androidx.core:core-ktx:1.13.1")'));
+  });
+
+  check('an existing java.util.Properties import is never duplicated', () => {
+    const withImport = `import java.util.Properties\nimport java.io.File\n\n${KTS_GRADLE}`;
+    const edit = wireReleaseSigning(withImport, true);
+    const imports = (edit.content.match(/^\s*import java\.util\.Properties\s*$/gm) || []).length;
+    assert.strictEqual(imports, 1, `expected exactly one import, found ${imports}`);
+    assert.ok(edit.content.startsWith('import java.util.Properties\nimport java.io.File\n'), 'existing imports must keep their order');
+  });
+
+  check('the import goes above plugins { } when the script opens with one', () => {
+    const withPlugins = `plugins {\n    id("com.android.application")\n}\n\n${KTS_GRADLE}`;
+    const edit = wireReleaseSigning(withPlugins, true);
+    assert.ok(edit.content.startsWith('import java.util.Properties\n\nplugins {'), edit.content.slice(0, 60));
+    assert.strictEqual((edit.content.match(/^\s*import java\.util\.Properties\s*$/gm) || []).length, 1);
+  });
+
+  check('Groovy needs no import and keeps its own loader', () => {
+    const edit = wireReleaseSigning(GROOVY_GRADLE, false);
+    assert.ok(!/import java\.util\.Properties/.test(edit.content), 'Groovy resolves java.util on its own');
+    assert.ok(/def keystoreProperties = new java\.util\.Properties\(\)/.test(edit.content));
+  });
+
   check('the Kotlin DSL only reads key.properties when the file exists', () => {
     const edit = wireReleaseSigning(KTS_GRADLE, true);
     const region = signingConfigsRegion(edit.content);
