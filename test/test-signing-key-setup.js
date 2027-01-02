@@ -279,11 +279,14 @@ const baseOptions = projectPath => ({
       assert.ok(/key\.properties/.test(gradleText));
     });
 
-    check('the Gradle file is backed up before it is rewritten', () => {
-      const backup = path.join(wired, 'android', 'app', 'build.gradle.bak');
-      assert.ok(fs.existsSync(backup), 'no build.gradle.bak was written');
+    check('the Gradle file is backed up outside the project before it is rewritten', () => {
+      const backup = wiredResult.gradleBackupPath;
+      assert.ok(backup, 'no backup path was reported');
+      assert.ok(path.isAbsolute(backup), `the backup must live outside the project: ${backup}`);
+      assert.ok(fs.existsSync(backup), `the backup file is missing: ${backup}`);
       assert.strictEqual(fs.readFileSync(backup, 'utf8'), GROOVY_GRADLE);
-      assert.strictEqual(wiredResult.gradleBackupPath, backup);
+      // A .bak next to build.gradle would sit untracked in the project forever.
+      assert.ok(!fs.existsSync(path.join(wired, 'android', 'app', 'build.gradle.bak')));
     });
 
     const ownSetup = createProject('build.gradle', OWN_SIGNING_CONFIGS);
@@ -318,10 +321,11 @@ const baseOptions = projectPath => ({
       );
     });
 
-    check('the backup and key.properties are ignored by Git', () => {
+    check('the key.properties and the keystore are ignored by Git', () => {
       const gitignore = fs.readFileSync(path.join(wired, '.gitignore'), 'utf8');
       assert.ok(gitignore.includes('android/key.properties'));
-      assert.ok(gitignore.includes('android/app/build.gradle.bak'));
+      assert.ok(gitignore.includes('android/app/upload-keystore.jks'));
+      assert.ok(!gitignore.includes('.bak'), 'no .bak file is produced any more, so it must not be listed');
     });
   }
 

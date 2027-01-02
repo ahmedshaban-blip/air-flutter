@@ -1,14 +1,18 @@
-import { execFile } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import { resolveAppGradleFile } from '../gradle-script'
-import { signingWiringLanded, wireReleaseSigning } from './gradleSigning'
+import { inspectKeystore, InspectKeystoreInput, KeystoreInspection } from './inspect'
+import { resolveKeytoolPath, runKeytool } from './keytool'
 import { createDistinguishedName, validate } from './options'
 import { writeSigningSetup } from './signingSetup'
 import { SigningKeyOptions, SigningKeyResult } from './types'
+import { wireGradleSigning } from './wire'
 
-export type { SigningKeyOptions, SigningKeyResult } from './types'
+export type { KeystoreAliasInfo, KeystoreInspection, InspectKeystoreInput } from './inspect'
+export { inspectKeystore, parseKeytoolListOutput } from './inspect'
+export { keytoolBinaryName, resolveKeytoolPath } from './keytool'
+export type { SigningKeyOptions, SigningKeyResult, SigningKeyStoreType } from './types'
 export { keyPropertiesContent, writeSigningSetup } from './signingSetup'
+export { signingBackupDirectory } from './wire'
 
 export class SigningKeyGenerator {
   public static async generate(options: SigningKeyOptions): Promise<SigningKeyResult> {
@@ -17,10 +21,12 @@ export class SigningKeyGenerator {
     const keyPath = path.join(appDir, signingOptions.fileName)
 
     if (fs.existsSync(keyPath)) {
-      throw new Error(`A signing key named "${signingOptions.fileName}" already exists in android/app. Choose another file name.`)
+      throw new Error(
+        `A signing key named "${signingOptions.fileName}" already exists in android/app. Choose another file name, or inspect the existing key instead.`
+      )
     }
 
-    const keytoolPath = this.resolveKeytoolPath()
+    const keytoolPath = resolveKeytoolPath()
     const temporaryPath = path.join(
       appDir,
       `.${signingOptions.fileName}.${process.pid}-${Date.now().toString(36)}.tmp`
@@ -29,7 +35,7 @@ export class SigningKeyGenerator {
       '-genkeypair',
       '-v',
       '-keystore', temporaryPath,
-      '-storetype', 'JKS',
+      '-storetype', signingOptions.storeType,
       '-keyalg', 'RSA',
       '-keysize', String(signingOptions.keySize),
       '-validity', String(signingOptions.validityDays),
@@ -41,10 +47,10 @@ export class SigningKeyGenerator {
     ]
 
     try {
-      await this.runKeytool(keytoolPath, keytoolArgs, signingOptions.storePassword, signingOptions.keyPassword)
       // keytool writes to a private temporary name, so a failed run can never
-      // delete a keystore that a concurrent run has just produced.
-      await fs.promises.rename(temporaryPath, keyPath)
+      // touch a keystore that a concurrent run has just produced.
+      await runKeytool(keytoolPath, keytoolArgs, signingOptions.storePassword, signingOptions.keyPassword)
+      await this.finalizeKeystore(temporaryPath, keyPath)
     } catch (error) {
       await this.discard(temporaryPath)
       throw error
@@ -61,6 +67,9 @@ export class SigningKeyGenerator {
       warnings: []
     }
 
+    // The key exists now, so each follow-up step is reported on its own: a
+    // failure in one must not blame the other, and the user has to know
+    // exactly what is still missing.
     try {
       const setup = await writeSigningSetup({
         projectPath: signingOptions.projectPath,
@@ -73,57 +82,60 @@ export class SigningKeyGenerator {
       result.keyPropertiesRelativePath = setup.keyPropertiesRelativePath
       result.keyPropertiesWritten = setup.keyPropertiesWritten
       result.keyPropertiesExisted = setup.keyPropertiesExisted
+      result.keyPropertiesStatus = setup.keyPropertiesWritten ? 'created' : 'existed'
       result.gitignorePath = setup.gitignorePath
       result.gitignoreUpdated = setup.gitignoreUpdated
+      result.gitignoreStatus = setup.gitignoreUpdated ? 'updated' : 'already-ignored'
       result.warnings.push(...setup.warnings)
-      const wiring = await this.wireGradleSigning(signingOptions.projectPath)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      result.keyPropertiesStatus = 'failed'
+      result.warnings.push(
+        `The key was created, but android/key.properties and .gitignore could not be updated (${message}). Add both by hand from the guide.`
+      )
+    }
+
+    try {
+      const wiring = await wireGradleSigning(signingOptions.projectPath)
+      result.gradleWiringStatus = wiring.status
+      result.gradleWiringReason = wiring.reason
       result.gradleWiringModified = wiring.modified
       result.gradleBackupPath = wiring.backupPath
       result.warnings.push(...wiring.warnings)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      result.gradleWiringStatus = 'failed'
+      result.gradleWiringReason = message
       result.warnings.push(
-        `The key was created, but android/key.properties and .gitignore could not be updated (${message}). Add both by hand from the guide.`
+        `The key was created and android/key.properties is in place, but android/app/build.gradle(.kts) could not be updated (${message}). Wire the release signingConfig by hand from the guide.`
       )
     }
 
     return result
   }
 
+  /** Reads an existing keystore: aliases, algorithm, validity and fingerprints. */
+  public static inspect(input: InspectKeystoreInput): Promise<KeystoreInspection> {
+    return inspectKeystore(input)
+  }
+
   /**
-   * Adds the signingConfigs block that reads android/key.properties, after
-   * keeping a copy of the file it changes.
+   * Moves the finished keystore into place without ever replacing one that a
+   * concurrent run (or the user) put there in the meantime: rename() would
+   * silently overwrite it, an exclusive copy refuses.
    */
-  private static async wireGradleSigning(
-    projectPath: string
-  ): Promise<{ modified: boolean; backupPath?: string; warnings: string[] }> {
-    const gradle = resolveAppGradleFile(projectPath)
-    if (!gradle) {
-      return { modified: false, warnings: ['No android/app/build.gradle was found, so the release signingConfig was not wired.'] }
-    }
-
-    const original = await fs.promises.readFile(gradle.gradlePath, 'utf8')
-    const edit = wireReleaseSigning(original, gradle.isKts)
-    if (!edit.modified) {
-      return {
-        modified: false,
-        warnings: [`The release signingConfig was not wired: ${edit.reason}. Nothing in the Gradle file was changed.`]
+  private static async finalizeKeystore(temporaryPath: string, keyPath: string): Promise<void> {
+    try {
+      await fs.promises.copyFile(temporaryPath, keyPath, fs.constants.COPYFILE_EXCL)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new Error(
+          `A signing key named "${path.basename(keyPath)}" appeared in android/app while this one was being created. Nothing was overwritten. Choose another file name.`
+        )
       }
+      throw error
     }
-
-    const backupPath = `${gradle.gradlePath}.bak`
-    if (!fs.existsSync(backupPath)) {
-      await fs.promises.writeFile(backupPath, original, 'utf8')
-    }
-    await fs.promises.writeFile(gradle.gradlePath, edit.content, 'utf8')
-
-    const written = await fs.promises.readFile(gradle.gradlePath, 'utf8')
-    if (!signingWiringLanded(written)) {
-      await fs.promises.writeFile(gradle.gradlePath, original, 'utf8')
-      return { modified: false, warnings: ['The signingConfigs block did not land inside android { }, so the Gradle file was restored.'] }
-    }
-
-    return { modified: true, backupPath, warnings: [] }
+    await this.discard(temporaryPath)
   }
 
   private static async discard(temporaryPath: string): Promise<void> {
@@ -132,50 +144,5 @@ export class SigningKeyGenerator {
     } catch {
       // Nothing to clean up: keytool never created the temporary keystore.
     }
-  }
-
-  private static resolveKeytoolPath(): string {
-    const javaHome = process.env.JAVA_HOME
-    if (javaHome) {
-      const executable = process.platform === 'win32' ? 'keytool.exe' : 'keytool'
-      const candidate = path.join(javaHome, 'bin', executable)
-      if (fs.existsSync(candidate)) {
-        return candidate
-      }
-    }
-    return process.platform === 'win32' ? 'keytool.exe' : 'keytool'
-  }
-
-  private static runKeytool(
-    executable: string,
-    args: string[],
-    storePassword: string,
-    keyPassword: string
-  ): Promise<void> {
-    return new Promise((resolve, reject) => {
-      execFile(executable, args, {
-        windowsHide: true,
-        timeout: 60000,
-        maxBuffer: 1024 * 1024,
-        env: {
-          ...process.env,
-          AIR_FLUTTER_STORE_PASSWORD: storePassword,
-          AIR_FLUTTER_KEY_PASSWORD: keyPassword
-        }
-      }, (error, _stdout, stderr) => {
-        if (!error) {
-          resolve()
-          return
-        }
-
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          reject(new Error('Java keytool was not found. Install JDK 17 or set JAVA_HOME, then try again.'))
-          return
-        }
-
-        const detail = stderr.trim().split(/\r?\n/).filter(Boolean).pop()
-        reject(new Error(detail ? `keytool failed: ${detail}` : `keytool failed: ${error.message}`))
-      })
-    })
   }
 }

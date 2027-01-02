@@ -39,7 +39,7 @@ export class PanelSigningKeyHandler {
           ? `android/key.properties written${generatedKey.gitignoreUpdated ? ' and added to .gitignore' : ''}`
           : 'android/key.properties already existed and was left untouched',
         generatedKey.gradleWiringModified
-          ? `release signingConfig wired${generatedKey.gradleBackupPath ? ' (previous Gradle file kept as a .bak)' : ''}`
+          ? `release signingConfig wired${generatedKey.gradleBackupPath ? ` (previous Gradle file kept at ${generatedKey.gradleBackupPath})` : ''}`
           : undefined
       ].filter(Boolean).join('; ')
       this.ctx.postStatus(`✅ Signing key created at ${generatedKey.relativeKeyPath}; ${setup}.`, 'success')

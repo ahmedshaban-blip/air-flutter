@@ -174,7 +174,7 @@ function javaBinaryName(): string {
 }
 
 /** Android Studio ships the JDK the Android toolchain falls back to. */
-function androidStudioJbrCandidates(): string[] {
+export function androidStudioJbrCandidates(): string[] {
   if (process.platform === 'win32') {
     const localAppData = process.env.LOCALAPPDATA
     const candidates = [

@@ -1,6 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { SigningKeyOptions, ValidatedSigningKeyOptions } from './types'
+import { SigningKeyOptions, SigningKeyStoreType, ValidatedSigningKeyOptions } from './types'
 
 const LINE_BREAK = /[\r\n]/
 
@@ -53,6 +53,12 @@ export function validate(options: SigningKeyOptions): ValidatedSigningKeyOptions
     throw new Error('Validity period must be a positive whole number of days.')
   }
 
+  const requestedStoreType = (options.storeType ?? 'PKCS12').toString().trim().toUpperCase()
+  if (requestedStoreType !== 'PKCS12' && requestedStoreType !== 'JKS') {
+    throw new Error('Keystore format must be PKCS12 or JKS.')
+  }
+  const storeType = requestedStoreType as SigningKeyStoreType
+
   const keySize = options.keySize ?? 2048
   if (keySize !== 2048 && keySize !== 4096) {
     throw new Error('RSA key size must be 2048 or 4096 bits.')
@@ -71,7 +77,8 @@ export function validate(options: SigningKeyOptions): ValidatedSigningKeyOptions
     state: options.state?.trim() || '',
     countryCode,
     validityDays,
-    keySize
+    keySize,
+    storeType
   }
 }
 
