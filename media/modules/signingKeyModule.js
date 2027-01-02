@@ -63,6 +63,16 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
         document.getElementById('copySigningStorePasswordBtn')?.addEventListener('click', () => this.copySigningPassword('store'));
         document.getElementById('copySigningKeyPasswordBtn')?.addEventListener('click', () => this.copySigningPassword('key'));
         document.getElementById('copySigningKeyBase64Btn')?.addEventListener('click', () => this.copySigningKeyBase64());
+        document.getElementById('showSigningCreateBtn')?.addEventListener('click', () => this.showSigningCreateView());
+        document.getElementById('showSigningInspectBtn')?.addEventListener('click', () => this.showSigningInspectView());
+        document.getElementById('browseSigningInspectPathBtn')?.addEventListener('click', () => this.sendMessage('selectSigningKeyFile', {}));
+        document.getElementById('inspectSigningKeyBtn')?.addEventListener('click', () => this.submitSigningInspect());
+        ['signingInspectPath', 'signingInspectPassword'].forEach(id => {
+            const input = document.getElementById(id);
+            if (!input) return;
+            input.addEventListener('blur', () => this.renderSigningInspectFieldError(id));
+            input.addEventListener('input', () => this.renderSigningInspectFieldError(id));
+        });
         document.getElementById('copySigningGuideBtn')?.addEventListener('click', async () => {
             if (!this.signingKeyGuide) return;
             await this.copySigningText(this.signingKeyGuide, 'Complete signing guide copied');
@@ -110,7 +120,8 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
             state: inputValue('signingState'),
             countryCode: inputValue('signingCountry'),
             validityDays,
-            keySize
+            keySize,
+            storeType: inputValue('signingKeyStoreType') || 'PKCS12'
         };
 
         const button = document.getElementById('createSigningKeyBtn');
@@ -523,5 +534,159 @@ window.AirFlutterSigningKeyModule = class AirFlutterSigningKeyModule {
             item.append(title, detail);
             return item;
         }));
+    }
+
+    /** Switches the studio to the read-only keystore inspector. */
+    showSigningInspectView() {
+        const create = document.getElementById('signingKeyFormView');
+        const inspect = document.getElementById('signingKeyInspectView');
+        if (create) create.hidden = true;
+        if (inspect) inspect.hidden = false;
+        document.getElementById('showSigningCreateBtn')?.classList.remove('is-active');
+        document.getElementById('showSigningCreateBtn')?.setAttribute('aria-pressed', 'false');
+        document.getElementById('showSigningInspectBtn')?.classList.add('is-active');
+        document.getElementById('showSigningInspectBtn')?.setAttribute('aria-pressed', 'true');
+        document.getElementById('createSigningKeyBtn').hidden = true;
+        document.getElementById('signingInspectPath')?.focus();
+    }
+
+    showSigningCreateView() {
+        const create = document.getElementById('signingKeyFormView');
+        const inspect = document.getElementById('signingKeyInspectView');
+        if (create) create.hidden = false;
+        if (inspect) inspect.hidden = true;
+        document.getElementById('showSigningInspectBtn')?.classList.remove('is-active');
+        document.getElementById('showSigningInspectBtn')?.setAttribute('aria-pressed', 'false');
+        document.getElementById('showSigningCreateBtn')?.classList.add('is-active');
+        document.getElementById('showSigningCreateBtn')?.setAttribute('aria-pressed', 'true');
+        document.getElementById('createSigningKeyBtn').hidden = false;
+    }
+
+    signingInspectFieldError(id) {
+        const value = document.getElementById(id)?.value?.trim() || '';
+        if (id === 'signingInspectPath') return value ? '' : 'Choose the keystore file to read.';
+        if (id === 'signingInspectPassword') return value ? '' : 'Enter the keystore password.';
+        return '';
+    }
+
+    renderSigningInspectFieldError(id) {
+        const input = document.getElementById(id);
+        const error = document.getElementById(`${id}Error`);
+        if (!input || !error) return '';
+        const message = this.signingInspectFieldError(id);
+        error.textContent = message;
+        error.hidden = !message;
+        if (message) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+        return message;
+    }
+
+    submitSigningInspect() {
+        const ids = ['signingInspectPath', 'signingInspectPassword'];
+        let firstInvalid = '';
+        for (const id of ids) {
+            if (this.renderSigningInspectFieldError(id) && !firstInvalid) firstInvalid = id;
+        }
+        if (firstInvalid) {
+            document.getElementById(firstInvalid)?.focus();
+            return;
+        }
+        const button = document.getElementById('inspectSigningKeyBtn');
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Reading key…';
+        this.sendMessage('inspectSigningKey', {
+            keyPath: document.getElementById('signingInspectPath').value.trim(),
+            storePassword: document.getElementById('signingInspectPassword').value
+        });
+    }
+
+    handleSigningKeyInspectPath(message) {
+        const input = document.getElementById('signingInspectPath');
+        if (input && message && message.path) input.value = message.path;
+        this.renderSigningInspectFieldError('signingInspectPath');
+    }
+
+    resetSigningInspectButton() {
+        const button = document.getElementById('inspectSigningKeyBtn');
+        if (!button) return;
+        button.disabled = false;
+        button.innerHTML = '<i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect key';
+    }
+
+    /** Alias, algorithm, validity and both fingerprints, each with its own copy action. */
+    handleSigningKeyInspected(inspection) {
+        this.resetSigningInspectButton();
+        const result = document.getElementById('signingInspectResult');
+        const summary = document.getElementById('signingInspectSummary');
+        const list = document.getElementById('signingInspectAliases');
+        if (!result || !summary || !list) return;
+        const aliases = Array.isArray(inspection?.aliases) ? inspection.aliases : [];
+        summary.textContent = `${inspection?.storeType || 'Keystore'} · ${aliases.length} ${aliases.length === 1 ? 'entry' : 'entries'}`;
+        list.replaceChildren(...aliases.map(alias => this.createSigningInspectEntry(alias)));
+        result.hidden = false;
+        if (aliases.length === 0) {
+            this.showToast('The keystore was read but has no entries.', 'error');
+        }
+    }
+
+    handleSigningKeyInspectFailed(message) {
+        this.resetSigningInspectButton();
+        const text = message?.message || 'The keystore could not be read.';
+        const passwordError = document.getElementById('signingInspectPasswordError');
+        if (passwordError) {
+            passwordError.textContent = text;
+            passwordError.hidden = false;
+        }
+        document.getElementById('signingInspectPassword')?.setAttribute('aria-invalid', 'true');
+        this.showToast(text, 'error');
+    }
+
+    createSigningInspectEntry(alias) {
+        const item = document.createElement('li');
+        item.className = 'signing-key-inspect-alias';
+
+        const heading = document.createElement('strong');
+        heading.textContent = alias.alias;
+        item.append(heading);
+
+        const facts = [
+            ['Key algorithm', alias.keyAlgorithm],
+            ['Valid from', alias.validFrom],
+            ['Valid until', alias.validUntil]
+        ].filter(([, value]) => Boolean(value));
+        for (const [label, value] of facts) {
+            const row = document.createElement('p');
+            row.className = 'signing-key-inspect-fact';
+            const name = document.createElement('span');
+            name.textContent = `${label}: `;
+            const detail = document.createElement('span');
+            detail.textContent = value;
+            row.append(name, detail);
+            item.append(row);
+        }
+
+        for (const [label, value, id] of [['SHA-1', alias.sha1, 'sha1'], ['SHA-256', alias.sha256, 'sha256']]) {
+            if (!value) continue;
+            const row = document.createElement('p');
+            row.className = 'signing-key-inspect-fact is-fingerprint';
+            const name = document.createElement('span');
+            name.textContent = `${label}: `;
+            const code = document.createElement('code');
+            code.textContent = value;
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'signing-key-copy';
+            copy.setAttribute('aria-label', `Copy the ${label} fingerprint for ${alias.alias}`);
+            copy.dataset.signingFingerprint = `${id}:${alias.alias}`;
+            const icon = document.createElement('i');
+            icon.className = 'fas fa-copy';
+            icon.setAttribute('aria-hidden', 'true');
+            copy.append(icon);
+            copy.addEventListener('click', () => this.copySigningText(value, `${label} fingerprint copied`));
+            row.append(name, code, copy);
+            item.append(row);
+        }
+
+        return item;
     }
 };

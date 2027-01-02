@@ -22,6 +22,39 @@ export function getSigningKeyModalHtml(): string {
 
                         <div class="signing-key-keytool-badge" id="signingKeyKeytoolBadge" role="status" hidden></div>
 
+                        <div class="signing-key-view-switch" role="group" aria-label="Signing key studio view">
+                            <button class="signing-key-text-action is-active" id="showSigningCreateBtn" type="button" aria-pressed="true"><i class="fas fa-key" aria-hidden="true"></i> Create a key</button>
+                            <button class="signing-key-text-action" id="showSigningInspectBtn" type="button" aria-pressed="false"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect an existing keystore</button>
+                        </div>
+
+                        <div id="signingKeyInspectView" hidden>
+                            <section class="signing-key-section" aria-labelledby="signingInspectHeading">
+                                <div class="signing-key-section-head">
+                                    <h3 id="signingInspectHeading">Inspect an existing keystore</h3>
+                                    <span>Read only, nothing is changed</span>
+                                </div>
+                                <div class="modal-field">
+                                    <label for="signingInspectPath">Keystore File</label>
+                                    <div class="path-picker-row">
+                                        <input type="text" id="signingInspectPath" placeholder="android/app/upload-keystore.jks" autocomplete="off" aria-describedby="signingInspectPathError" />
+                                        <button class="btn btn-quiet" id="browseSigningInspectPathBtn" type="button" aria-label="Choose a keystore file"><i class="fas fa-folder-open" aria-hidden="true"></i> Browse</button>
+                                    </div>
+                                    <span class="field-error" id="signingInspectPathError" role="alert" hidden></span>
+                                </div>
+                                <div class="modal-field">
+                                    <label for="signingInspectPassword">Keystore Password</label>
+                                    <input type="password" id="signingInspectPassword" autocomplete="current-password" aria-describedby="signingInspectPasswordHint signingInspectPasswordError" />
+                                    <span class="field-desc" id="signingInspectPasswordHint">Sent to keytool through a temporary environment variable, never on the command line.</span>
+                                    <span class="field-error" id="signingInspectPasswordError" role="alert" hidden></span>
+                                </div>
+                                <button class="btn btn-primary" id="inspectSigningKeyBtn" type="button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect key</button>
+                            </section>
+                            <div class="signing-key-inspect-result" id="signingInspectResult" hidden>
+                                <p class="signing-key-setup-line" id="signingInspectSummary"></p>
+                                <ul class="signing-key-inspect-aliases" id="signingInspectAliases"></ul>
+                            </div>
+                        </div>
+
                         <div class="signing-key-mode" role="group" aria-label="Configuration level">
                             <button class="signing-key-mode-btn is-active" type="button" data-signing-mode="basic">
                                 <i class="fas fa-bolt"></i>
@@ -121,6 +154,14 @@ export function getSigningKeyModalHtml(): string {
                                 <div class="modal-field signing-key-grid-wide">
                                     <label for="signingKeySize">RSA Key Size</label>
                                     <select id="signingKeySize"><option value="2048" selected>2048-bit — recommended</option><option value="4096">4096-bit — stronger, slower</option></select>
+                                </div>
+                                <div class="modal-field signing-key-grid-wide">
+                                    <label for="signingKeyStoreType">Keystore Format</label>
+                                    <select id="signingKeyStoreType" aria-describedby="signingKeyStoreTypeHint">
+                                        <option value="PKCS12" selected>PKCS12 — recommended on JDK 17 and newer</option>
+                                        <option value="JKS">JKS — legacy Java keystore</option>
+                                    </select>
+                                    <span class="field-desc" id="signingKeyStoreTypeHint">PKCS12 avoids the JKS deprecation warning on JDK 17 and newer</span>
                                 </div>
                             </div>
                         </section>

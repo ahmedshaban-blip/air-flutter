@@ -212,6 +212,107 @@ const checkAsync = async (label, fn) => {
     assert.strictEqual(request.alias, 'upload');
   });
 
+  check('the keystore format defaults to PKCS12 and can be switched to JKS', () => {
+    const select = doc.getElementById('signingKeyStoreType');
+    assert.ok(select, 'the advanced section must offer a keystore format');
+    assert.strictEqual(select.options[select.selectedIndex].value, 'PKCS12');
+    const values = [...select.options].map(option => option.value);
+    assert.deepStrictEqual(values, ['PKCS12', 'JKS']);
+  });
+
+  await checkAsync('a JKS choice travels to the host with the rest of the options', async () => {
+    hostInbox.length = 0;
+    setValue('signingKeyStoreType', 'JKS');
+    app.submitSigningKey();
+    const request = hostInbox.find(message => message.command === 'createSigningKey');
+    assert.ok(request, 'createSigningKey was not sent');
+    assert.strictEqual(request.storeType, 'JKS');
+    setValue('signingKeyStoreType', 'PKCS12');
+  });
+
+  // ---- the inspector ------------------------------------------------------
+  check('the inspector view replaces the create form and hides its submit button', () => {
+    app.showSigningInspectView();
+    assert.strictEqual(doc.getElementById('signingKeyInspectView').hidden, false);
+    assert.strictEqual(doc.getElementById('signingKeyFormView').hidden, true);
+    assert.strictEqual(doc.getElementById('createSigningKeyBtn').hidden, true);
+    assert.strictEqual(doc.getElementById('showSigningInspectBtn').getAttribute('aria-pressed'), 'true');
+    assert.strictEqual(doc.getElementById('showSigningCreateBtn').getAttribute('aria-pressed'), 'false');
+  });
+
+  check('an empty inspector form is refused inline', () => {
+    hostInbox.length = 0;
+    app.submitSigningInspect();
+    assert.ok(/keystore file/i.test(errorText('signingInspectPath')), errorText('signingInspectPath'));
+    assert.ok(/password/i.test(errorText('signingInspectPassword')));
+    assert.strictEqual(doc.getElementById('signingInspectPath').getAttribute('aria-invalid'), 'true');
+    assert.strictEqual(hostInbox.filter(message => message.command === 'inspectSigningKey').length, 0);
+  });
+
+  await checkAsync('a filled inspector form asks the host to read the key', async () => {
+    hostInbox.length = 0;
+    setValue('signingInspectPath', '/tmp/demo-app/android/app/upload-keystore.jks');
+    setValue('signingInspectPassword', 'storepass1');
+    app.submitSigningInspect();
+    const request = hostInbox.find(message => message.command === 'inspectSigningKey');
+    assert.ok(request, 'inspectSigningKey was not sent');
+    assert.strictEqual(request.keyPath, '/tmp/demo-app/android/app/upload-keystore.jks');
+    assert.strictEqual(request.storePassword, 'storepass1');
+    assert.strictEqual(doc.getElementById('inspectSigningKeyBtn').disabled, true);
+  });
+
+  check('the fingerprint list shows alias, algorithm, validity and both fingerprints', () => {
+    app.handleSigningKeyInspected({
+      keyPath: '/tmp/demo-app/android/app/upload-keystore.jks',
+      storeType: 'PKCS12',
+      aliases: [{
+        alias: 'upload',
+        entryType: 'PrivateKeyEntry',
+        keyAlgorithm: '2048-bit RSA key',
+        validFrom: 'Fri Jan 01 10:00:00 EET 2027',
+        validUntil: 'Tue Dec 30 10:00:00 EET 2054',
+        sha1: '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44',
+        sha256: 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'
+      }]
+    });
+    const result = doc.getElementById('signingInspectResult');
+    assert.strictEqual(result.hidden, false);
+    assert.ok(/PKCS12/.test(doc.getElementById('signingInspectSummary').textContent));
+    const text = result.textContent;
+    assert.ok(/upload/.test(text) && /2048-bit RSA key/.test(text));
+    assert.ok(/2054/.test(text), 'the expiry must be shown');
+    assert.ok(/11:22:33/.test(text) && /AA:BB:CC/.test(text));
+    const copyButtons = [...result.querySelectorAll('.signing-key-copy')];
+    assert.strictEqual(copyButtons.length, 2, 'each fingerprint needs its own copy button');
+    for (const button of copyButtons) {
+      assert.strictEqual(button.type, 'button');
+      assert.ok(/^Copy the SHA-(1|256) fingerprint for upload$/.test(button.getAttribute('aria-label')), button.getAttribute('aria-label'));
+    }
+    assert.strictEqual(doc.getElementById('inspectSigningKeyBtn').disabled, false);
+  });
+
+  await checkAsync('a fingerprint copy button copies that fingerprint', async () => {
+    copied.length = 0;
+    const buttons = [...doc.querySelectorAll('#signingInspectResult .signing-key-copy')];
+    buttons[1].click();
+    await sleep(10);
+    assert.strictEqual(copied[0], 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99');
+  });
+
+  check('a keystore that cannot be read reports the reason on the password field', () => {
+    app.handleSigningKeyInspectFailed({ message: 'keytool failed: keytool error: java.io.IOException: keystore password was incorrect' });
+    assert.ok(/password was incorrect/.test(errorText('signingInspectPassword')));
+    assert.strictEqual(doc.getElementById('signingInspectPassword').getAttribute('aria-invalid'), 'true');
+    assert.strictEqual(doc.getElementById('inspectSigningKeyBtn').disabled, false);
+  });
+
+  check('the create view comes back with its submit button', () => {
+    app.showSigningCreateView();
+    assert.strictEqual(doc.getElementById('signingKeyInspectView').hidden, true);
+    assert.strictEqual(doc.getElementById('signingKeyFormView').hidden, false);
+    assert.strictEqual(doc.getElementById('createSigningKeyBtn').hidden, false);
+  });
+
   check('the result view names the state of key.properties, .gitignore and Gradle', () => {
     app.handleSigningKeyCreated(created);
     const items = [...doc.querySelectorAll('#signingKeyStatusList .signing-key-status')].map(item => item.textContent);

@@ -466,3 +466,64 @@
     border-color: var(--accent);
     color: var(--accent);
 }
+
+/* --- Inspector view ------------------------------------------------------- */
+
+.signing-key-view-switch {
+    display: flex;
+    gap: 16px;
+    margin: 0 0 14px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 8px;
+}
+
+.signing-key-view-switch .signing-key-text-action.is-active {
+    color: var(--accent);
+    border-bottom: 2px solid var(--accent);
+}
+
+.signing-key-inspect-result {
+    margin-top: 14px;
+}
+
+.signing-key-inspect-aliases {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.signing-key-inspect-alias {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--well);
+    padding: 10px 12px;
+}
+
+.signing-key-inspect-alias > strong {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--ink);
+    font-family: var(--font-mono);
+}
+
+.signing-key-inspect-fact {
+    margin: 2px 0;
+    font-size: 12px;
+    color: var(--ink-soft);
+}
+
+.signing-key-inspect-fact.is-fingerprint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.signing-key-inspect-fact code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--well-ink);
+    word-break: break-all;
+}
