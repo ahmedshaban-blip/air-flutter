@@ -20,6 +20,8 @@ export function getSigningKeyModalHtml(): string {
                             </div>
                         </div>
 
+                        <div class="signing-key-keytool-badge" id="signingKeyKeytoolBadge" role="status" hidden></div>
+
                         <div class="signing-key-mode" role="group" aria-label="Configuration level">
                             <button class="signing-key-mode-btn is-active" type="button" data-signing-mode="basic">
                                 <i class="fas fa-bolt"></i>
@@ -39,24 +41,29 @@ export function getSigningKeyModalHtml(): string {
                             <div class="modal-field">
                                 <label for="signingKeyProjectPath">Flutter Project</label>
                                 <div class="path-picker-row">
-                                    <input type="text" id="signingKeyProjectPath" placeholder="Select a Flutter project…" />
+                                    <input type="text" id="signingKeyProjectPath" placeholder="Select a Flutter project…" aria-describedby="signingKeyProjectPathError" />
                                     <button class="btn btn-quiet" id="browseSigningKeyProjectBtn" type="button"><i class="fas fa-folder-open"></i> Browse</button>
                                 </div>
+                                <span class="field-error" id="signingKeyProjectPathError" role="alert" hidden></span>
                             </div>
                             <div class="signing-key-grid">
                                 <div class="modal-field">
                                     <label for="signingKeyFileName">Key File Name</label>
-                                    <input type="text" id="signingKeyFileName" value="upload-keystore.jks" autocomplete="off" />
-                                    <span class="field-desc">The .jks extension is added automatically</span>
+                                    <input type="text" id="signingKeyFileName" value="upload-keystore.jks" autocomplete="off" aria-describedby="signingKeyFileNameHint signingKeyFileNameError" />
+                                    <span class="field-desc" id="signingKeyFileNameHint">The .jks extension is added automatically if you leave it off</span>
+                                    <span class="field-error" id="signingKeyFileNameError" role="alert" hidden></span>
+                                    <span class="field-error" id="signingKeyFileNameConflict" role="status" hidden></span>
                                 </div>
                                 <div class="modal-field">
                                     <label for="signingKeyAlias">Key Alias</label>
-                                    <input type="text" id="signingKeyAlias" value="upload" autocomplete="off" />
-                                    <span class="field-desc">Used by Gradle and GitHub Secrets</span>
+                                    <input type="text" id="signingKeyAlias" value="upload" autocomplete="off" aria-describedby="signingKeyAliasHint signingKeyAliasError" />
+                                    <span class="field-desc" id="signingKeyAliasHint">Used by Gradle and GitHub Secrets</span>
+                                    <span class="field-error" id="signingKeyAliasError" role="alert" hidden></span>
                                 </div>
                                 <div class="modal-field signing-key-grid-wide">
                                     <label for="signingKeyFullName">Certificate Owner Name</label>
-                                    <input type="text" id="signingKeyFullName" placeholder="Your name or app owner" autocomplete="name" />
+                                    <input type="text" id="signingKeyFullName" placeholder="Your name or app owner" autocomplete="name" aria-describedby="signingKeyFullNameError" />
+                                    <span class="field-error" id="signingKeyFullNameError" role="alert" hidden></span>
                                 </div>
                             </div>
                         </section>
@@ -64,16 +71,21 @@ export function getSigningKeyModalHtml(): string {
                         <section class="signing-key-section" aria-labelledby="signingPasswordsHeading">
                             <div class="signing-key-section-head">
                                 <h3 id="signingPasswordsHeading">Passwords</h3>
-                                <button class="signing-key-text-action" id="toggleSigningPasswordsBtn" type="button"><i class="fas fa-eye"></i> Show</button>
+                                <div class="signing-key-section-actions">
+                                    <button class="signing-key-text-action" id="generateSigningPasswordBtn" type="button" aria-label="Generate a strong password for the keystore and key"><i class="fas fa-wand-magic-sparkles"></i> Generate strong password</button>
+                                    <button class="signing-key-text-action" id="toggleSigningPasswordsBtn" type="button"><i class="fas fa-eye"></i> Show</button>
+                                </div>
                             </div>
                             <div class="signing-key-grid">
                                 <div class="modal-field">
                                     <label for="signingStorePassword">Keystore Password</label>
-                                    <input type="password" id="signingStorePassword" minlength="6" autocomplete="new-password" />
+                                    <input type="password" id="signingStorePassword" minlength="6" autocomplete="new-password" aria-describedby="signingStorePasswordError" />
+                                    <span class="field-error" id="signingStorePasswordError" role="alert" hidden></span>
                                 </div>
                                 <div class="modal-field">
                                     <label for="signingStorePasswordConfirm">Confirm Keystore Password</label>
-                                    <input type="password" id="signingStorePasswordConfirm" minlength="6" autocomplete="new-password" />
+                                    <input type="password" id="signingStorePasswordConfirm" minlength="6" autocomplete="new-password" aria-describedby="signingStorePasswordConfirmError" />
+                                    <span class="field-error" id="signingStorePasswordConfirmError" role="alert" hidden></span>
                                 </div>
                             </div>
                             <label class="signing-key-check">
@@ -83,11 +95,13 @@ export function getSigningKeyModalHtml(): string {
                             <div class="signing-key-grid" id="signingKeyPasswordFields" hidden>
                                 <div class="modal-field">
                                     <label for="signingAliasPassword">Key Password</label>
-                                    <input type="password" id="signingAliasPassword" minlength="6" autocomplete="new-password" />
+                                    <input type="password" id="signingAliasPassword" minlength="6" autocomplete="new-password" aria-describedby="signingAliasPasswordError" />
+                                    <span class="field-error" id="signingAliasPasswordError" role="alert" hidden></span>
                                 </div>
                                 <div class="modal-field">
                                     <label for="signingAliasPasswordConfirm">Confirm Key Password</label>
-                                    <input type="password" id="signingAliasPasswordConfirm" minlength="6" autocomplete="new-password" />
+                                    <input type="password" id="signingAliasPasswordConfirm" minlength="6" autocomplete="new-password" aria-describedby="signingAliasPasswordConfirmError" />
+                                    <span class="field-error" id="signingAliasPasswordConfirmError" role="alert" hidden></span>
                                 </div>
                             </div>
                         </section>
@@ -102,8 +116,8 @@ export function getSigningKeyModalHtml(): string {
                                 <div class="modal-field"><label for="signingOrgUnit">Organizational Unit</label><input type="text" id="signingOrgUnit" placeholder="Mobile, Engineering…" /></div>
                                 <div class="modal-field"><label for="signingCity">City / Locality</label><input type="text" id="signingCity" autocomplete="address-level2" /></div>
                                 <div class="modal-field"><label for="signingState">State / Province</label><input type="text" id="signingState" autocomplete="address-level1" /></div>
-                                <div class="modal-field"><label for="signingCountry">Country Code</label><input type="text" id="signingCountry" maxlength="2" placeholder="EG" autocomplete="country" /></div>
-                                <div class="modal-field"><label for="signingValidityDays">Validity (Days)</label><input type="number" id="signingValidityDays" value="10000" min="1" step="1" /></div>
+                                <div class="modal-field"><label for="signingCountry">Country Code</label><input type="text" id="signingCountry" maxlength="2" placeholder="EG" autocomplete="country" aria-describedby="signingCountryHint signingCountryError" /><span class="field-desc" id="signingCountryHint">Two ISO 3166-1 letters, e.g. EG or US</span><span class="field-error" id="signingCountryError" role="alert" hidden></span></div>
+                                <div class="modal-field"><label for="signingValidityDays">Validity (Days)</label><input type="number" id="signingValidityDays" value="10000" min="1" step="1" aria-describedby="signingValidityDaysError" /><span class="field-error" id="signingValidityDaysError" role="alert" hidden></span></div>
                                 <div class="modal-field signing-key-grid-wide">
                                     <label for="signingKeySize">RSA Key Size</label>
                                     <select id="signingKeySize"><option value="2048" selected>2048-bit — recommended</option><option value="4096">4096-bit — stronger, slower</option></select>
@@ -121,22 +135,24 @@ export function getSigningKeyModalHtml(): string {
                         <div class="signing-key-success-mark"><i class="fas fa-check"></i></div>
                         <div class="signing-key-result-title"><h3>Signing key created</h3><p id="signingKeyResultPath"></p></div>
                         <p class="signing-key-setup-line" id="signingKeySetupSummary"></p>
+                        <ul class="signing-key-status-list" id="signingKeyStatusList"></ul>
                         <div class="signing-key-password-recall" id="signingKeyPasswordRecall" hidden>
                             <div class="signing-key-section-head">
                                 <h3>Save these passwords now</h3>
-                                <span>Shown until you clear them</span>
+                                <span>Cleared automatically after two minutes</span>
                             </div>
                             <p>The key cannot be recovered without them. Put both in your password manager, then press the button below.</p>
                             <dl>
                                 <dt>Keystore password</dt>
-                                <dd><code id="signingKeyStorePasswordEcho"></code></dd>
+                                <dd><code id="signingKeyStorePasswordEcho"></code><button class="signing-key-copy" id="copySigningStorePasswordBtn" type="button" aria-label="Copy the keystore password"><i class="fas fa-copy" aria-hidden="true"></i></button></dd>
                                 <dt>Key password</dt>
-                                <dd><code id="signingKeyAliasPasswordEcho"></code></dd>
+                                <dd><code id="signingKeyAliasPasswordEcho"></code><button class="signing-key-copy" id="copySigningKeyPasswordBtn" type="button" aria-label="Copy the key password"><i class="fas fa-copy" aria-hidden="true"></i></button></dd>
                             </dl>
                             <button class="btn btn-quiet" id="clearSigningPasswordsBtn" type="button"><i class="fas fa-check"></i> I saved them, clear the passwords</button>
                         </div>
                         <div class="signing-key-result-actions">
                             <button class="btn btn-primary" id="copySigningGuideBtn" type="button"><i class="fas fa-copy"></i> Copy complete guide</button>
+                            <button class="btn btn-quiet" id="copySigningKeyBase64Btn" type="button" aria-label="Copy the keystore as Base64 for GitHub Secrets"><i class="fas fa-file-export"></i> Copy Base64</button>
                             <button class="btn btn-quiet" id="createAnotherSigningKeyBtn" type="button">Create another</button>
                         </div>
                         <ol class="signing-key-steps" id="signingKeyResultSteps"></ol>

@@ -58,7 +58,7 @@ export async function writeSigningSetup(input: SigningSetupInput): Promise<Signi
   }
 
   const existing = fs.existsSync(gitignorePath) ? await fs.promises.readFile(gitignorePath, 'utf8') : ''
-  const entries = ['android/key.properties', `android/app/${input.fileName}`, 'android/app/build.gradle.bak', 'android/app/build.gradle.kts.bak']
+  const entries = ['android/key.properties', `android/app/${input.fileName}`]
   const present = new Set(existing.split(/\r?\n/).map(line => line.trim()))
   const missing = entries.filter(entry => !present.has(entry))
   let gitignoreUpdated = false

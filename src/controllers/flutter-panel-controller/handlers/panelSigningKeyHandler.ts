@@ -1,5 +1,8 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import * as vscode from 'vscode'
-import { SigningKeyGenerator, SigningKeyOptions } from '../../../domain/signing-key-generator'
+import { SigningKeyGenerator, SigningKeyOptions, resolveKeytoolPath } from '../../../domain/signing-key-generator'
+import { runKeytool } from '../../../domain/signing-key-generator/keytool'
 import { PanelHandlerContext } from './panelCompatHandler'
 
 export class PanelSigningKeyHandler {
@@ -28,6 +31,52 @@ export class PanelSigningKeyHandler {
     }
   }
 
+  /** Answers whether keytool can run at all, before the user fills the form. */
+  public async checkSigningKeytool(): Promise<void> {
+    const keytoolPath = resolveKeytoolPath()
+    let available = false
+    try {
+      await runKeytool(keytoolPath, ['-help'], '')
+      available = true
+    } catch {
+      available = false
+    }
+    this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeytoolStatus', available, path: keytoolPath })
+  }
+
+  /** Warns before the user submits when android/app already holds that file name. */
+  public async checkSigningKeyFile(projectPath: string, fileName: string): Promise<void> {
+    const name = /\.jks$/i.test(fileName) ? fileName : `${fileName}.jks`
+    let exists = false
+    if (projectPath && fileName) {
+      try {
+        exists = fs.existsSync(path.join(projectPath, 'android', 'app', name))
+      } catch {
+        exists = false
+      }
+    }
+    this.ctx.getPanel()?.webview.postMessage({ command: 'signingKeyFileStatus', fileName: name, exists })
+  }
+
+  /** Base64 of the finished keystore, straight to the clipboard for GitHub Secrets. */
+  public async copySigningKeyBase64(keyPath: string): Promise<void> {
+    try {
+      if (!keyPath) throw new Error('no keystore path was given')
+      const base64 = (await fs.promises.readFile(keyPath)).toString('base64')
+      await vscode.env.clipboard.writeText(base64)
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'signingKeyBase64Copied',
+        message: `Base64 copied (${base64.length} characters). Paste it into the KEYSTORE_BASE64 secret.`
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.ctx.getPanel()?.webview.postMessage({
+        command: 'signingKeyBase64Copied',
+        message: `Could not copy the keystore: ${message}`
+      })
+    }
+  }
+
   public async createSigningKey(options: SigningKeyOptions): Promise<void> {
     try {
       this.ctx.postStatus('🔐 Creating Android signing key…', 'info')
@@ -39,7 +88,7 @@ export class PanelSigningKeyHandler {
           ? `android/key.properties written${generatedKey.gitignoreUpdated ? ' and added to .gitignore' : ''}`
           : 'android/key.properties already existed and was left untouched',
         generatedKey.gradleWiringModified
-          ? `release signingConfig wired${generatedKey.gradleBackupPath ? ' (previous Gradle file kept as a .bak)' : ''}`
+          ? `release signingConfig wired${generatedKey.gradleBackupPath ? ` (previous Gradle file kept at ${generatedKey.gradleBackupPath})` : ''}`
           : undefined
       ].filter(Boolean).join('; ')
       this.ctx.postStatus(`✅ Signing key created at ${generatedKey.relativeKeyPath}; ${setup}.`, 'success')
