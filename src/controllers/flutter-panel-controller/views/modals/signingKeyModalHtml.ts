@@ -11,47 +11,47 @@ export function getSigningKeyModalHtml(): string {
                 </div>
 
                 <div class="modal-body signing-key-body">
+                    <div class="signing-key-keytool-badge" id="signingKeyKeytoolBadge" role="status" hidden></div>
+
+                    <div class="signing-key-view-switch" role="group" aria-label="Signing key studio view">
+                        <button class="signing-key-text-action is-active" id="showSigningCreateBtn" type="button" aria-pressed="true"><i class="fas fa-key" aria-hidden="true"></i> Create a key</button>
+                        <button class="signing-key-text-action" id="showSigningInspectBtn" type="button" aria-pressed="false"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect an existing keystore</button>
+                    </div>
+
+                    <div class="signing-key-inspect" id="signingKeyInspectView" hidden>
+                        <section class="signing-key-section" aria-labelledby="signingInspectHeading">
+                            <div class="signing-key-section-head">
+                                <h3 id="signingInspectHeading">Inspect an existing keystore</h3>
+                                <span>Read only, nothing is changed</span>
+                            </div>
+                            <div class="modal-field">
+                                <label for="signingInspectPath">Keystore File</label>
+                                <div class="path-picker-row">
+                                    <input type="text" id="signingInspectPath" placeholder="android/app/upload-keystore.jks" autocomplete="off" aria-describedby="signingInspectPathError" />
+                                    <button class="btn btn-quiet" id="browseSigningInspectPathBtn" type="button" aria-label="Choose a keystore file"><i class="fas fa-folder-open" aria-hidden="true"></i> Browse</button>
+                                </div>
+                                <span class="field-error" id="signingInspectPathError" role="alert" hidden></span>
+                            </div>
+                            <div class="modal-field">
+                                <label for="signingInspectPassword">Keystore Password</label>
+                                <input type="password" id="signingInspectPassword" autocomplete="current-password" aria-describedby="signingInspectPasswordHint signingInspectPasswordError" />
+                                <span class="field-desc" id="signingInspectPasswordHint">Sent to keytool through a temporary environment variable, never on the command line.</span>
+                                <span class="field-error" id="signingInspectPasswordError" role="alert" hidden></span>
+                            </div>
+                            <button class="btn btn-primary" id="inspectSigningKeyBtn" type="button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect key</button>
+                        </section>
+                        <div class="signing-key-inspect-result" id="signingInspectResult" hidden>
+                            <p class="signing-key-setup-line" id="signingInspectSummary"></p>
+                            <ul class="signing-key-inspect-aliases" id="signingInspectAliases"></ul>
+                        </div>
+                    </div>
+
                     <div id="signingKeyFormView">
                         <div class="signing-key-intro">
                             <i class="fas fa-shield-halved" aria-hidden="true"></i>
                             <div>
                                 <strong>Your passwords stay local.</strong>
                                 <span>They are sent directly to Java keytool through temporary environment variables and are never written to the activity log.</span>
-                            </div>
-                        </div>
-
-                        <div class="signing-key-keytool-badge" id="signingKeyKeytoolBadge" role="status" hidden></div>
-
-                        <div class="signing-key-view-switch" role="group" aria-label="Signing key studio view">
-                            <button class="signing-key-text-action is-active" id="showSigningCreateBtn" type="button" aria-pressed="true"><i class="fas fa-key" aria-hidden="true"></i> Create a key</button>
-                            <button class="signing-key-text-action" id="showSigningInspectBtn" type="button" aria-pressed="false"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect an existing keystore</button>
-                        </div>
-
-                        <div id="signingKeyInspectView" hidden>
-                            <section class="signing-key-section" aria-labelledby="signingInspectHeading">
-                                <div class="signing-key-section-head">
-                                    <h3 id="signingInspectHeading">Inspect an existing keystore</h3>
-                                    <span>Read only, nothing is changed</span>
-                                </div>
-                                <div class="modal-field">
-                                    <label for="signingInspectPath">Keystore File</label>
-                                    <div class="path-picker-row">
-                                        <input type="text" id="signingInspectPath" placeholder="android/app/upload-keystore.jks" autocomplete="off" aria-describedby="signingInspectPathError" />
-                                        <button class="btn btn-quiet" id="browseSigningInspectPathBtn" type="button" aria-label="Choose a keystore file"><i class="fas fa-folder-open" aria-hidden="true"></i> Browse</button>
-                                    </div>
-                                    <span class="field-error" id="signingInspectPathError" role="alert" hidden></span>
-                                </div>
-                                <div class="modal-field">
-                                    <label for="signingInspectPassword">Keystore Password</label>
-                                    <input type="password" id="signingInspectPassword" autocomplete="current-password" aria-describedby="signingInspectPasswordHint signingInspectPasswordError" />
-                                    <span class="field-desc" id="signingInspectPasswordHint">Sent to keytool through a temporary environment variable, never on the command line.</span>
-                                    <span class="field-error" id="signingInspectPasswordError" role="alert" hidden></span>
-                                </div>
-                                <button class="btn btn-primary" id="inspectSigningKeyBtn" type="button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Inspect key</button>
-                            </section>
-                            <div class="signing-key-inspect-result" id="signingInspectResult" hidden>
-                                <p class="signing-key-setup-line" id="signingInspectSummary"></p>
-                                <ul class="signing-key-inspect-aliases" id="signingInspectAliases"></ul>
                             </div>
                         </div>
 
