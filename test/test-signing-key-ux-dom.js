@@ -328,6 +328,15 @@ const checkAsync = async (label, fn) => {
     assert.ok(/if \(keystorePropertiesFile\.exists\(\)\) \{\s*\n\s+keyAlias = keystoreProperties/.test(guide), 'Kotlin guard missing');
   });
 
+  check('the Kotlin guide imports Properties, uses the plain name, and says where the import goes', () => {
+    const guide = app.buildGradleGuide({ fileName: 'upload-keystore.jks' });
+    const kotlin = guide.slice(guide.indexOf('Kotlin DSL'));
+    assert.strictEqual((kotlin.match(/import java\.util\.Properties/g) || []).length, 1, 'the guide must import Properties once');
+    assert.ok(/val keystoreProperties = Properties\(\)/.test(kotlin), 'the guide must use Properties()');
+    assert.ok(!/java\.util\.Properties\(\)/.test(kotlin), 'the guide must not teach java.util.Properties()');
+    assert.ok(/very top, above plugins/.test(guide), 'the guide must say where the import goes');
+  });
+
   check('the result view names the state of key.properties, .gitignore and Gradle', () => {
     app.handleSigningKeyCreated(created);
     const items = [...doc.querySelectorAll('#signingKeyStatusList .signing-key-status')].map(item => item.textContent);
