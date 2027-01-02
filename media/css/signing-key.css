@@ -452,6 +452,11 @@
 }
 
 .signing-key-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 24px;
     border: 1px solid var(--rule);
     border-radius: 6px;
     background: var(--surface);
@@ -495,7 +500,7 @@
 }
 
 .signing-key-inspect-alias {
-    border: 1px solid var(--rule);
+    border: 1px solid var(--well-rule);
     border-radius: 8px;
     background: var(--well);
     padding: 10px 12px;
@@ -504,14 +509,30 @@
 .signing-key-inspect-alias > strong {
     display: block;
     margin-bottom: 6px;
-    color: var(--ink);
+    color: var(--well-ink);
     font-family: var(--font-mono);
+}
+
+.signing-key-inspect .modal-field {
+    margin-bottom: 14px;
 }
 
 .signing-key-inspect-fact {
     margin: 2px 0;
     font-size: 12px;
-    color: var(--ink-soft);
+    color: var(--well-muted);
+}
+
+.signing-key-inspect-alias .signing-key-copy {
+    background: transparent;
+    border-color: var(--well-rule);
+    color: var(--well-ink);
+}
+
+.signing-key-inspect-alias .signing-key-copy:hover,
+.signing-key-inspect-alias .signing-key-copy:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .signing-key-inspect-fact.is-fingerprint {

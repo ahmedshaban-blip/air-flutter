@@ -231,6 +231,13 @@ const checkAsync = async (label, fn) => {
   });
 
   // ---- the inspector ------------------------------------------------------
+  check('the inspector is not nested inside the create form it hides', () => {
+    const inspect = doc.getElementById('signingKeyInspectView');
+    assert.strictEqual(inspect.closest('#signingKeyFormView'), null, 'hiding the form view must not hide the inspector');
+    assert.strictEqual(doc.getElementById('signingKeyKeytoolBadge').closest('#signingKeyFormView'), null);
+    assert.strictEqual(doc.getElementById('showSigningInspectBtn').closest('#signingKeyFormView'), null);
+  });
+
   check('the inspector view replaces the create form and hides its submit button', () => {
     app.showSigningInspectView();
     assert.strictEqual(doc.getElementById('signingKeyInspectView').hidden, false);
