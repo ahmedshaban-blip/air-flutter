@@ -320,6 +320,14 @@ const checkAsync = async (label, fn) => {
     assert.strictEqual(doc.getElementById('createSigningKeyBtn').hidden, false);
   });
 
+  check('the copyable Gradle guide carries the existence guard in both flavours', () => {
+    const guide = app.buildGradleGuide({ fileName: 'upload-keystore.jks' });
+    const guards = (guide.match(/if \(keystorePropertiesFile\.exists\(\)\) \{/g) || []).length;
+    assert.ok(guards >= 4, `expected the loader and the signing block to be guarded in both flavours, found ${guards}`);
+    assert.ok(/if \(keystorePropertiesFile\.exists\(\)\) \{\s*\n\s+keyAlias keystoreProperties/.test(guide), 'Groovy guard missing');
+    assert.ok(/if \(keystorePropertiesFile\.exists\(\)\) \{\s*\n\s+keyAlias = keystoreProperties/.test(guide), 'Kotlin guard missing');
+  });
+
   check('the result view names the state of key.properties, .gitignore and Gradle', () => {
     app.handleSigningKeyCreated(created);
     const items = [...doc.querySelectorAll('#signingKeyStatusList .signing-key-status')].map(item => item.textContent);

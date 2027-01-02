@@ -14,6 +14,37 @@ const path = require('path');
 const { SigningKeyGenerator, keyPropertiesContent, writeSigningSetup } = require('../out/domain/signing-key-generator');
 const { signingWiringLanded, wireReleaseSigning } = require('../out/domain/signing-key-generator/gradleSigning');
 
+
+/** The signingConfigs { ... } region of a Gradle file, with its braces matched. */
+function braceRegion(content, fromIndex) {
+  const open = content.indexOf('{', fromIndex);
+  if (open === -1) return undefined;
+  let depth = 0;
+  for (let i = open; i < content.length; i++) {
+    if (content[i] === '{') depth++;
+    else if (content[i] === '}') {
+      depth--;
+      if (depth === 0) return { start: open, end: i, text: content.slice(open, i + 1) };
+    }
+  }
+  return undefined;
+}
+
+function signingConfigsRegion(content) {
+  const start = content.search(/signingConfigs\s*\{/);
+  if (start === -1) return undefined;
+  return braceRegion(content, start);
+}
+
+/** The `if (keystorePropertiesFile.exists()) { ... }` block inside the signingConfigs region. */
+function existenceGuard(region) {
+  if (!region) return undefined;
+  const start = region.text.indexOf('if (keystorePropertiesFile.exists())');
+  if (start === -1) return undefined;
+  const block = braceRegion(region.text, start);
+  return block ? { start: region.start + block.start, end: region.start + block.end } : undefined;
+}
+
 const GROOVY_GRADLE = `plugins {
     id "com.android.application"
     id "dev.flutter.flutter-gradle-plugin"
@@ -199,6 +230,39 @@ const baseOptions = projectPath => ({
     assert.ok(/keyAlias = keystoreProperties\["keyAlias"\] as String/.test(edit.content));
     assert.ok(/signingConfig = signingConfigs\.getByName\("release"\)/.test(edit.content));
     assert.ok(signingWiringLanded(edit.content));
+  });
+
+  check('the Kotlin DSL only reads key.properties when the file exists', () => {
+    const edit = wireReleaseSigning(KTS_GRADLE, true);
+    const region = signingConfigsRegion(edit.content);
+    const guard = existenceGuard(region);
+    assert.ok(guard, 'the signingConfigs block has no keystorePropertiesFile.exists() guard');
+    const reads = [...region.text.matchAll(/keystoreProperties\[/g)].map(match => region.start + match.index);
+    assert.ok(reads.length >= 4, `expected four property reads, found ${reads.length}`);
+    for (const index of reads) {
+      assert.ok(index > guard.start && index < guard.end, 'a key.properties read sits outside the guard');
+    }
+  });
+
+  check('the Groovy build file only reads key.properties when the file exists', () => {
+    const edit = wireReleaseSigning(GROOVY_GRADLE, false);
+    const region = signingConfigsRegion(edit.content);
+    const guard = existenceGuard(region);
+    assert.ok(guard, 'the signingConfigs block has no keystorePropertiesFile.exists() guard');
+    const reads = [...region.text.matchAll(/keystoreProperties\[/g)].map(match => region.start + match.index);
+    assert.ok(reads.length >= 4, `expected four property reads, found ${reads.length}`);
+    for (const index of reads) {
+      assert.ok(index > guard.start && index < guard.end, 'a key.properties read sits outside the guard');
+    }
+  });
+
+  check('nothing above the signingConfigs block reads a property, so a clean checkout configures', () => {
+    for (const [content, isKts] of [[GROOVY_GRADLE, false], [KTS_GRADLE, true]]) {
+      const edit = wireReleaseSigning(content, isKts);
+      const beforeSigning = edit.content.slice(0, edit.content.search(/signingConfigs\s*\{/));
+      assert.ok(!/keystoreProperties\[/.test(beforeSigning), 'a property is read before the existence guard');
+      assert.ok(/if \(keystorePropertiesFile\.exists\(\)\) \{[\s\S]*keystoreProperties\.load/.test(beforeSigning));
+    }
   });
 
   check('a Gradle file that already reads key.properties is left alone', () => {

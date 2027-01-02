@@ -36,10 +36,15 @@ function signingConfigsBlock(isKts: boolean, indent: string): string {
     return [
       `${indent}signingConfigs {`,
       `${inner}create("release") {`,
-      `${deeper}keyAlias = keystoreProperties["keyAlias"] as String`,
-      `${deeper}keyPassword = keystoreProperties["keyPassword"] as String`,
-      `${deeper}storeFile = file(keystoreProperties["storeFile"] as String)`,
-      `${deeper}storePassword = keystoreProperties["storePassword"] as String`,
+      // key.properties is gitignored, so a clean checkout does not have it.
+      // Reading it unconditionally makes every Gradle task, debug included,
+      // fail at configuration time on a null cast.
+      `${deeper}if (keystorePropertiesFile.exists()) {`,
+      `${deeper}    keyAlias = keystoreProperties["keyAlias"] as String`,
+      `${deeper}    keyPassword = keystoreProperties["keyPassword"] as String`,
+      `${deeper}    storeFile = file(keystoreProperties["storeFile"] as String)`,
+      `${deeper}    storePassword = keystoreProperties["storePassword"] as String`,
+      `${deeper}}`,
       `${inner}}`,
       `${indent}}`,
       ''
@@ -48,10 +53,14 @@ function signingConfigsBlock(isKts: boolean, indent: string): string {
   return [
     `${indent}signingConfigs {`,
     `${inner}release {`,
-    `${deeper}keyAlias keystoreProperties['keyAlias']`,
-    `${deeper}keyPassword keystoreProperties['keyPassword']`,
-    `${deeper}storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null`,
-    `${deeper}storePassword keystoreProperties['storePassword']`,
+    // Same guard as the Kotlin DSL: without key.properties there is nothing to
+    // read, and a debug build must still configure.
+    `${deeper}if (keystorePropertiesFile.exists()) {`,
+    `${deeper}    keyAlias keystoreProperties['keyAlias']`,
+    `${deeper}    keyPassword keystoreProperties['keyPassword']`,
+    `${deeper}    storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null`,
+    `${deeper}    storePassword keystoreProperties['storePassword']`,
+    `${deeper}}`,
     `${inner}}`,
     `${indent}}`,
     ''
